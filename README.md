@@ -137,3 +137,10 @@ This starts a throwaway copy of the range and runs:
   model.
 
 Use this range only for authorised training on systems you own.
+
+## License
+
+[MIT](LICENSE) © 2026 Armour Infosec.
+
+The Armour Infosec name and logo are trademarks of Armour Infosec and are not licensed under the MIT
+licence. The fictional companies, people and data in this lab are invented for training.
