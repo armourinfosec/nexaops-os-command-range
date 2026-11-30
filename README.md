@@ -5,6 +5,10 @@
   </picture>
 </p>
 
+<p align="center">
+  <img src=".github/banner.png" alt="NexaOps OS Command Injection Training Range — 13 hands-on OS command injection labs in a realistic IT operations platform, each backed by its own isolated worker container" width="100%">
+</p>
+
 # NexaOps — OS Command Injection Training Range
 
 > ⚠️ **Intentionally vulnerable security training environment.** NexaOps contains deliberate OS command
