@@ -1,0 +1,481 @@
+"""OpsRange Academy tests: catalog, manifests, hints, reset, completion, mode switch, code view."""
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+
+from academy import create_app  # noqa: E402
+from academy.catalog import REQUIRED_KEYS, Catalog, validate_manifest, ManifestError  # noqa: E402
+from academy.clients import ServiceError  # noqa: E402
+from academy.codeview import extract_function, render_function  # noqa: E402
+from academy.config import agent_env_name, load_settings  # noqa: E402
+from academy import mdrender  # noqa: E402
+
+
+def _labs_dir() -> Path:
+    for candidate in (Path("/srv/labs"), HERE.parent.parent.parent / "labs"):
+        if candidate.is_dir():
+            return candidate
+    pytest.skip("lab manifests not available")
+
+
+SAMPLE_MODULE = '''
+import subprocess
+
+LAB_ID = "sample"
+
+def vulnerable_run(params, ctx):
+    target = params["target"]
+    # SINK: shell string
+    return ctx.shell(f"ping -c 1 {target}")
+
+
+def secure_run(params, ctx):
+    return ctx.run(["ping", "-c", "1", "--", params["target"]])
+'''
+
+
+class FakeAgent:
+    def __init__(self, deployed=True, online=True):
+        self.deployed = deployed
+        self.online = online
+        self.mode = "vulnerable"
+        self.solved = False
+        self.calls: list[tuple] = []
+
+    def _state(self):
+        return {"lab_id": "x", "agent": "fake", "mode": self.mode, "solved": self.solved,
+                "solved_at": "2026-11-30T12:00:00Z" if self.solved else None,
+                "evidence": [{"at": "2026-11-30T12:00:00Z", "summary": "whoami executed", "detail": "audit"}]
+                if self.solved else [], "last_reset_at": "2026-11-30T11:00:00Z", "operations": 3}
+
+    def _check(self):
+        if not self.deployed:
+            raise ServiceError("not deployed on this host")
+        if not self.online:
+            raise ServiceError("unreachable")
+
+    def status(self):
+        self._check()
+        self.calls.append(("status",))
+        return self._state()
+
+    def health(self):
+        self._check()
+        return {"ok": True}
+
+    def info(self):
+        self._check()
+        return {"agent": "fake", "user": "svc-agent", "uid": 10001, "gid": 10001, "read_only_root": True,
+                "cap_eff": "0000000000000000", "no_new_privs": True, "pids_max": "96", "memory_max": "201326592",
+                "cpu_max": "50000 100000", "internet_reachable": False, "host_reachable": False,
+                "os": "Debian GNU/Linux 13", "shell": "/bin/sh -> dash"}
+
+    def reset(self):
+        self._check()
+        self.calls.append(("reset",))
+        self.solved = False
+        return self._state()
+
+    def set_mode(self, mode):
+        self._check()
+        self.calls.append(("mode", mode))
+        self.mode = mode
+        return self._state()
+
+
+class FakeWeb:
+    def __init__(self):
+        self.restored: list[list[str]] = []
+
+    def health(self):
+        return {"ok": True}
+
+    def restore(self, datasets):
+        self.restored.append(list(datasets))
+        return {"ok": True, "restored": list(datasets)}
+
+
+@pytest.fixture()
+def env(tmp_path):
+    src = tmp_path / "agent-src"
+    src.mkdir()
+    (src / "diagnostics_core.py").write_text(SAMPLE_MODULE.replace("sample", "basic-diagnostics-separators"))
+    settings = load_settings(database_path=tmp_path / "academy.db", labs_dir=_labs_dir(),
+                             agent_source_dir=src, secret_key="test", control_token="tok")
+    settings.overrides = {"agent-win": ""}
+    agents: dict[str, FakeAgent] = {}
+    web = FakeWeb()
+
+    def agent_factory(name):
+        if name not in agents:
+            agents[name] = FakeAgent(deployed=(name != "agent-win"))
+        return agents[name]
+
+    app = create_app(settings, agent_factory=agent_factory, web_factory=lambda: web)
+    app.config["TESTING"] = True
+    return app, agents, web
+
+
+def _csrf(client, path="/"):
+    html = client.get(path).get_data(as_text=True)
+    match = re.search(r'name="csrf_token" value="([^"]+)"', html)
+    if match:
+        return match.group(1)
+    with client.session_transaction() as sess:
+        return sess["csrf_token"]
+
+
+# ---------------------------------------------------------------------------
+def test_manifests_validate_and_are_complete():
+    catalog = Catalog(_labs_dir())
+    assert len(catalog.labs) == 13
+    assert [lab.number for lab in catalog.labs] == list(range(1, 14))
+    for lab in catalog.labs:
+        for key in REQUIRED_KEYS:
+            assert key in lab.data, (lab.id, key)
+        assert lab.walkthrough_md.strip(), f"{lab.id} has no walkthrough"
+        assert lab.cwe["primary"] == "CWE-78"
+        assert len(lab.hints) >= 3
+        assert lab.application["route"].startswith("/")
+        assert "/cmd" not in lab.application["route"] and ".php" not in lab.application["route"]
+    categories = {lab.category for lab in catalog.labs}
+    assert {"basic", "blind", "output-redirection", "file-based", "argument-injection",
+            "second-order", "environment-specific"} <= categories
+    assert {lab.cwe["primary"] for lab in catalog.labs} == {"CWE-78"}
+    assert any("CWE-88" in lab.cwe["related"] for lab in catalog.labs)
+    assert any("CWE-77" in lab.cwe["related"] for lab in catalog.labs)
+
+
+def test_manifest_validation_rejects_missing_keys():
+    with pytest.raises(ManifestError):
+        validate_manifest({"id": "x"})
+
+
+def test_agent_env_names():
+    assert agent_env_name("agent-diag") == "AGENT_DIAG_URL"
+    assert agent_env_name("agent-logsearch") == "AGENT_LOGSEARCH_URL"
+    assert agent_env_name("agent-win") == "AGENT_WIN_URL"
+
+
+LAB_CARD = 'class="card lab-card"'
+
+
+def test_catalog_renders_all_labs(env):
+    app, _, _ = env
+    client = app.test_client()
+    html = client.get("/").get_data(as_text=True)
+    assert html.count(LAB_CARD) == 13
+    assert "Intentionally vulnerable training environment" in html
+    assert "Unavailable" in html  # Windows lab on a Linux host
+    filtered = client.get("/?category=argument-injection").get_data(as_text=True)
+    assert filtered.count(LAB_CARD) == 2
+    advanced = client.get("/?difficulty=beginner").get_data(as_text=True)
+    assert advanced.count(LAB_CARD) == 2
+
+
+def test_catalog_uses_shared_academy_layout(env):
+    app, _, _ = env
+    client = app.test_client()
+    html = client.get("/").get_data(as_text=True)
+    # page shell
+    assert '<div class="warning-bar" role="note">' in html
+    assert '<header class="topbar">' in html and 'class="brand"' in html
+    # The Armour Infosec logo, a divider, then the lab's own name (shared page shell); the old glyph is gone.
+    brand = html.split('<a class="brand" href="/">', 1)[1].split("</a>", 1)[0]
+    assert brand.strip().startswith(BRAND_LOGO) and '<span class="brand-sep" aria-hidden="true"></span>' in brand
+    assert brand.index(BRAND_LOGO) < brand.index("brand-sep") < brand.index("OpsRange Academy<small>")
+    assert "brand-mark" not in html and "favicon.svg" not in html
+    assert '<nav class="top-links"' in html and 'class="active">Labs</a>' in html
+    assert '<div class="env">' in html and "NexaOps: online" in html and "Lab workers: 12/12 online" in html
+    assert "Open NexaOps ↗" in html and '<main class="container">' in html and '<footer class="footer container">' in html
+    # hero, filters and one flat grid in lab order (no per-category headings)
+    assert '<section class="hero">' in html and 'class="ring"' in html and html.count('class="bar-line"') == 7 + 3
+    assert 'class="chip on"' in html and "Argument injection (2)" in html
+    assert 'id="f-difficulty"' in html and 'id="f-status"' in html and 'placeholder="Search labs, routes, CWE…"' in html
+    assert '<div class="grid labs" id="lab-grid">' in html and "category-head" not in html
+    numbers = re.findall(r'<span class="lab-num">LAB (\d\d)</span>', html)
+    assert numbers == [f"{n:02d}" for n in range(1, 14)]
+    assert 'class="badge b-not_started">Not started' in html and 'class="badge b-unavailable">Unavailable' in html
+    assert 'class="badge b-cwe">CWE-78' in html and 'class="badge b-beginner">Beginner' in html
+
+
+def test_catalog_status_and_search_filters(env):
+    app, agents, _ = env
+    client = app.test_client()
+    agents_status = client.get("/api/labs/basic-diagnostics-separators/status")  # creates the fake agent
+    assert agents_status.status_code == 200
+    agents["agent-diag"].solved = True
+    client.get("/api/labs/basic-diagnostics-separators/status")
+    solved = client.get("/?status=solved").get_data(as_text=True)
+    assert solved.count(LAB_CARD) == 1 and "LAB 01" in solved
+    found = client.get("/?q=brace").get_data(as_text=True)
+    assert found.count(LAB_CARD) >= 1 and "LAB 10" in found
+    assert client.get("/?q=no-such-lab-xyz").get_data(as_text=True).count(LAB_CARD) == 0
+
+
+def test_lab_page_shows_content_and_code(env):
+    app, _, _ = env
+    html = app.test_client().get("/labs/basic-diagnostics-separators").get_data(as_text=True)
+    assert "Make the diagnostics probe execute <code>whoami</code>" in html
+    assert "marcus.chen" in html and "NexaOps!2026" in html
+    assert "vulnerable_run" in html and "ln sink" in html
+    assert "Solution walkthrough" in html
+
+
+def test_lab_page_uses_shared_academy_layout(env):
+    app, _, _ = env
+    html = app.test_client().get("/labs/basic-diagnostics-separators").get_data(as_text=True)
+    assert '<div class="lab-head">' in html and '<div class="crumbs">' in html and "/ LAB 01" in html
+    assert '<div class="grid cols-2">' in html and 'class="card card-pad stack sticky"' in html
+    order = ["<h2>Scenario</h2>", "<h2>Lab details</h2>", "<h2>Learning objectives</h2>", "<h2>Prerequisites</h2>",
+             "<h2>Accounts</h2>", "<summary>Hints (3)</summary>", "<summary>Solution walkthrough</summary>",
+             "<summary>Source-to-sink data flow</summary>", "<summary>Root cause and remediation</summary>",
+             "<summary>Vulnerable and secure implementation (source)</summary>",
+             "<summary>Reset procedure and manifest</summary>", "Next lab →"]
+    positions = [html.index(marker) for marker in order]
+    assert positions == sorted(positions)
+    assert '<details class="section" id="hints" open>' in html and '<dl class="facts">' in html
+    assert '<table class="tbl">' in html and "dana.whitfield" in html
+    assert 'class="code-block code-vulnerable"' in html and "diagnostics_core.py:" in html
+    for label in ("Lab environment", "Launch lab", "Run against the patched build", "Reset lab", "Check your solution"):
+        assert label in html
+    assert 'class="btn btn-danger btn-block"' in html and 'id="check-result"' in html
+    assert "← Previous lab" not in html  # first lab
+    middle = app.test_client().get("/labs/blind-host-monitoring-timing").get_data(as_text=True)
+    assert "← Previous lab" in middle and "Next lab →" in middle
+
+
+def test_hints_reveal_progressively(env):
+    app, _, _ = env
+    client = app.test_client()
+    token = _csrf(client, "/labs/basic-dns-substitution")
+    for expected in (1, 2, 3, 3):
+        client.post("/labs/basic-dns-substitution/hints", data={"csrf_token": token})
+        progress = app.extensions["store"].progress("basic-dns-substitution")
+        assert progress["hints_revealed"] == expected
+    assert progress["status"] == "in_progress"
+
+
+def test_post_requires_csrf(env):
+    app, _, _ = env
+    client = app.test_client()
+    client.get("/")
+    assert client.post("/labs/basic-dns-substitution/hints").status_code == 400
+
+
+def test_reset_calls_agent_and_web(env):
+    app, agents, web = env
+    client = app.test_client()
+    token = _csrf(client, "/labs/argument-backup-filenames")
+    resp = client.post("/labs/argument-backup-filenames/reset", data={"csrf_token": token})
+    assert resp.status_code == 302
+    assert ("reset",) in agents["agent-backup"].calls
+    assert web.restored == [["library", "backups"]]
+    progress = app.extensions["store"].progress("argument-backup-filenames")
+    assert progress["resets"] == 1
+
+
+def test_solved_is_recorded_from_agent_status(env):
+    app, agents, _ = env
+    client = app.test_client()
+    data = client.get("/api/labs/basic-diagnostics-separators/status").get_json()
+    assert data["agent_online"] and not data["agent_solved"]
+    assert data["progress_status"] == "not_started"
+    agents["agent-diag"].solved = True
+    data = client.get("/api/labs/basic-diagnostics-separators/status").get_json()
+    assert data["agent_solved"] and data["newly_solved"]
+    assert data["progress_status"] == "solved"
+    again = client.get("/api/labs/basic-diagnostics-separators/status").get_json()
+    assert not again["newly_solved"]
+    progress = client.get("/progress").get_data(as_text=True)
+    assert "Solved" in progress
+    assert '<h1>Progress</h1>' in progress and "Reset all progress" in progress
+    assert '<table class="tbl">' in progress and 'class="badge b-solved">Solved' in progress
+    assert "Reset all lab environments" in progress and "Recent activity" in progress
+
+
+def test_secure_mode_toggle(env):
+    app, agents, _ = env
+    client = app.test_client()
+    token = _csrf(client, "/labs/basic-diagnostics-separators")
+    client.post("/labs/basic-diagnostics-separators/mode", data={"csrf_token": token, "mode": "secure"})
+    assert ("mode", "secure") in agents["agent-diag"].calls
+    assert client.post("/labs/basic-diagnostics-separators/mode",
+                       data={"csrf_token": token, "mode": "bogus"}).status_code == 400
+
+
+def test_windows_lab_unavailable(env):
+    app, agents, web = env
+    client = app.test_client()
+    html = client.get("/labs/env-windows-probe").get_data(as_text=True)
+    assert "Unavailable on this host" in html
+    data = client.get("/api/labs/env-windows-probe/status").get_json()
+    assert data["deployed"] is False
+    token = _csrf(client, "/labs/env-windows-probe")
+    client.post("/labs/env-windows-probe/reset", data={"csrf_token": token})
+    assert web.restored == []
+
+
+def test_agent_offline_is_graceful(env):
+    app, agents, _ = env
+    agents["agent-dns"] = FakeAgent(online=False)
+    client = app.test_client()
+    html = client.get("/labs/basic-dns-substitution").get_data(as_text=True)
+    assert "Agent offline" in html
+    assert client.get("/api/labs/basic-dns-substitution/status").get_json()["agent_online"] is False
+
+
+def test_environment_and_docs_pages(env):
+    app, _, _ = env
+    client = app.test_client()
+    html = client.get("/environment").get_data(as_text=True)
+    assert "./nexaops down" in html and "agent-diag" in html
+    assert client.get("/docs").status_code == 200
+    assert client.get("/docs/../../etc/passwd").status_code == 404
+    assert client.get("/healthz").get_json()["labs"] == 13
+
+
+def test_code_extraction_and_missing_module(tmp_path):
+    found = extract_function(SAMPLE_MODULE, "vulnerable_run")
+    assert found and "ctx.shell" in found[0]
+    (tmp_path / "mod.py").write_text(SAMPLE_MODULE)
+    rendered = render_function(tmp_path, "mod", "vulnerable_run")
+    assert rendered["available"] and any(line["sink"] for line in rendered["lines"])
+    assert not render_function(tmp_path, "missing", "vulnerable_run")["available"]
+    assert not render_function(tmp_path, "mod", "nope")["available"]
+
+
+def test_markdown_fallback_renderer():
+    html = mdrender.render_fallback("# Title\n\nSome `code` and **bold**.\n\n```\n<b>x</b>\n```\n\n- a\n- b\n")
+    assert "<h1>Title</h1>" in html and "<code>code</code>" in html
+    assert "&lt;b&gt;x&lt;/b&gt;" in html and "<li>a</li>" in html
+
+
+BRAND_LOGO = ('<img class="brand-logo" src="/static/brand/armour-infosec-on-dark-320.png" alt="Armour Infosec" '
+              'width="157" height="24">')
+SHIELD_LINKS = (
+    '<link rel="icon" type="image/png" sizes="32x32" href="/static/brand/armour-infosec-shield-32.png">',
+    '<link rel="icon" type="image/png" sizes="192x192" href="/static/brand/armour-infosec-shield-192.png">',
+)
+
+# ---------------------------------------------------------------------------
+# Light and dark themes (shared academy layout)
+# ---------------------------------------------------------------------------
+ACADEMY_PKG = Path(__file__).resolve().parent.parent / "academy"
+THEME_PAGES = ["/", "/labs/basic-diagnostics-separators", "/labs/env-windows-probe", "/progress", "/environment",
+               "/docs", "/docs/architecture", "/no-such-page"]
+HEX_COLOUR = re.compile(r"#[0-9a-fA-F]{3,8}\b")
+FUNC_COLOUR = re.compile(r"\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(", re.I)
+NAMED_COLOUR = re.compile(r"(?<![-\w])(?:white|black|red|green|blue|gray|grey|silver|orange|purple|yellow|transparent)(?![-\w])", re.I)
+
+
+def test_every_page_loads_theme_script_and_toggle(env):
+    app, _, _ = env
+    client = app.test_client()
+    for path in THEME_PAGES:
+        response = client.get(path)
+        html = response.get_data(as_text=True)
+        head = html.split("</head>", 1)[0]
+        script = '<script src="/static/theme.js"></script>'
+        assert script in head, path
+        assert head.index(script) < head.index('rel="stylesheet" href="/static/academy.css"'), path
+        assert not re.search(r"<script(?![^>]*\bsrc=)", html), f"inline script on {path}"
+        assert not re.search(r'<script[^>]*theme\.js[^>]*\b(?:defer|async)\b', html), path
+        env_block = html.split('<div class="env">', 1)[1].split("</header>", 1)[0]
+        assert env_block.count("data-theme-toggle") == 1, path
+        toggle = env_block.index('<button type="button" class="theme-toggle" data-theme-toggle aria-pressed="false"')
+        assert toggle > env_block.index("Open NexaOps ↗"), path
+        assert env_block.rstrip().endswith("</button>\n    </div>") or env_block.rstrip().endswith("</button>\n</div>") \
+            or re.search(r"</button>\s*</div>\s*$", env_block), f"toggle is not the last item in div.env on {path}"
+        assert 'class="i-moon"' in env_block and 'class="i-sun"' in env_block, path
+        csp = response.headers.get("Content-Security-Policy", "")
+        assert "script-src 'self'" in csp and "unsafe-inline" not in csp, path
+
+
+def test_no_hard_coded_colours_outside_token_block():
+    files = sorted((ACADEMY_PKG / "templates").glob("*.html")) + [ACADEMY_PKG / "static" / "academy.js"]
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        assert not HEX_COLOUR.search(text), f"hex colour in {path.name}: {HEX_COLOUR.search(text).group(0)}"
+        assert not FUNC_COLOUR.search(text), f"colour function in {path.name}"
+        assert not re.search(r'\b(?:fill|stroke|color)="(?!none"|currentColor")', text), f"colour attribute in {path.name}"
+    css = (ACADEMY_PKG / "static" / "academy.css").read_text(encoding="utf-8")
+    assert css.count("/* lab-specific */") == 1
+    lab_css = css.split("/* lab-specific */", 1)[1]
+    assert not HEX_COLOUR.search(lab_css) and not FUNC_COLOUR.search(lab_css.replace("color-mix(", "mix("))
+    declarations = re.findall(r":\s*([^;{}]+);", re.sub(r"/\*.*?\*/", "", lab_css, flags=re.S))
+    assert not any(NAMED_COLOUR.search(value) for value in declarations), "named colour in lab-specific CSS"
+    catalog = (ACADEMY_PKG / "templates" / "catalog.html").read_text(encoding="utf-8")
+    assert 'class="ring-track"' in catalog and 'class="ring-fill"' in catalog
+    assert re.search(r"<text(?![^>]*\bfill=)[^>]*>", catalog)
+
+
+def test_shared_theme_files_are_unchanged_copies():
+    candidates = [parent / "templates" / "academy-layout" for parent in Path(__file__).resolve().parents]
+    templates = next((c for c in candidates if (c / "academy.css").is_file()), None)
+    if templates is None:
+        pytest.skip("shared templates folder not present (container build)")
+    shared_css = (templates / "academy.css").read_text(encoding="utf-8")
+    css = (ACADEMY_PKG / "static" / "academy.css").read_text(encoding="utf-8")
+    assert css.startswith(shared_css.rstrip("\n") + "\n")
+    assert (ACADEMY_PKG / "static" / "theme.js").read_bytes() == (templates / "theme.js").read_bytes()
+
+
+def test_pages_carry_no_inline_styles(env):
+    """The CSP is style-src 'self': inline style attributes would be blocked and logged as errors."""
+    app, _, _ = env
+    client = app.test_client()
+    slugs = [m for m in ("architecture", "installation", "lab-catalog", "command-injection-fundamentals",
+                         "linux-shell-behavior", "windows-command-injection", "remediation", "security-model",
+                         "troubleshooting")]
+    labs = [lab.id for lab in app.extensions["catalog"].labs]
+    for path in THEME_PAGES + [f"/docs/{s}" for s in slugs] + [f"/labs/{lab}" for lab in labs]:
+        html = client.get(path).get_data(as_text=True)
+        assert " style=" not in html and "<style" not in html, f"inline style on {path}"
+
+
+def test_markdown_table_alignment_uses_classes():
+    html = mdrender.render("| a | b |\n|:-:|--:|\n| 1 | 2 |\n")
+    assert "style=" not in html
+    if mdrender._markdown is not None:
+        assert 'class="align-center"' in html and 'class="align-right"' in html
+
+
+# ---------------------------------------------------------------------------
+# Armour Infosec brand (academy only; the NexaOps target app is checked in tests/e2e)
+# ---------------------------------------------------------------------------
+BRAND_FILES = ("armour-infosec-on-dark-320.png", "armour-infosec-shield-32.png", "armour-infosec-shield-192.png")
+
+
+def test_every_page_shows_logo_and_shield_favicon(env):
+    app, _, _ = env
+    client = app.test_client()
+    for path in THEME_PAGES:
+        html = client.get(path).get_data(as_text=True)
+        head, body = html.split("</head>", 1)
+        topbar = body.split('<header class="topbar">', 1)[1].split("</header>", 1)[0]
+        assert BRAND_LOGO in topbar and 'alt="Armour Infosec"' in topbar, path
+        for link in SHIELD_LINKS:
+            assert link in head, f"{path}: missing {link}"
+        assert head.count('rel="icon"') == 2, f"{path}: an older icon link is still present"
+    for name in BRAND_FILES:
+        response = client.get(f"/static/brand/{name}")
+        assert response.status_code == 200 and response.mimetype == "image/png", name
+        assert response.get_data()[:8] == b"\x89PNG\r\n\x1a\n", name
+        response.close()
+
+
+def test_brand_files_are_unchanged_copies():
+    candidates = [parent / "templates" / "brand" for parent in Path(__file__).resolve().parents]
+    source = next((c for c in candidates if (c / BRAND_FILES[0]).is_file()), None)
+    if source is None:
+        pytest.skip("shared brand folder not present (container build)")
+    for name in BRAND_FILES:
+        assert (ACADEMY_PKG / "static" / "brand" / name).read_bytes() == (source / name).read_bytes(), name

@@ -1,0 +1,30 @@
+# escape=`
+# NexaOps worker agent - Windows Server Core, cmd.exe (lab: env-windows-probe).
+#
+# NOT BUILT OR TESTED on the Linux development host: Windows containers need a
+# Windows Docker host (Docker Desktop in "Windows containers" mode or Windows
+# Server with the Containers feature). Prefer Hyper-V isolation:
+#   docker build -f services/agent/Dockerfile.windows -t nexaops-osci-lab/agent-windows:1.0 .
+#   docker run -d --isolation=hyperv --memory 512m --cpus 1 -e LAB_MODULE=windows_probe `
+#     -e AGENT_API_KEY=... -e LAB_CONTROL_TOKEN=... -p 127.0.0.1:8700:8700 nexaops-osci-lab/agent-windows:1.0
+# INTENTIONALLY VULNERABLE TRAINING SOFTWARE.
+FROM python:3.12-windowsservercore-ltsc2022
+
+ENV PYTHONDONTWRITEBYTECODE=1 `
+    PYTHONUNBUFFERED=1 `
+    PYTHONPATH=C:\nexaops `
+    WORKSPACE=C:\agent `
+    LAB_MODULE=windows_probe `
+    AGENT_NAME=win-probe-01
+
+COPY services/agent/requirements-windows.txt C:/nexaops/requirements-windows.txt
+RUN pip install --no-cache-dir -r C:/nexaops/requirements-windows.txt
+
+COPY services/agent/nexaops_agent C:/nexaops/nexaops_agent
+RUN mkdir C:\agent && icacls C:\agent /grant "ContainerUser:(OI)(CI)M"
+
+# Unprivileged built-in account instead of ContainerAdministrator.
+USER ContainerUser
+WORKDIR C:\agent
+EXPOSE 8700
+CMD ["waitress-serve", "--listen=0.0.0.0:8700", "--threads=8", "nexaops_agent.server:app"]

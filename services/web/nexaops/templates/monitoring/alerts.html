@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import icon, empty, csrf %}
+{% block title %}Alerts{% endblock %}
+{% block header %}
+{% call header("Alerts", [("Overview", url_for('dashboard.index'))], "Threshold and reachability alerts raised by monitoring.") %}{% endcall %}
+{% endblock %}
+{% block content %}
+<div class="tabs">
+  {% for key, label in [('active', 'Active'), ('open', 'Open'), ('acknowledged', 'Acknowledged'), ('resolved', 'Resolved'), ('all', 'All')] %}
+  <a href="{{ url_for('monitoring.alerts', state=key) }}" class="{% if state == key %}on{% endif %}">{{ label }}</a>
+  {% endfor %}
+</div>
+<section class="card flush">
+  <table class="table">
+    <thead><tr><th>Severity</th><th>Host</th><th>Alert</th><th>Raised</th><th>Status</th><th>Owner</th>{% if has_role('Operator') %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for a in alerts %}
+      <tr>
+        <td>{{ a.severity|pill }}</td>
+        <td><b>{{ a.hostname or '—' }}</b></td>
+        <td><b>{{ a.title }}</b><div class="muted small">{{ a.detail }}</div></td>
+        <td class="small nowrap">{{ a.created_at|dt }}<div class="muted">{{ a.created_at|ago }}</div></td>
+        <td>{{ a.status|pill }}</td>
+        <td class="small">{{ a.acknowledged_by or '—' }}</td>
+        {% if has_role('Operator') %}
+        <td class="nowrap">
+          {% if a.status == 'open' %}<form method="post" action="{{ url_for('monitoring.acknowledge', alert_id=a.id) }}" class="inline">{{ csrf() }}<button class="btn btn-sm">{{ icon('check') }} Acknowledge</button></form>{% endif %}
+          {% if a.status != 'resolved' %}<form method="post" action="{{ url_for('monitoring.resolve', alert_id=a.id) }}" class="inline">{{ csrf() }}<button class="btn btn-sm btn-ghost">Resolve</button></form>{% endif %}
+        </td>
+        {% endif %}
+      </tr>
+    {% else %}<tr><td colspan="7">{{ empty("No alerts in this view") }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

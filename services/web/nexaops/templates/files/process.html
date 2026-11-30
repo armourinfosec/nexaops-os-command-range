@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import icon, empty, csrf %}
+{% block title %}Image processing{% endblock %}
+{% block header %}
+{% call header("Image processing", [("Files", url_for('files.index'))], "Create thumbnails, resize, rotate and inspect diagrams, photos and screenshots.") %}{% endcall %}
+{% endblock %}
+{% block content %}
+<div class="grid-1-2">
+  <section class="card">
+    <div class="card-head"><h2>Process an image</h2></div>
+    <form method="post" enctype="multipart/form-data" class="form">
+      {{ csrf() }}
+      <label>Image
+        <select name="document_id">
+          <option value="">— Select from the library —</option>
+          {% for d in images %}<option value="{{ d.id }}" {% if form.document_id|string == d.id|string %}selected{% endif %}>{{ d.folder }} / {{ d.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <div class="or">or upload an image (saved to Media)</div>
+      <label>File<input type="file" name="file" accept="image/*"></label>
+      <label>Operation<select name="operation">{% for v, l in operations %}<option value="{{ v }}" {% if form.operation == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+      <div class="form-row">
+        <label>Width (px)<input name="width" value="{{ form.width }}" inputmode="numeric"></label>
+        <label>Height (px)<input name="height" value="{{ form.height }}" inputmode="numeric"></label>
+      </div>
+      <button class="btn btn-primary btn-block" type="submit" data-busy="Processing…">{{ icon('image') }} Process</button>
+    </form>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Result</h2>{% if result %}<span class="muted small">{{ result.source.name }}</span>{% endif %}</div>
+    {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+    {% if result %}
+      {% if result.document %}
+        <div class="preview"><img src="{{ url_for('files.download', doc_id=result.document.id, inline=1) }}" alt="{{ result.document.name }}"></div>
+        <p class="small">Saved as <span class="mono">{{ result.document.name }}</span> ({{ result.document.size|filesize }}) in Media.
+          <a href="{{ url_for('files.download', doc_id=result.document.id) }}">Download</a></p>
+      {% elif not result.ok %}
+        <div class="flash flash-error">The image could not be processed.</div>
+      {% endif %}
+      {% if result.details %}<h3 class="mt">Processing details</h3><pre class="console">{{ result.details }}</pre>{% endif %}
+    {% elif not error %}{{ empty("No image processed yet", "Pick an image and an operation.") }}{% endif %}
+  </section>
+</div>
+<section class="card flush">
+  <div class="card-head pad"><h2>Recent processing jobs</h2></div>
+  <table class="table">
+    <thead><tr><th>When</th><th>User</th><th>Source</th><th>Operation</th><th>Size</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for j in history %}<tr><td class="small nowrap">{{ j.created_at|ago }}</td><td>{{ j.username }}</td><td class="small truncate">{{ j.source_name }}</td><td>{{ j.operation }}</td><td class="small">{{ j.width }}×{{ j.height }}</td><td>{{ j.status|pill }}</td></tr>
+    {% else %}<tr><td colspan="6">{{ empty("No processing jobs yet") }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

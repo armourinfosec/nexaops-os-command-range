@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import icon, csrf %}
+{% block title %}Settings{% endblock %}
+{% block header %}
+{% call header("Administrative configuration", [("Administration", None)], "Organization-wide defaults for NexaOps.") %}{% endcall %}
+{% endblock %}
+{% block content %}
+<div class="grid-2-1">
+  <section class="card">
+    <div class="card-head"><h2>General</h2></div>
+    <form method="post" class="form settings-form">
+      {{ csrf() }}
+      {% for key, label, kind in fields %}
+        <label>{{ label }}
+          {% if kind == 'role' %}
+            <select name="{{ key }}">{% for r in roles %}<option {% if values.get(key) == r %}selected{% endif %}>{{ r }}</option>{% endfor %}</select>
+          {% else %}
+            <input name="{{ key }}" value="{{ values.get(key, '') }}" {% if kind == 'number' %}inputmode="numeric"{% endif %}>
+          {% endif %}
+        </label>
+      {% endfor %}
+      <div class="form-actions"><button class="btn btn-primary" type="submit">Save settings</button></div>
+    </form>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Connected services</h2></div>
+    <ul class="svc-list">
+      {% for s in services %}
+      <li><span class="dot {{ 'dot-ok' if s.configured else 'dot-muted' }}"></span><div><b>{{ s.label }}</b><small class="mono">{{ s.endpoint or 'not deployed' }}</small></div></li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}

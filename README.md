@@ -1,0 +1,135 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/brand/armour-infosec-on-dark-1200.png">
+    <img src=".github/brand/armour-infosec-on-light-1200.png" alt="Armour Infosec" width="360">
+  </picture>
+</p>
+
+# NexaOps — OS Command Injection Training Range
+
+> ⚠️ **Intentionally vulnerable security training environment.** NexaOps contains deliberate OS command
+> injection flaws. Run it only on your own machine. It binds to `127.0.0.1` and must never be exposed on a
+> shared or public network. Injected commands run only inside isolated, unprivileged lab containers, never
+> on the host.
+
+This range teaches you to find, exploit, understand and fix OS command injection (CWE-78), command
+neutralisation failures (CWE-77) and argument injection (CWE-88) in a realistic enterprise application.
+
+| Interface | URL | Purpose |
+|---|---|---|
+| **OpsRange Academy** | http://localhost:8490 | Training dashboard: lab catalog, objectives, hints, walkthroughs, vulnerable vs secure code, reset, secure-mode switch, progress |
+| **NexaOps** | http://localhost:8480 | The business application under test: an IT infrastructure management platform with monitoring, diagnostics, DNS, inventory, files, logs, backups, reports and administration |
+
+NexaOps looks and behaves like a real product. It contains no lab hints. Everything about the labs lives in
+the Academy.
+
+## Quick start
+
+Requirements: Linux, Docker Engine **28+** with Compose v2, about 1.5 GB of free disk and 3 GB of free RAM.
+
+```bash
+./nexaops up        # build and start (first build takes a few minutes)
+# open http://localhost:8490 and pick a lab
+./nexaops down      # stop and remove containers, networks, volumes and images
+```
+
+Accounts (synthetic): operator `marcus.chen` and administrator `dana.whitfield`. The password is
+`NexaOps!2026` (`LAB_ACCOUNT_PASSWORD` in `.env`).
+
+Other commands: `./nexaops stop | status | reset | test | logs`. `python3 main.py` does the same as `up`
+and opens the Academy.
+
+## Labs
+
+| # | Lab | Category | Level | NexaOps feature |
+|---|---|---|---|---|
+| 1 | Network diagnostics: command separators | Basic | Beginner | Network diagnostics |
+| 2 | DNS lookup: command substitution past a denylist | Basic | Beginner | DNS lookup |
+| 3 | Host monitoring: blind injection with time delays | Blind | Intermediate | Host availability |
+| 4 | Report generation: exfiltration through output redirection | Output redirection | Intermediate | Report generation |
+| 5 | Image processing: injection through an uploaded file name | File-based | Intermediate | Image processing |
+| 6 | File conversion: argument injection without a shell | Argument injection | Intermediate | File conversion |
+| 7 | Backup management: file names that become tar options | Argument injection | Advanced | Backup management |
+| 8 | Log digest rules: second-order command injection | Second-order | Advanced | Log digests + scheduled jobs |
+| 9 | Scheduled port audit: asynchronous, conditional blind injection | Blind | Advanced | Scheduled jobs (admin) |
+| 10 | Maintenance tasks: Bash brace expansion beats a character filter | Environment | Advanced | Administrative maintenance (admin) |
+| 11 | Edge gateway probe: POSIX sh newlines and IFS on BusyBox | Environment | Advanced | Diagnostics from the branch gateway |
+| 12 | Log search: Linux shell quoting tricks and leaked environment | Environment | Intermediate | Log search |
+| 13 | Windows site probe: cmd.exe separators a Linux filter misses | Environment | Advanced | Diagnostics from a Windows probe (Windows container host only) |
+
+Each lab has:
+- a manifest (`labs/<id>/lab-manifest.yaml`) with its objective, prerequisites, completion condition, reset
+  procedure and CWE;
+- a solution walkthrough;
+- a vulnerable and a secure implementation side by side;
+- a source-to-sink description and a regression test.
+
+Labs are validated by observed behaviour, never by matching payload strings. Evidence includes:
+- audit wrappers on `whoami`, `id`, `hostname`, `uname` and `sleep`;
+- marker files and files served through NexaOps;
+- secrets returned in responses;
+- scheduled-job completion state and response timing.
+
+Full catalog: [docs/lab-catalog.md](docs/lab-catalog.md).
+
+## How it is built
+
+```
+Browser ─127.0.0.1:8480─► web (NexaOps, Flask) ──┐          ┌─► agent-diag, agent-dns, agent-monitor, agent-report,
+Browser ─127.0.0.1:8490─► academy (Flask) ───────┤  labnet  ├─► agent-media, agent-convert, agent-backup, agent-logproc,
+                          scheduler ─────────────┘ internal ├─► agent-jobs, agent-maint, agent-logsearch (Debian: dash/bash)
+                          fleet (simulated servers)         └─► agent-edge (Alpine: BusyBox ash)
+```
+
+- **NexaOps never runs OS commands itself.** Every operational feature calls the agent that owns it.
+- **Each lab is its own agent container**, with a vulnerable and a secure implementation. The Academy's
+  Vulnerable/Secure switch selects which one runs.
+- **Agents are locked down:**
+  - they run as uid 10001 with no capabilities, `no-new-privileges` and a read-only root;
+  - their workspace is a tmpfs, and CPU, memory and process counts are limited;
+  - they have no volumes and no Docker socket;
+  - they sit only on an internal network whose gateway is isolated, so they cannot reach the internet,
+    cloud metadata, outside DNS or the host.
+- **Every command is bounded** by a hard timeout, rlimits and an output cap.
+
+More: [architecture](docs/architecture.md) · [security model](docs/security-model.md).
+
+## Tests
+
+```bash
+./nexaops test
+```
+
+This starts a throwaway copy of the range and runs:
+- the agents' regression tests (99 Debian + 19 Alpine);
+- the NexaOps tests (48) and the Academy tests (25);
+- 53 end-to-end tests. They solve every Linux lab through the real NexaOps routes, replay each payload in
+  secure mode, check roles and the absence of training wording in NexaOps, and verify that injected
+  commands cannot leave the lab network.
+
+`python3 main.py --self-test out.json` runs a shorter end-to-end check, and
+`python3 main.py --screenshot out.png` saves a picture of the Academy's Labs page.
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [installation](docs/installation.md) | requirements, commands, configuration, VPN notes |
+| [architecture](docs/architecture.md) | components, agent contract, data flows, validation |
+| [lab catalog](docs/lab-catalog.md) | all labs with objectives and completion conditions |
+| [command injection fundamentals](docs/command-injection-fundamentals.md) | how shells parse input; separators, substitution, blind, second-order, argument injection |
+| [Linux shell behaviour](docs/linux-shell-behavior.md) | dash vs bash vs BusyBox ash, `/bin/sh` per distribution |
+| [Windows command injection](docs/windows-command-injection.md) | cmd.exe parsing, PowerShell, CreateProcess, running lab 13 |
+| [remediation](docs/remediation.md) | argument vectors, allowlists, native libraries, least privilege |
+| [security model](docs/security-model.md) | isolation controls, what was verified, known limits |
+| [troubleshooting](docs/troubleshooting.md) | ports, Docker version, subnets, offline workers |
+
+## Known limits
+
+- **Lab 13 (Windows)** needs a Windows container host. On Linux it is shown as unavailable, and it has not
+  been run on Windows in this build. See [deploy/windows](deploy/windows/README.md).
+- A learner who has already gained command execution in an agent can read that agent's internal tokens and
+  forge evidence or reset other labs. This affects only training integrity, not the host. See the security
+  model.
+
+Use this range only for authorised training on systems you own.

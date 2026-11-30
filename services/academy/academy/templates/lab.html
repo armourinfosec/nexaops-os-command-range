@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% set code_no = 'LAB %02d' % lab.number %}
+{% block title %}{{ code_no }} · {{ lab.title }}{% endblock %}
+{% block content %}
+{% set deployed = status.deployed is not sameas false %}
+<div class="lab-head">
+  <div class="crumbs">
+    <a href="{{ url_for('academy.catalog') }}">Labs</a> /
+    <a href="{{ url_for('academy.catalog', category=lab.category) }}">{{ lab.category_title }}</a> / {{ code_no }}
+  </div>
+  <h1>{{ lab.title }}</h1>
+  <div class="row">
+    {% if display_status == 'unavailable' %}
+      <span class="badge b-unavailable" id="progress-badge">Unavailable</span>
+    {% else %}
+      <span class="badge b-{{ display_status }}" id="progress-badge">{{ status_labels[display_status] }}</span>
+    {% endif %}
+    <span class="badge b-cat">{{ lab.category_title }}</span>
+    <span class="badge b-{{ lab.difficulty }}">{{ lab.difficulty | capitalize }}</span>
+    <span class="badge b-cwe">{{ lab.cwe.primary }}</span>
+    {% for r in lab.cwe.related %}<span class="badge b-cwe">{{ r }}</span>{% endfor %}
+    <small class="muted {{ '' if progress.solved_at else 'hidden' }}" id="solved-at">{% if progress.solved_at %}Solved {{ progress.solved_at | when }}{% endif %}</small>
+  </div>
+</div>
+
+<div class="grid cols-2">
+  <div class="stack">
+    <section class="card card-pad">
+      <h2>Scenario</h2>
+      <p>{{ lab.summary | inline }}</p>
+      <div class="objective"><p><strong>Objective:</strong> {{ lab.objective | inline }}</p></div>
+    </section>
+
+    <section class="card card-pad">
+      <h2>Lab details</h2>
+      <dl class="facts">
+        <dt>Application route</dt><dd><code>{{ lab.application.method }} {{ lab.application.route }}</code></dd>
+        <dt>Feature</dt><dd>{{ lab.application.feature }}</dd>
+        <dt>Vulnerable input</dt><dd><code>{{ lab.application.vulnerable_parameter }}</code>{% if lab.application.other_parameters %} <span class="muted">(also sent: {% for p in lab.application.other_parameters %}<code>{{ p }}</code>{{ ', ' if not loop.last }}{% endfor %})</span>{% endif %}</dd>
+        <dt>Completion condition</dt><dd>{{ lab.completion.condition | inline }}</dd>
+        <dt>Evidence</dt><dd>{{ completion_label }}, observed by the worker itself; payload strings are never matched.</dd>
+        <dt>Worker</dt><dd><code>{{ lab.execution.agent_hostname }}</code> <span class="muted">({{ lab.execution.agent }})</span></dd>
+        <dt>Execution environment</dt><dd>{{ lab.execution.environment }}</dd>
+        <dt>Shell</dt><dd>{{ lab.execution.shell }} <span class="muted">· invocation: {{ lab.execution.invocation }}</span></dd>
+      </dl>
+    </section>
+
+    <section class="card card-pad two-col">
+      <div>
+        <h2>Learning objectives</h2>
+        <ul class="clean">{% for item in lab.learning_objectives %}<li>{{ item | inline }}</li>{% endfor %}</ul>
+      </div>
+      <div>
+        <h2>Prerequisites</h2>
+        <ul class="clean">{% for item in lab.prerequisites %}<li>{{ item | inline }}</li>{% endfor %}</ul>
+      </div>
+    </section>
+
+    <section class="card card-pad">
+      <h2>Accounts</h2>
+      <table class="tbl">
+        <thead><tr><th>Username</th><th>Password</th><th>Role in this lab</th></tr></thead>
+        <tbody>
+          {% for a in accounts %}
+            <tr><td><code>{{ a.username }}</code></td><td><code>{{ settings.account_password }}</code></td><td>{{ a.role }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <details class="section" id="hints" open>
+        <summary>Hints ({{ lab.hints | length }})</summary>
+        <div>
+          {% if revealed_hints %}
+            <div class="hint-list">
+              {% for hint in revealed_hints %}<div class="hint"><span class="hint-n">{{ loop.index }}.</span>{{ hint | inline }}</div>{% endfor %}
+            </div>
+          {% else %}
+            <p class="muted small">Try the feature first. Hints are revealed one at a time and recorded in your progress.</p>
+          {% endif %}
+          {% if revealed_hints | length < lab.hints | length %}
+            <form method="post" action="{{ url_for('academy.lab_hint', lab_id=lab.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="btn btn-secondary" type="submit">{{ 'Show first hint' if not revealed_hints else 'Show next hint (' ~ (revealed_hints | length + 1) ~ ' of ' ~ (lab.hints | length) ~ ')' }}</button>
+            </form>
+          {% else %}
+            <p class="muted small">All hints revealed.</p>
+          {% endif %}
+        </div>
+      </details>
+      <details class="section">
+        <summary>Solution walkthrough</summary>
+        <div class="prose">{{ lab.walkthrough_md | md }}</div>
+      </details>
+      <details class="section">
+        <summary>Source-to-sink data flow</summary>
+        <div><ol class="flow">{% for step in lab.source_to_sink %}<li>{{ step | inline }}</li>{% endfor %}</ol></div>
+      </details>
+      <details class="section">
+        <summary>Root cause and remediation</summary>
+        <div>
+          <h3>Root cause</h3>
+          <p>{{ lab.root_cause | inline }}</p>
+          <h3>Remediation</h3>
+          <ul class="clean">{% for item in lab.remediation %}<li>{{ item | inline }}</li>{% endfor %}</ul>
+          <h3>Secure implementation</h3>
+          <p>{{ lab.secure_implementation.summary | inline }}</p>
+          <p class="muted small">Reference: <code>{{ lab.secure_implementation.reference }}</code> · Regression test: <code>{{ lab.regression_test }}</code></p>
+        </div>
+      </details>
+      <details class="section">
+        <summary>Vulnerable and secure implementation (source)</summary>
+        <div>
+          <p class="muted small">Extracted from the worker's lab module. The highlighted line hands data to a process.</p>
+          {% for kind in ('vulnerable', 'secure') %}
+            {% set c = code[kind] %}
+            <div class="code-block code-{{ kind }}">
+              <div class="file"><span class="badge {{ 'b-advanced' if kind == 'vulnerable' else 'b-beginner' }}">{{ kind | capitalize }}</span>services/agent/nexaops_agent/labs/{{ lab.code.module }}.py{% if c.available %}:{{ c.lines[0].number }}-{{ c.lines[-1].number }}{% endif %} · <code>{{ lab.code[kind] }}()</code></div>
+              {% if c.available %}
+                <pre><code>{% for line in c.lines %}<span class="ln {{ 'sink' if line.sink }}"><span class="ln-no">{{ line.number }}</span>{{ line.html | safe }}</span>{% endfor %}</code></pre>
+              {% else %}
+                <p class="code-missing">{{ c.reason }}</p>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      </details>
+      <details class="section">
+        <summary>Reset procedure and manifest</summary>
+        <div>
+          <ol class="flow">{% for step in lab.reset.procedure %}<li>{{ step | inline }}</li>{% endfor %}</ol>
+          <dl class="facts">
+            <dt>Lab identifier</dt><dd><code>{{ lab.id }}</code></dd>
+            <dt>Manifest</dt><dd><code>labs/{{ lab.id }}/lab-manifest.yaml</code></dd>
+            <dt>Category</dt><dd>{{ lab.category_title }} · {% for t in lab.techniques %}<code>{{ t }}</code>{{ ', ' if not loop.last }}{% endfor %}</dd>
+            <dt>Operating system</dt><dd>{{ lab.execution.operating_system }}</dd>
+            <dt>CWE</dt><dd>{{ lab.cwe.primary }}{% for r in lab.cwe.related %}, {{ r }}{% endfor %}</dd>
+            <dt>NexaOps data restored</dt><dd>{% for d in lab.reset.web_datasets %}<code>{{ d }}</code>{{ ', ' if not loop.last }}{% else %}—{% endfor %}</dd>
+            <dt>Requires</dt><dd>{{ lab.availability.requires }}</dd>
+          </dl>
+        </div>
+      </details>
+      <details class="section">
+        <summary>Activity</summary>
+        <div>
+          {% if activity %}
+            <table class="tbl">
+              <thead><tr><th>When</th><th>Event</th><th>Detail</th></tr></thead>
+              <tbody>{% for a in activity %}<tr><td class="num">{{ a.ts | when }}</td><td>{{ a.kind }}</td><td>{{ a.detail }}</td></tr>{% endfor %}</tbody>
+            </table>
+          {% else %}
+            <p class="muted small">No activity recorded for this lab yet.</p>
+          {% endif %}
+        </div>
+      </details>
+    </section>
+
+    <div class="row between">
+      {% if prev_lab %}<a class="btn btn-secondary" href="{{ url_for('academy.lab_detail', lab_id=prev_lab.id) }}">← Previous lab</a>{% else %}<span></span>{% endif %}
+      {% if next_lab %}<a class="btn btn-secondary" href="{{ url_for('academy.lab_detail', lab_id=next_lab.id) }}">Next lab →</a>{% endif %}
+    </div>
+  </div>
+
+  <aside class="card card-pad stack sticky" id="status" data-status-url="{{ url_for('academy.api_status', lab_id=lab.id) }}">
+    <div>
+      <h2>Lab environment</h2>
+      <p class="small muted" id="env-state">
+        {%- if not deployed -%}Unavailable on this host — this lab requires Windows containers.
+        {%- elif not status.online -%}Agent offline: worker {{ lab.execution.agent_hostname }} did not answer. Is the range running? Check <code>./nexaops status</code>.
+        {%- else -%}Worker {{ lab.execution.agent_hostname }} online, running the <strong>{{ status.mode or 'unknown' }}</strong> implementation.{%- endif -%}
+      </p>
+    </div>
+    <div class="side-actions">
+      {% if deployed %}
+        <a class="btn btn-primary btn-block" href="{{ url_for('academy.lab_open', lab_id=lab.id) }}" target="_blank" rel="noopener">Launch lab</a>
+        <form method="post" action="{{ url_for('academy.lab_mode', lab_id=lab.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          {% if status.mode == 'secure' %}
+            <input type="hidden" name="mode" value="vulnerable">
+            <button class="btn btn-secondary btn-block" type="submit">Run against the vulnerable build</button>
+          {% else %}
+            <input type="hidden" name="mode" value="secure">
+            <button class="btn btn-secondary btn-block" type="submit">Run against the patched build</button>
+          {% endif %}
+        </form>
+        <form method="post" action="{{ url_for('academy.lab_reset', lab_id=lab.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn btn-danger btn-block" type="submit" data-confirm="Reset this lab? The worker workspace is wiped, secrets rotate and NexaOps data for this feature is restored.">Reset lab</button>
+        </form>
+      {% else %}
+        <span class="btn btn-primary btn-block" aria-disabled="true">Launch lab</span>
+        <p class="small muted">Deployment steps: <a href="{{ url_for('academy.docs_page', slug='windows-command-injection') }}">Windows command injection</a>. The walkthrough and code comparison still apply.</p>
+      {% endif %}
+      <a class="btn btn-secondary btn-block" href="{{ settings.public_app_url }}/login" target="_blank" rel="noopener">Open NexaOps ↗</a>
+    </div>
+    <hr class="rule">
+    <div>
+      <h2>Check your solution</h2>
+      <p class="small muted">Checked automatically every 3 seconds: the worker reports completion when it observes the condition above. Only the vulnerable build counts.</p>
+      {% if not deployed %}
+        <div class="result err" id="check-result"><span class="result-title">Unavailable on this host</span>Requires a Windows container host.</div>
+      {% elif not status.online %}
+        <div class="result err" id="check-result"><span class="result-title">Agent offline</span>{{ status.error or 'The worker did not answer.' }}</div>
+      {% elif progress.status == 'solved' %}
+        <div class="result ok" id="check-result"><span class="result-title">Lab solved</span>Now switch to the patched build and replay your payload: it should fail while the feature keeps working.</div>
+      {% elif status.mode == 'secure' %}
+        <div class="result info" id="check-result"><span class="result-title">Patched build running</span>Completion is not recorded against the secure implementation.</div>
+      {% else %}
+        <div class="result info" id="check-result"><span class="result-title">Waiting</span>No completion evidence yet. Use NexaOps as {{ accounts[0].username }} and make the worker do what the objective asks.</div>
+      {% endif %}
+      <div class="log {{ '' if status.evidence else 'hidden' }}" id="check-log">{% for e in (status.evidence or [])[-4:] %}{{ e.at | when }}  {{ e.summary }}{% if e.detail %} — {{ e.detail }}{% endif %}
+{% endfor %}</div>
+      <dl class="facts check-facts">
+        <dt>Implementation</dt><dd id="agent-mode">{{ (status.mode or '—') | capitalize }}</dd>
+        <dt>Operations</dt><dd id="agent-ops">{{ status.operations if status.operations is not none else '—' }} since reset</dd>
+        <dt>Last reset</dt><dd id="agent-reset">{{ status.last_reset_at | when }}</dd>
+      </dl>
+    </div>
+  </aside>
+</div>
+{% endblock %}

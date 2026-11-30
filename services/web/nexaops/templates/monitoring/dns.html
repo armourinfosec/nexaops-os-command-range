@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import icon, empty, csrf %}
+{% block title %}DNS lookup{% endblock %}
+{% block header %}
+{% call header("DNS lookup", [("Monitoring", url_for('monitoring.hosts'))], "Query the internal resolver to verify records for hosts and services.") %}{% endcall %}
+{% endblock %}
+{% block content %}
+<div class="grid-1-2">
+  <section class="card">
+    <div class="card-head"><h2>Query</h2></div>
+    <form method="post" class="form">
+      {{ csrf() }}
+      <label>Host name<input name="hostname" value="{{ form.hostname }}" placeholder="ldap-01.nexaops.internal" required autocomplete="off" spellcheck="false"></label>
+      <label>Record type
+        <select name="record_type">{% for t in record_types %}<option {% if form.record_type == t %}selected{% endif %}>{{ t }}</option>{% endfor %}</select>
+      </label>
+      <button class="btn btn-primary btn-block" type="submit" data-busy="Resolving…">{{ icon('globe') }} Look up</button>
+    </form>
+    <div class="note-box small"><b>Internal zone</b><p>Managed hosts resolve under <span class="mono">nexaops.internal</span>. Queries are answered by the resolver service in fra1.</p></div>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Answer</h2>{% if result %}<span class="muted small">resolver {{ result.resolver or 'default' }} · {{ result.duration_ms }} ms</span>{% endif %}</div>
+    {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+    {% if result %}<pre class="console">{{ result.output or '(no output)' }}</pre>
+    {% elif not error %}<pre class="console idle">Enter a host name to query.</pre>{% endif %}
+  </section>
+</div>
+<section class="card flush">
+  <div class="card-head pad"><h2>Recent lookups</h2></div>
+  <table class="table">
+    <thead><tr><th>When</th><th>User</th><th>Host name</th><th>Type</th><th>Status</th><th class="num">Duration</th></tr></thead>
+    <tbody>
+    {% for q in history %}
+      <tr><td class="small nowrap">{{ q.created_at|ago }}</td><td>{{ q.username }}</td><td class="mono small truncate">{{ q.hostname }}</td><td>{{ q.record_type }}</td><td>{{ q.status|pill }}</td><td class="num small">{{ q.duration_ms or '—' }} ms</td></tr>
+    {% else %}<tr><td colspan="6">{{ empty("No lookups yet") }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

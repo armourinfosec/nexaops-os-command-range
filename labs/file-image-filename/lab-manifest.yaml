@@ -1,0 +1,75 @@
+id: file-image-filename
+number: 5
+title: "Image processing: injection through an uploaded file name"
+category: file-based
+techniques: [file-name-injection, command-substitution, double-quote-context, file-processing]
+difficulty: intermediate
+summary: >-
+  Images in the document library can be resized, converted to grayscale or turned into thumbnails.
+  The media worker keeps the original upload name and places it, in double quotes, on an ImageMagick
+  command line run by the shell. A file name is user input too.
+objective: "Create a file named `nexaops-proof` in the media worker's working directory (`/srv/agent/media`)."
+application:
+  feature: Image processing
+  route: /files/process
+  method: POST
+  vulnerable_parameter: "uploaded file name (multipart `filename` of the image)"
+  other_parameters: [document, operation, width, height]
+  account: operator
+execution:
+  agent: agent-media
+  agent_hostname: media-worker-01
+  environment: "Linux container — Debian 13 (python:3.12-slim) with ImageMagick 7, dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: []
+learning_objectives:
+  - "Treat file names, paths and processing options as attacker-controlled input."
+  - "Craft a valid file name (no `/`) that carries a shell payload."
+  - "Set an arbitrary multipart file name with a proxy or `curl`."
+  - "Replace an external image tool with a native library."
+prerequisites:
+  - "Lab 2 (command substitution)."
+  - "Any small PNG or JPEG image."
+completion:
+  type: marker-file
+  condition: >-
+    The file `/srv/agent/media/nexaops-proof` exists on `media-worker-01` and was created after the last reset,
+    while the worker runs its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the media workspace (uploads, output, marker) and re-seed it."
+    - "Restore the NexaOps document library to its seeded state (removes uploaded files)."
+  web_datasets: [library]
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/media_processing.py::secure_process
+  summary: >-
+    Processes images with Pillow in-process, stores uploads under server-generated UUID names and keeps
+    the original name only as metadata. No file name ever reaches a command line.
+code:
+  module: media_processing
+  vulnerable: vulnerable_process
+  secure: secure_process
+source_to_sink:
+  - "An operator uploads an image to Files (`POST /files/upload`); NexaOps keeps the original multipart file name."
+  - "Files → Process (`POST /files/process`) sends the file bytes and its name to `media-worker-01` as `media.process`."
+  - "`vulnerable_process()` saves the upload as `uploads/{filename}` and builds `cd /srv/agent/media && convert \"uploads/{filename}\" … \"output/…\"`."
+  - "`ctx.shell()` executes it with `/bin/sh -c`; `$(…)` inside the double-quoted file name runs before ImageMagick starts."
+root_cause: >-
+  The worker trusts the client-supplied file name and interpolates it into a shell command. Quoting the
+  name does not prevent command substitution, and the only filtering (no `/`) is a path check, not a
+  shell-safety check.
+remediation:
+  - "Generate storage names on the server (UUIDs); keep the user's name only as display metadata."
+  - "Use a native image library (Pillow) instead of shelling out to ImageMagick."
+  - "If a CLI is required, pass an argument vector, prefix relative paths with `./` and add `--`."
+hints:
+  - "Which part of an upload can you control besides the content?"
+  - "The name is placed between double quotes on a shell command line. Command substitution still works there, and you do not need `/`."
+  - "Upload a PNG named `$(touch nexaops-proof).png` (set the name with a proxy or `curl -F 'file=@a.png;filename=$(touch nexaops-proof).png'`), then process it."
+regression_test: services/agent/tests/test_media_processing.py
+availability:
+  requires: linux-docker

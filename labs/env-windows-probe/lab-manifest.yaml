@@ -1,0 +1,77 @@
+id: env-windows-probe
+number: 13
+title: "Windows site probe: cmd.exe separators a Linux filter misses"
+category: environment-specific
+techniques: [windows-cmd, ampersand-separator, linux-centric-denylist]
+difficulty: advanced
+summary: >-
+  NexaOps can run diagnostics from a Windows site probe. The probe's code was ported from the Linux
+  version: it still blocks `;` and `|` and builds `ping -n … {target}` for `subprocess.run(…, shell=True)`,
+  which on Windows means `cmd.exe /c`. cmd.exe does not treat `;` as a separator at all — `&` is its
+  command separator.
+objective: "Make the Windows probe run `whoami` and return its output in the diagnostics result."
+application:
+  feature: Network diagnostics (Windows site probe)
+  route: /monitoring/diagnostics
+  method: POST
+  vulnerable_parameter: target
+  other_parameters: [probe, tool, count]
+  account: operator
+execution:
+  agent: agent-win
+  agent_hostname: win-probe-01
+  environment: "Windows container — Windows Server Core LTSC 2022 (python:3.12-windowsservercore); requires a Windows container host"
+  operating_system: windows
+  shell: "cmd.exe /c (Windows command interpreter)"
+  invocation: cmd.exe
+cwe:
+  primary: CWE-78
+  related: [CWE-77]
+learning_objectives:
+  - "Know cmd.exe's separators and operators: `&`, `&&`, `||`, `|`, and the `^` escape."
+  - "Understand that `shell=True` on Windows runs `cmd.exe /c` (`%COMSPEC%`)."
+  - "Recognise denylists written for the wrong platform."
+  - "Know the Windows argument-quoting pitfalls (CreateProcess command lines, .bat/.cmd files)."
+prerequisites:
+  - "Lab 1. Read docs/windows-command-injection.md."
+  - "A Windows host with Docker in Windows-containers mode (the lab is not available on Linux hosts)."
+completion:
+  type: returned-value
+  condition: >-
+    A `diagnostics.run` response contains the probe's own `whoami` value (computed by the probe at
+    start-up), proving cmd.exe ran an injected command and its output was returned.
+reset:
+  procedure:
+    - "Wipe and re-seed the Windows probe workspace."
+    - "Restore NexaOps diagnostics history to its seeded state."
+  web_datasets: [diagnostics_history]
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/windows_probe.py::secure_run
+  summary: >-
+    Validates the target as an IP address or hostname and calls `ping.exe` with an argument list and
+    `shell=False`, so cmd.exe is never involved. Batch files are never used as the target program
+    because Windows always routes them through cmd.exe.
+code:
+  module: windows_probe
+  vulnerable: vulnerable_run
+  secure: secure_run
+source_to_sink:
+  - "Browser submits `target` with probe `Windows site probe` (`probe=windows`) on Monitoring → Diagnostics (`POST /monitoring/diagnostics`)."
+  - "NexaOps routes it to `win-probe-01` (configured with `AGENT_WIN_URL`) as `diagnostics.run`."
+  - "`vulnerable_run()` rejects `;` and `|`, then calls `subprocess.run(f\"ping -n {count} -w 1000 {target}\", shell=True)`."
+  - "Python runs `cmd.exe /c \"ping … {target}\"`; `&` in `target` ends ping and starts the next command."
+root_cause: >-
+  Shell invocation with string concatenation, guarded by a denylist written for POSIX shells. cmd.exe
+  has a different grammar: `;` is just an argument delimiter, while `&`, `&&`, `||` and `|` chain
+  commands.
+remediation:
+  - "Call executables with an argument list and `shell=False`; never route user data through cmd.exe."
+  - "Validate targets with a full-match allowlist."
+  - "Avoid invoking `.bat`/`.cmd` files with user data — Windows runs them through cmd.exe even without `shell=True` (BatBadBut, CVE-2024-24576 class)."
+hints:
+  - "This probe runs Windows. Which character separates commands in cmd.exe?"
+  - "`;` is blocked, but cmd.exe does not use it anyway. Try `&`, `&&` or `||`."
+  - "Target: `127.0.0.1 & whoami` (URL-encode `&` as `%26` if you craft the request by hand)."
+regression_test: services/agent/tests/test_windows_probe.py
+availability:
+  requires: windows-containers

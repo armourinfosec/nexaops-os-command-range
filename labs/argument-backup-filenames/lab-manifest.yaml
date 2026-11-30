@@ -1,0 +1,76 @@
+id: argument-backup-filenames
+number: 7
+title: "Backup management: file names that become tar options"
+category: argument-injection
+techniques: [argument-injection, option-injection, dash-prefixed-filenames, multi-step]
+difficulty: advanced
+summary: >-
+  Backup sets archive a library folder with GNU tar. The backup agent lists the staged files and passes
+  every name to `tar` in an argument vector. There is no shell — but a file whose name begins with `--`
+  is read by tar as an option, and tar can run commands at checkpoints.
+objective: "Make the backup agent execute `hostname` while running a backup of the Operations folder."
+application:
+  feature: Backup management
+  route: /backups
+  method: POST
+  vulnerable_parameter: "names of the files in the backed-up folder (uploaded through Files)"
+  other_parameters: [backup_set]
+  account: operator
+execution:
+  agent: agent-backup
+  agent_hostname: backup-agent-01
+  environment: "Linux container — Debian 13 (python:3.12-slim) with GNU tar 1.35, dedicated worker for this lab"
+  operating_system: linux
+  shell: "none — execve() argument vector; tar --checkpoint-action=exec runs its command via /bin/sh"
+  invocation: argv
+cwe:
+  primary: CWE-78
+  related: [CWE-88]
+learning_objectives:
+  - "Explain why file names starting with `-` are dangerous when passed as arguments."
+  - "Chain several uploads into one attack (option files plus a script)."
+  - "Know the `--` end-of-options convention and the `./` prefix defence."
+  - "Replace `tar` with the native `tarfile` module."
+prerequisites:
+  - "Lab 6 (argument injection basics)."
+  - "Ability to upload files with arbitrary names (proxy or `curl`)."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `backup-agent-01` records `hostname` during a `backup.run` operation while the
+    worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe staging and archives on the backup agent and re-seed three historical archives."
+    - "Restore the NexaOps document library and backup sets/runs to their seeded state."
+  web_datasets: [library, backups]
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/backup_archive.py::secure_backup
+  summary: >-
+    Builds the archive with `tarfile`, adding each member as `./<name>`, and rejects names that start
+    with `-`. The equivalent CLI fix is `tar -czf out.tgz -- ./name …`.
+code:
+  module: backup_archive
+  vulnerable: vulnerable_backup
+  secure: secure_backup
+source_to_sink:
+  - "An operator uploads files into the Operations folder (`POST /files/upload`); NexaOps keeps their original names."
+  - "Backups → Run backup now (`POST /backups/<set>/run`) sends every file of the folder to `backup-agent-01` as `backup.run`."
+  - "`vulnerable_backup()` writes the files into a staging directory and collects `sorted(os.listdir(staging))`."
+  - "`ctx.run([\"tar\", \"-czf\", archive, *names])` passes the names as arguments; `--checkpoint=1` and `--checkpoint-action=exec=sh run.sh` are parsed as options."
+root_cause: >-
+  Positional arguments that begin with `-` are indistinguishable from options. Without `--` (end of
+  options) or a `./` prefix, attacker-chosen file names change what tar does, including executing a
+  shell command at each checkpoint.
+remediation:
+  - "Terminate options with `--` before any list of file names."
+  - "Prefix relative names with `./` so they can never start with `-`."
+  - "Reject or rename uploads whose names start with `-`; store files under server-generated names."
+  - "Use `tarfile` instead of spawning tar."
+hints:
+  - "Look at how the backup builds its file list. Who decides those names?"
+  - "GNU tar treats any argument starting with `--` as an option. Two of its options together run a command at a checkpoint."
+  - "Upload three files into Operations: `--checkpoint=1`, `--checkpoint-action=exec=sh run.sh` and `run.sh` containing `hostname`. Then run the Operations backup."
+regression_test: services/agent/tests/test_backup_archive.py
+availability:
+  requires: linux-docker

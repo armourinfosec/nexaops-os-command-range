@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import icon, empty, csrf %}
+{% block title %}Network diagnostics{% endblock %}
+{% block header %}
+{% call header("Network diagnostics", [("Monitoring", url_for('monitoring.hosts'))], "Run ping and traceroute from a probe location to troubleshoot reachability and routing.") %}{% endcall %}
+{% endblock %}
+{% block content %}
+<div class="grid-1-2">
+  <section class="card">
+    <div class="card-head"><h2>New diagnostic</h2></div>
+    <form method="post" class="form" id="diag-form">
+      {{ csrf() }}
+      <label>Probe location
+        <select name="probe">{% for p in probes %}<option value="{{ p.value }}" {% if form.probe == p.value %}selected{% endif %}>{{ p.label }}</option>{% endfor %}</select>
+      </label>
+      <fieldset class="segmented">
+        <legend>Tool</legend>
+        <label><input type="radio" name="tool" value="ping" {% if form.tool != 'traceroute' %}checked{% endif %}><span>Ping</span></label>
+        <label><input type="radio" name="tool" value="traceroute" {% if form.tool == 'traceroute' %}checked{% endif %}><span>Traceroute</span></label>
+      </fieldset>
+      <label>Target host or IP address<input name="target" value="{{ form.target }}" placeholder="app-01.nexaops.internal" required autocomplete="off" spellcheck="false"></label>
+      <label>Packets (ping)
+        <select name="count">{% for n in [1,2,3,4,5] %}<option value="{{ n }}" {% if form.count|string == n|string %}selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+      </label>
+      <button class="btn btn-primary btn-block" type="submit" data-busy="Running…">{{ icon('play') }} Run diagnostic</button>
+    </form>
+    <div class="note-box small">
+      <b>Probe locations</b>
+      <ul>{% for p in probes %}<li><span class="mono">{{ p.host }}</span> — {{ p.label }}</li>{% endfor %}</ul>
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Output</h2>{% if result %}<span class="muted small">{{ result.probe_label }} · {{ result.duration_ms }} ms · exit {{ result.exit_code }}{% if result.timed_out %} · timed out{% endif %}</span>{% endif %}</div>
+    {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+    {% if result %}
+      <pre class="console">{{ result.output or '(no output)' }}</pre>
+    {% elif not error %}
+      <pre class="console idle">Select a probe and target, then run a diagnostic.</pre>
+    {% endif %}
+  </section>
+</div>
+<section class="card flush">
+  <div class="card-head pad"><h2>Recent diagnostics</h2></div>
+  <table class="table">
+    <thead><tr><th>When</th><th>User</th><th>Probe</th><th>Tool</th><th>Target</th><th>Status</th><th class="num">Duration</th></tr></thead>
+    <tbody>
+    {% for r in history %}
+      <tr><td class="small nowrap">{{ r.created_at|ago }}</td><td>{{ r.username }}</td><td>{{ r.probe }}</td><td>{{ r.tool }}</td><td class="mono small truncate">{{ r.target }}</td><td>{{ r.status|pill }}</td><td class="num small">{{ r.duration_ms or '—' }} ms</td></tr>
+    {% else %}<tr><td colspan="7">{{ empty("No diagnostics run yet") }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

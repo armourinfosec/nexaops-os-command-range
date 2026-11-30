@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import icon, empty, csrf %}
+{% block title %}Backups{% endblock %}
+{% block header %}
+{% call header("Backup management", [("Operations", None)], "Document library backups to backup-01 in Dallas. Archives are compressed tarballs.") %}{% endcall %}
+{% endblock %}
+{% block content %}
+<div class="set-grid">
+  {% for s in sets %}
+  <section class="card set-card">
+    <div class="card-head"><h2>{{ s.name }}</h2>{{ (s.last_status or 'never run')|pill }}</div>
+    <dl class="kv small">
+      <dt>Source</dt><dd>Library / {{ s.folder }} ({{ s.doc_count }} files, {{ s.doc_bytes|filesize }})</dd>
+      <dt>Schedule</dt><dd>{{ s.schedule }}</dd>
+      <dt>Retention</dt><dd>{{ s.retention_days }} days</dd>
+      <dt>Destination</dt><dd class="mono">{{ s.destination }}</dd>
+      <dt>Last run</dt><dd>{{ s.last_run_at|ago }}</dd>
+    </dl>
+    <form method="post" action="{{ url_for('backups.run', set_id=s.id) }}">{{ csrf() }}<button class="btn btn-primary btn-block" type="submit" data-busy="Backing up…">{{ icon('archive') }} Run backup now</button></form>
+  </section>
+  {% endfor %}
+  <section class="card set-card new-set">
+    <div class="card-head"><h2>New backup set</h2></div>
+    <form method="post" action="{{ url_for('backups.create_set') }}" class="form">
+      {{ csrf() }}
+      <label>Name<input name="name" required placeholder="e.g. Finance documents"></label>
+      <div class="form-row">
+        <label>Folder<select name="folder">{% for f in folders %}<option>{{ f }}</option>{% endfor %}</select></label>
+        <label>Retention (days)<input name="retention_days" value="14" inputmode="numeric"></label>
+      </div>
+      <label>Schedule<input name="schedule" placeholder="Daily at 03:00"></label>
+      <button class="btn btn-block" type="submit">{{ icon('plus') }} Create</button>
+    </form>
+  </section>
+</div>
+<div class="grid-2">
+  <section class="card flush">
+    <div class="card-head pad"><h2>Recent runs</h2></div>
+    <table class="table">
+      <thead><tr><th>Set</th><th>Started</th><th>By</th><th class="num">Files</th><th class="num">Size</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for r in runs %}<tr><td><a href="{{ url_for('backups.run_detail', run_id=r.id) }}">{{ r.set_name }}</a></td><td class="small nowrap">{{ r.started_at|ago }}</td><td class="small">{{ r.triggered_by }}</td><td class="num">{{ r.file_count if r.file_count is not none else '—' }}</td><td class="num small">{{ r.size|filesize }}</td><td>{{ r.status|pill }}</td></tr>
+      {% else %}<tr><td colspan="6">{{ empty("No backup runs yet") }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <section class="card flush">
+    <div class="card-head pad"><h2>Archives on backup-01</h2></div>
+    {% if archive_error %}<div class="pad"><div class="flash flash-warning">{{ archive_error }}</div></div>{% endif %}
+    <table class="table">
+      <thead><tr><th>Archive</th><th class="num">Size</th><th>Created</th><th></th></tr></thead>
+      <tbody>
+      {% for a in archives %}<tr><td class="mono small">{{ a.archive_name }}</td><td class="num small">{{ a.size|filesize }}</td><td class="small nowrap">{{ a.created|dt }}</td><td><a class="icon-btn sm" href="{{ url_for('backups.archive', archive_name=a.archive_name) }}" title="Download">{{ icon('download') }}</a></td></tr>
+      {% else %}{% if not archive_error %}<tr><td colspan="4">{{ empty("No archives stored yet") }}</td></tr>{% endif %}{% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}

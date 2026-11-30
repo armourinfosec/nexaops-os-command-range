@@ -1,0 +1,79 @@
+id: redirect-report-archive
+number: 4
+title: "Report generation: exfiltration through output redirection"
+category: output-redirection
+techniques: [blind, output-redirection, file-creation, file-overwrite, application-generated-files]
+difficulty: intermediate
+summary: >-
+  Operational reports are produced by a command-line report engine whose output is redirected into the
+  report archive. The generation page only says "Report generated"; the archive, however, serves any
+  file in that directory for download. Injecting a command and redirecting its output into the archive
+  turns a blind injection into a readable one.
+objective: "Run `id` on the report engine and read its output by downloading it from the NexaOps report archive."
+application:
+  feature: Report generation
+  route: /reports/generate
+  method: POST
+  vulnerable_parameter: title
+  other_parameters: [report_type, period_from, period_to]
+  account: operator
+execution:
+  agent: agent-report
+  agent_hostname: report-engine-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: []
+learning_objectives:
+  - "Break out of a single-quoted shell argument."
+  - "Use `>` and `>>` redirection to create or overwrite files in a directory the application serves."
+  - "Understand that the redirection on the original command binds only to the last command in a list."
+  - "Turn a blind injection into data retrieval through an application-generated file."
+prerequisites:
+  - "Lab 1 (separators) and Lab 3 (blind detection)."
+  - "Understanding of shell quoting (single quotes)."
+completion:
+  type: served-file
+  condition: >-
+    `reports.download` serves (to NexaOps, for a user download) a file from the report archive whose
+    content contains output of `id` (matches `uid=<number>(`).
+reset:
+  procedure:
+    - "Wipe the report archive and data directory and re-seed six historical reports."
+    - "Restore NexaOps report records to their seeded state."
+  web_datasets: [reports]
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/report_archive.py::secure_generate
+  summary: >-
+    Builds the report in Python (no shell, no external program), passes the title as data, writes to a
+    `tempfile.mkstemp()` file in the archive directory and publishes it with an atomic `os.replace()`
+    under a server-chosen name.
+code:
+  module: report_archive
+  vulnerable: vulnerable_generate
+  secure: secure_generate
+source_to_sink:
+  - "Browser submits `title`, `report_type` and the period from Reports → Generate (`POST /reports/generate`)."
+  - "NexaOps forwards them to `report-engine-01` as `reports.generate`."
+  - "`vulnerable_generate()` rejects `$` and backticks, then builds `cd /srv/agent/reports && nxo-report … --title '{title}' --author '…' > RPT-….txt`."
+  - "`ctx.shell()` executes it with `/bin/sh -c`; a `'` in the title closes the quote and the rest of the title becomes shell syntax."
+  - "Reports → Archive downloads files by name through `reports.download`, which serves anything in the archive directory."
+root_cause: >-
+  The title is placed inside single quotes in a shell command; a single quote in the input ends the
+  quoted string. Removing `$` and backticks blocks command substitution but not separators or
+  redirection, and the archive directory doubles as a download location.
+remediation:
+  - "Generate reports in-process, or call the engine with an argument vector."
+  - "Choose output file names on the server and write them atomically (`mkstemp` + `os.replace`)."
+  - "Serve downloads only for report records the application created, not arbitrary directory entries."
+  - "Keep generated files in a directory the worker cannot be tricked into writing elsewhere."
+hints:
+  - "The title ends up inside single quotes on a command line. What does a `'` in your title do?"
+  - "The working directory of the command is the report archive. A relative `> name.txt` lands where the archive can serve it."
+  - "Title: `Q4'; id > exfil.txt; echo '` — then download `exfil.txt` from the report archive (`/reports/files/exfil.txt`)."
+regression_test: services/agent/tests/test_report_archive.py
+availability:
+  requires: linux-docker

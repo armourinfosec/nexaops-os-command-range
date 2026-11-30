@@ -1,0 +1,33 @@
+{% from "_macros.html" import logo %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Sign in{% endblock %} · NexaOps</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/nexaops.css') }}">
+<link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+</head>
+<body class="auth-body">
+<div class="auth-wrap">
+  <section class="auth-hero">
+    <div class="auth-brand">{{ logo(40) }}<div><b>NexaOps</b><span>Infrastructure Manager</span></div></div>
+    <h2>One console for every site, server and scheduled task.</h2>
+    <ul class="auth-points">
+      <li><b>Availability</b> across data centers, offices and branch edges.</li>
+      <li><b>Diagnostics</b> from the probe closest to the problem.</li>
+      <li><b>Operations</b> — backups, reports, log digests and maintenance in one audit trail.</li>
+    </ul>
+    <div class="auth-stats"><div><b>4</b><span>sites</span></div><div><b>24</b><span>managed hosts</span></div><div><b>24×7</b><span>monitoring</span></div></div>
+  </section>
+  <section class="auth-panel">
+    <div class="auth-card">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}<div class="flashes">{% for cat, msg in messages %}<div class="flash flash-{{ cat }}">{{ msg }}</div>{% endfor %}</div>{% endif %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </div>
+    <p class="auth-foot">Local training environment — all data is synthetic.</p>
+  </section>
+</div>
+</body>
+</html>

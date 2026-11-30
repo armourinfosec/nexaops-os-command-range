@@ -1,0 +1,9 @@
+#!/bin/sh
+# NexaOps execution audit wrapper (training environment).
+# Records this invocation of @CMD@ for lab validation, then runs the real
+# program with the same arguments. Output and exit status are unchanged.
+if [ -n "${LAB_AUDIT_LOG:-}" ]; then
+  _nxo_args=$(printf '%s' "$*" | tr '\t\r\n' '   ')
+  printf '%s\t%s\t%s\t%s\n' "$(date +%s)" "@CMD@" "${LAB_AUDIT_CTX:-}" "$_nxo_args" >> "$LAB_AUDIT_LOG" 2>/dev/null || :
+fi
+exec @REAL@ "$@"

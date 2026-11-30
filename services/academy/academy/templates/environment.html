@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Environment{% endblock %}
+{% block content %}
+<h1>Environment</h1>
+<p class="muted">Each lab runs in its own worker container. The figures below are reported by the workers themselves
+  from <code>/proc</code> and the cgroup filesystem, not copied from configuration.</p>
+
+{% set deployed_n = entries | selectattr('deployed') | list | length %}
+{% set online_n = entries | selectattr('online') | list | length %}
+<div class="grid thirds page-block">
+  <div class="card card-pad kpi"><span class="dot {{ 'ok' if web.online else 'bad' }}"></span>
+    <div><strong>NexaOps business application</strong><span class="small muted">{{ 'Online' if web.online else 'Unreachable: ' ~ web.error }}</span></div></div>
+  <div class="card card-pad kpi"><span class="dot ok"></span>
+    <div><strong>OpsRange Academy</strong><span class="small muted">Online</span></div></div>
+  <div class="card card-pad kpi"><span class="dot {{ 'ok' if online_n == deployed_n else ('warn' if online_n else 'bad') }}"></span>
+    <div><strong>Lab workers</strong><span class="small muted">{{ online_n }} of {{ deployed_n }} deployed workers online</span></div></div>
+</div>
+
+<section class="card card-pad page-block">
+  <h2>Worker isolation, as reported by each worker</h2>
+  <div class="tbl-wrap">
+  <table class="tbl env-tbl">
+    <thead>
+      <tr><th>Worker</th><th>Lab</th><th>OS · shell</th><th>User</th><th>Root FS</th><th>Capabilities</th><th>No new privs</th><th>pids.max</th><th>memory.max</th><th>cpu.max</th><th>Internet</th><th>Host / default route</th></tr>
+    </thead>
+    <tbody>
+      {% for e in entries %}
+        {% set lab = labs_by_agent.get(e.agent) %}
+        {% set i = e.info or {} %}
+        <tr class="{{ 'row-off' if not e.online }}">
+          <td><span class="dot {{ 'ok' if e.online else ('' if not e.deployed else 'bad') }}"></span> <code>{{ e.agent }}</code></td>
+          <td>{% if lab %}<a href="{{ url_for('academy.lab_detail', lab_id=lab.id) }}">LAB {{ '%02d' % lab.number }}</a>{% endif %}</td>
+          {% if e.online and e.info %}
+            <td>{{ i.os or '—' }}<span class="small muted">{{ i.shell or '' }}</span></td>
+            <td><code>{{ i.user or '?' }}</code><span class="small muted">{{ i.uid }}:{{ i.gid }}</span></td>
+            <td>{{ 'read-only' if i.read_only_root else 'writable' }}</td>
+            <td><code>{{ i.cap_eff }}</code></td>
+            <td>{{ 'yes' if i.no_new_privs else 'no' }}</td>
+            <td>{{ i.pids_max }}</td>
+            <td>{{ i.memory_max }}</td>
+            <td>{{ i.cpu_max }}</td>
+            <td>{% if i.internet_reachable %}<span class="bad">reachable</span>{% else %}<span class="good">blocked</span>{% endif %}</td>
+            <td>{% if i.host_reachable %}<span class="bad">reachable</span>{% else %}<span class="good">blocked</span>{% endif %}</td>
+          {% else %}
+            <td colspan="10" class="muted">{{ e.error or 'Offline' }}</td>
+          {% endif %}
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<div class="grid halves">
+  <section class="card card-pad">
+    <h2>Controls in place</h2>
+    <ul class="clean">
+      <li>One worker container per lab, unprivileged user, read-only root filesystem, tmpfs workspace.</li>
+      <li>All capabilities dropped, <code>no-new-privileges</code>, CPU, memory and process limits.</li>
+      <li>Workers sit on an internal Docker network with an isolated gateway: no internet, no host services, no cloud metadata, no external DNS.</li>
+      <li>Every command runs in its own process group with CPU, file-size and wall-clock limits.</li>
+      <li>NexaOps and the Academy are published on <code>127.0.0.1</code> only.</li>
+    </ul>
+  </section>
+  <section class="card card-pad">
+    <h2>Stop and remove everything</h2>
+    <p>From the project folder:</p>
+    <pre><code>./nexaops down</code></pre>
+    <p class="muted small">Stops and removes every container, network, volume and lab image. See
+      <a href="{{ url_for('academy.docs_page', slug='security-model') }}">Security model</a> for the full list of controls and known limits.</p>
+  </section>
+</div>
+{% endblock %}

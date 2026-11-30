@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import icon, empty %}
+{% block title %}Server inventory{% endblock %}
+{% block header %}
+{% call header("Server inventory", [("Infrastructure", None)], totals.n ~ " managed hosts · " ~ totals.cpu ~ " vCPU · " ~ totals.mem ~ " GB memory · " ~ ((totals.disk or 0) / 1000)|round(1) ~ " TB storage") %}{% endcall %}
+{% endblock %}
+{% block content %}
+<form class="filters card" method="get">
+  <input type="search" name="q" value="{{ f.q }}" placeholder="Filter by name, role, OS, owner or tag">
+  <select name="site"><option value="">All sites</option>{% for s in sites %}<option value="{{ s.code }}" {% if f.site == s.code %}selected{% endif %}>{{ s.code }}</option>{% endfor %}</select>
+  <select name="environment"><option value="">All environments</option>{% for e in ['production', 'staging'] %}<option {% if f.environment == e %}selected{% endif %}>{{ e }}</option>{% endfor %}</select>
+  <select name="status"><option value="">Any status</option>{% for s in ['up', 'degraded', 'down', 'maintenance'] %}<option {% if f.status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+  <select name="criticality"><option value="">Any criticality</option>{% for c in ['critical', 'high', 'medium', 'low'] %}<option {% if f.criticality == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+  <button class="btn" type="submit">Apply</button>
+  {% if f.values()|select|list %}<a class="btn btn-ghost" href="{{ url_for('inventory.index') }}">Clear</a>{% endif %}
+</form>
+<section class="card flush">
+  <table class="table">
+    <thead><tr><th>Host</th><th>IP address</th><th>Site</th><th>Environment</th><th>Role</th><th>Operating system</th><th>Owner</th><th>Criticality</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for h in hosts %}
+      <tr>
+        <td><a href="{{ url_for('inventory.detail', host_id=h.id) }}"><b>{{ h.hostname }}</b></a><div class="tags">{% for t in h.tags.split(',') if t %}<span class="tag">{{ t }}</span>{% endfor %}</div></td>
+        <td class="mono small">{{ h.ip_address }}</td>
+        <td>{{ h.site_code }}</td>
+        <td class="small">{{ h.environment }}</td>
+        <td class="small">{{ h.role }}</td>
+        <td class="small">{{ h.os }}</td>
+        <td class="small">{{ h.owner_team }}</td>
+        <td>{{ h.criticality|pill }}</td>
+        <td>{{ h.status|pill }}</td>
+      </tr>
+    {% else %}<tr><td colspan="9">{{ empty("No hosts match these filters") }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

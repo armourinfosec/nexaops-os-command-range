@@ -1,0 +1,62 @@
+# Numbers that shape the range
+
+NexaOps OS Command Injection Range is a training platform, not a game. This sheet lists the
+values that decide how it behaves. `mechanics.json` holds the same values, and each entry names
+the file it comes from. None are estimated.
+
+## Labs
+
+| Value | Amount | Source |
+|---|---|---|
+| Labs | 13 (12 run on a Linux Docker host, lab 13 needs Windows containers) | `labs/*/lab-manifest.yaml` |
+| Basic / blind / output redirection / file-based | 2 / 2 / 1 / 1 | manifest `category` |
+| Argument injection / second-order / environment-specific | 2 / 1 / 4 | manifest `category` |
+| Beginner / intermediate / advanced | 2 / 5 / 6 | manifest `difficulty` |
+| Hints per lab | 3, revealed one at a time | manifest `hints` |
+| Labs per agent container | 1 (one isolated worker per lab) | `docker-compose.yml` |
+
+## Validation
+
+| Value | Amount | Source |
+|---|---|---|
+| Completion evidence | audit wrappers (`whoami id hostname uname sleep`), marker files, served files, returned secrets, job state, response timing | `services/agent/nexaops_agent/labs/*.py` (`evaluate`) |
+| Timing lab threshold | `sleep` ≥ 4 s **and** response ≥ 4 s | `labs/host_monitoring.py` |
+| Academy status poll | every 3 s | Academy static JS |
+| Scheduler tick (second-order / async labs) | 3 s | `services/web/nexaops/scheduler.py` |
+| Port audit budget | 10 s per probe, 90 s per run | `labs/port_audit.py` |
+
+## Command execution (inside agents only)
+
+| Value | Amount | Source |
+|---|---|---|
+| Command timeouts | diagnostics 20 s · DNS 10 s · availability 15 s · reports 15 s · images 20 s · conversion 15 s · backup 20 s · digest 10 s/rule · maintenance 10 s · edge probe 20 s · log search 10 s | `labs/*.py` |
+| Output cap | 64 KB | `sandbox.py` |
+| Per-command limits | 4 MB file size, 128 open files, CPU seconds = timeout, no core dumps, own process group killed on timeout | `sandbox.py` |
+
+## Isolation
+
+| Value | Amount | Source |
+|---|---|---|
+| Agent user | uid/gid 10001, no capabilities, `no-new-privileges`, read-only root | `docker-compose.yml` |
+| Agent limits | 96 processes, 0.5 CPU, 192 MB memory (media worker 256 MB), 32 MB tmpfs workspace | `docker-compose.yml` |
+| Lab network | internal, isolated gateway: no internet, no host, no cloud metadata, no outside DNS | `docker-compose.yml`, verified by `tests/e2e/test_isolation.py` |
+| Published ports | NexaOps 8480, Academy 8490, on 127.0.0.1 only | `docker-compose.yml` |
+| Docker Engine | 28 or newer | `nexaops` |
+
+## Application and seed data
+
+| Value | Amount | Source |
+|---|---|---|
+| Session lifetime | 8 hours, HttpOnly, SameSite=Lax, CSRF on every form | `services/web/nexaops/config.py` |
+| Upload limit | 2 MB | `services/web/nexaops/config.py` |
+| Availability polling | every 5 minutes | seed `scheduled_jobs` |
+| Seed data | 4 sites, 24 hosts, 12 staff, 16 documents, 4 scheduled jobs, 4 digest rules | `services/web/db/seed.sql`, `nexaops/seeding.py` |
+
+## Tests (all passing in this build)
+
+| Suite | Count | Source |
+|---|---|---|
+| Agent regression (vulnerable works, exploit solves, secure blocks) | 99 Debian + 19 Alpine | `services/agent/tests` |
+| NexaOps application | 48 | `services/web/tests` |
+| Academy (incl. shared layout, themes, brand, CSP-safe markup) | 25 | `services/academy/tests` |
+| End-to-end (every Linux lab through NexaOps, isolation, roles, academy-only branding) | 53 | `tests/e2e` |

@@ -1,0 +1,75 @@
+id: argument-file-conversion
+number: 6
+title: "File conversion: argument injection without a shell"
+category: argument-injection
+techniques: [argument-injection, option-injection, argument-boundary-manipulation, no-shell]
+difficulty: intermediate
+summary: >-
+  The conversion service packages documents as ZIP archives. Its developers "avoided the shell": the
+  command line is built as one string and split on whitespace into an argument vector for `execve()`.
+  No shell metacharacter does anything here, but every space in the Save as field starts a new argument,
+  and Info-ZIP has options that run commands.
+objective: "Make the conversion worker execute `id` by injecting options into the `zip` command."
+application:
+  feature: File conversion
+  route: /files/convert
+  method: POST
+  vulnerable_parameter: save_as
+  other_parameters: [document, target_format, compression_level]
+  account: operator
+execution:
+  agent: agent-convert
+  agent_hostname: convert-worker-01
+  environment: "Linux container — Debian 13 (python:3.12-slim) with Info-ZIP 3.0, dedicated worker for this lab"
+  operating_system: linux
+  shell: "none — execve() with str.split() arguments; zip -TT itself uses system() → /bin/sh (dash)"
+  invocation: argv-split
+cwe:
+  primary: CWE-78
+  related: [CWE-88]
+learning_objectives:
+  - "Distinguish argument injection (CWE-88) from shell command injection (CWE-78)."
+  - "Show that `;`, `|` and `$(…)` are inert when no shell parses the input."
+  - "Abuse whitespace splitting to add new arguments (argument boundary manipulation)."
+  - "Find dangerous options in common utilities (zip `-T -TT`, tar `--checkpoint-action`, ssh `-o ProxyCommand`)."
+prerequisites:
+  - "Lab 1. Familiarity with command-line options."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `convert-worker-01` records `id` during a `convert.run` operation while the worker
+    uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the conversion workspace and re-seed it."
+    - "Restore the NexaOps document library to its seeded state."
+  web_datasets: [library]
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/file_conversion.py::secure_convert
+  summary: >-
+    Creates the archive with Python's `zipfile` module (no external program) and validates the output
+    name against `^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.zip$`.
+code:
+  module: file_conversion
+  vulnerable: vulnerable_convert
+  secure: secure_convert
+source_to_sink:
+  - "Browser submits `document`, `target_format`, `compression_level` and `save_as` from Files → Convert (`POST /files/convert`)."
+  - "NexaOps sends the document bytes and fields to `convert-worker-01` as `convert.run`."
+  - "`vulnerable_convert()` builds `f\"zip -q -{level} {save_as} {src}\"` and calls `ctx.run(cmd.split())` — no shell."
+  - "Whitespace in `save_as` creates extra argv elements; zip parses `-T -TT=<cmd>` and runs `<cmd>` via `system()` when it tests the archive."
+root_cause: >-
+  The argument vector is derived from a string with whitespace splitting, so the user controls argument
+  boundaries. Values that begin with `-` are interpreted as options by the target program, and zip's
+  test-command option executes arbitrary commands.
+remediation:
+  - "Build argument vectors element by element; never split a formatted string."
+  - "Validate file names with a strict allowlist and insert `--` before positional arguments."
+  - "Replace the external program with a native library (`zipfile`, `tarfile`, `gzip`)."
+hints:
+  - "Try a classic shell payload in Save as. Why does nothing happen?"
+  - "The command line is split on spaces. Each word you add becomes its own argument to `zip`. Read `man zip` for options that run programs."
+  - "Save as: `bundle.zip -T -TT=id;#` (zip runs the -TT command with system(), so `;#` neutralises the appended archive name)."
+regression_test: services/agent/tests/test_file_conversion.py
+availability:
+  requires: linux-docker

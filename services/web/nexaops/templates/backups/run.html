@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import icon %}
+{% block title %}Backup run #{{ run.id }}{% endblock %}
+{% block header %}
+{% call header("Backup run #" ~ run.id, [("Operations", None), ("Backups", url_for('backups.index'))], run.set_name) %}
+  {% if run.archive_name and run.status == 'succeeded' %}<a class="btn btn-primary" href="{{ url_for('backups.archive', archive_name=run.archive_name) }}">{{ icon('download') }} Download archive</a>{% endif %}
+{% endcall %}
+{% endblock %}
+{% block content %}
+<div class="grid-1-2">
+  <section class="card">
+    <div class="card-head"><h2>Summary</h2>{{ run.status|pill }}</div>
+    <dl class="kv">
+      <dt>Backup set</dt><dd>{{ run.set_name }}</dd>
+      <dt>Source</dt><dd>Library / {{ run.folder }}</dd>
+      <dt>Destination</dt><dd class="mono">{{ run.destination }}</dd>
+      <dt>Started</dt><dd>{{ run.started_at|dt('%d %b %Y, %H:%M:%S') }}</dd>
+      <dt>Finished</dt><dd>{{ run.finished_at|dt('%d %b %Y, %H:%M:%S') }}</dd>
+      <dt>Triggered by</dt><dd>{{ run.triggered_by }}</dd>
+      <dt>Archive</dt><dd class="mono">{{ run.archive_name or '—' }}</dd>
+      <dt>Files</dt><dd>{{ run.file_count if run.file_count is not none else '—' }}</dd>
+      <dt>Size</dt><dd>{{ run.size|filesize }}</dd>
+    </dl>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Agent log</h2></div>
+    <pre class="console">{{ run.message or '(no output)' }}</pre>
+  </section>
+</div>
+{% endblock %}

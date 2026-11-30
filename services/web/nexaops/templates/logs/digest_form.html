@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import icon, csrf, field_error %}
+{% block title %}Edit rule{% endblock %}
+{% block header %}
+{% call header("Edit rule", [("Operations", None), ("Log digests", url_for('logs.digests'))], rule.name) %}{% endcall %}
+{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <form method="post" class="form">
+    {{ csrf() }}
+    <label>Name<input name="name" value="{{ form.name }}" required></label>{{ field_error(errors, 'name') }}
+    <label>Log source<select name="source">{% for v, l in sources %}<option value="{{ v }}" {% if form.source == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label>Match pattern (regular expression)<input name="pattern" value="{{ form.pattern }}" class="mono" required spellcheck="false"></label>{{ field_error(errors, 'pattern') }}
+    <div class="form-row">
+      <label>Severity<select name="severity">{% for s in severities %}<option {% if form.severity == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+      <label class="check"><input type="checkbox" name="enabled" {% if form.enabled %}checked{% endif %}> Enabled</label>
+    </div>
+    <div class="form-actions"><a class="btn btn-ghost" href="{{ url_for('logs.digests') }}">Cancel</a><button class="btn btn-primary" type="submit">Save changes</button></div>
+  </form>
+</section>
+{% endblock %}

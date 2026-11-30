@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import icon, empty, csrf %}
+{% block title %}Maintenance{% endblock %}
+{% block header %}
+{% call header("Administrative maintenance", [("Administration", None)], "Housekeeping tasks executed by the maintenance agent on the application servers.") %}{% endcall %}
+{% endblock %}
+{% block content %}
+<div class="grid-1-2">
+  <section class="card">
+    <div class="card-head"><h2>Run a task</h2></div>
+    <form method="post" class="form">
+      {{ csrf() }}
+      <fieldset class="task-list">
+        <legend>Task</legend>
+        {% for key, label, desc in tasks %}
+        <label class="task"><input type="radio" name="task" value="{{ key }}" {% if form.task == key %}checked{% endif %}><span><b>{{ label }}</b><small>{{ desc }}</small></span></label>
+        {% endfor %}
+      </fieldset>
+      <div class="form-row">
+        <label>Service<input name="service" value="{{ form.service }}" list="svc-list" placeholder="nginx" autocomplete="off" spellcheck="false"></label>
+        <label>Retention (days)<input name="retention_days" value="{{ form.retention_days }}" inputmode="numeric"></label>
+      </div>
+      <datalist id="svc-list">{% for s in services %}<option value="{{ s }}">{% endfor %}</datalist>
+      <button class="btn btn-primary btn-block" type="submit" data-busy="Running…">{{ icon('tool') }} Run task</button>
+    </form>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Result</h2></div>
+    {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+    {% if result %}
+      <div class="result-box {{ 'ok' if result.status == 'completed' else 'bad' }}">
+        <div class="result-title">{{ 'Completed' if result.status == 'completed' else 'Failed' }}</div>
+        <p>{{ result.message }}</p>
+        <span class="muted small">{{ result.duration_ms or 0 }} ms</span>
+      </div>
+    {% elif not error %}{{ empty("No task run in this session") }}{% endif %}
+    <div class="note-box small mt"><b>Maintenance window</b><p>Disruptive tasks should run inside the standard window. Every run is recorded in the audit log.</p></div>
+  </section>
+</div>
+<section class="card flush">
+  <div class="card-head pad"><h2>History</h2></div>
+  <table class="table">
+    <thead><tr><th>When</th><th>User</th><th>Task</th><th>Service</th><th>Retention</th><th>Result</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for m in history %}<tr><td class="small nowrap">{{ m.created_at|ago }}</td><td>{{ m.username }}</td><td>{{ m.task }}</td><td class="mono small truncate">{{ m.service or '—' }}</td><td class="small">{{ m.retention_days or '—' }}</td><td class="small">{{ m.message }}</td><td>{{ m.status|pill }}</td></tr>
+    {% else %}<tr><td colspan="7">{{ empty("No maintenance tasks have run") }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

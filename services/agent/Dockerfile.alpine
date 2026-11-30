@@ -1,0 +1,42 @@
+# NexaOps worker agent - Alpine Linux (python:3.12-alpine), /bin/sh = BusyBox ash, NO bash.
+# Build context: app/ (repository root).
+#   docker build --network host -f services/agent/Dockerfile.alpine -t nexaops-osci-lab/agent-alpine:1.0 .
+# INTENTIONALLY VULNERABLE TRAINING SOFTWARE: run only through the lab's docker-compose.yml.
+FROM python:3.12-alpine
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/opt/nexaops \
+    WORKSPACE=/srv/agent \
+    HOME=/srv/agent
+
+# tracepath works without raw sockets (BusyBox traceroute needs CAP_NET_RAW).
+RUN apk add --no-cache iputils-tracepath \
+ && if [ -e /bin/bash ]; then echo "bash must not be installed on the edge image" >&2; exit 1; fi
+
+COPY services/agent/requirements-alpine.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt && rm /tmp/requirements.txt
+
+RUN addgroup -g 10001 svc-agent \
+ && adduser -D -H -u 10001 -G svc-agent -h /srv/agent -s /sbin/nologin svc-agent
+
+COPY services/agent/shims /opt/nexaops/shims
+RUN sh /opt/nexaops/shims/install.sh alpine
+
+COPY services/agent/nexaops_agent /opt/nexaops/nexaops_agent
+COPY services/agent/bin /opt/nexaops/bin
+COPY services/agent/tests /opt/nexaops/tests
+RUN chmod 0755 /opt/nexaops/bin/* \
+ && ln -s /opt/nexaops/bin/nxo-report /usr/local/bin/nxo-report \
+ && ln -s /opt/nexaops/bin/nxo-logrotate /usr/local/bin/nxo-logrotate \
+ && python -m compileall -q /opt/nexaops \
+ && chown -R root:root /opt/nexaops && chmod -R go-w /opt/nexaops \
+ && mkdir -p /srv/agent && chown 10001:10001 /srv/agent && chmod 0700 /srv/agent
+
+USER 10001:10001
+WORKDIR /srv/agent
+EXPOSE 8700
+HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=6 \
+  CMD ["python", "-m", "nexaops_agent.healthcheck"]
+CMD ["gunicorn", "-w", "1", "--threads", "8", "-b", "0.0.0.0:8700", "--timeout", "120", \
+     "--worker-tmp-dir", "/tmp", "--access-logfile", "-", "nexaops_agent.server:app"]

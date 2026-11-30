@@ -1,0 +1,76 @@
+id: env-bash-maintenance
+number: 10
+title: "Maintenance tasks: Bash brace expansion beats a character filter"
+category: environment-specific
+techniques: [bash-specific, brace-expansion, whitespace-filter-bypass, restricted-output]
+difficulty: advanced
+summary: >-
+  Log rotation in Admin → Maintenance runs through a helper script invoked with `bash -c`. The service
+  name is screened for whitespace, `$`, backticks, pipes, ampersands, redirections, quotes and
+  backslashes — but not for `;` or braces. Bash's brace expansion turns `{cmd,arg}` into `cmd arg`
+  without a single space. The page reports only success or failure.
+objective: "Execute `uname -a` (with the `-a` option) on the maintenance agent."
+application:
+  feature: Administrative maintenance
+  route: /admin/maintenance
+  method: POST
+  vulnerable_parameter: service
+  other_parameters: [task, retention_days]
+  account: admin
+execution:
+  agent: agent-maint
+  agent_hostname: maint-agent-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/bash (GNU bash 5.2) via bash -c"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-77]
+learning_objectives:
+  - "Know which expansions are Bash extensions (brace expansion, `$'…'`, `<<<`, `{a..z}`) and which are POSIX."
+  - "Pass arguments without whitespace using brace expansion."
+  - "Explain why the same payload fails under dash (`/bin/sh` on Debian)."
+  - "Work blind: the response gives no command output."
+prerequisites:
+  - "Labs 1 and 3. Read docs/linux-shell-behavior.md (Bash section)."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `maint-agent-01` records `uname` with `-a` among its arguments during a
+    `maintenance.run` operation in vulnerable mode. A plain `uname` does not count: the argument proves
+    the whitespace restriction was bypassed.
+reset:
+  procedure:
+    - "Wipe and re-seed the maintenance agent workspace (service logs regenerated, audit log cleared)."
+    - "Restore NexaOps maintenance history to its seeded state."
+  web_datasets: [maintenance]
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/maintenance_bash.py::secure_maintenance
+  summary: >-
+    Accepts only service names from a fixed allowlist (nginx, postgresql, rabbitmq, nexaops-api, sshd),
+    validates the retention range and runs the helper with an argument vector — no Bash involved.
+code:
+  module: maintenance_bash
+  vulnerable: vulnerable_maintenance
+  secure: secure_maintenance
+source_to_sink:
+  - "An administrator submits Admin → Maintenance → Rotate logs with `service` and `retention_days` (`POST /admin/maintenance`)."
+  - "NexaOps forwards them to `maint-agent-01` as `maintenance.run`."
+  - "`vulnerable_maintenance()` rejects a list of characters, then builds `nxo-logrotate --service {service} --keep {days}`."
+  - "`ctx.shell(…, shell=\"/bin/bash\")` executes it with `bash -c`; `;` ends the command and Bash expands `{uname,-a}` into two words."
+root_cause: >-
+  A denylist is defined against one shell's grammar but the command runs in another, richer shell. Bash
+  has syntax (brace expansion) that produces separate words without whitespace, so the filter's
+  assumption "no spaces means no arguments" is false.
+remediation:
+  - "Map the user's choice to an allowlisted value (enum) instead of filtering characters."
+  - "Execute the helper with an argument vector; never through `bash -c`."
+  - "If a shell is unavoidable, use `/bin/sh` and `shlex.quote()` every interpolated value — and still validate."
+hints:
+  - "Spaces are refused, but the command still runs in a full Bash. Which Bash expansion produces several words from one?"
+  - "`;` is accepted. In Bash, `{echo,hello}` runs `echo hello`. Under dash it is just a strange command name."
+  - "Service: `nginx;{uname,-a}` with the Rotate logs task."
+regression_test: services/agent/tests/test_maintenance_bash.py
+availability:
+  requires: linux-docker

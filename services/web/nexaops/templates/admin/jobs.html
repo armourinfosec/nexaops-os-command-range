@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import icon, empty, csrf %}
+{% block title %}Scheduled jobs{% endblock %}
+{% block header %}
+{% call header("Scheduled jobs", [("Administration", None)], "Recurring operations executed by the NexaOps job runner.") %}
+  <a class="btn btn-primary" href="{{ url_for('admin.new_job') }}">{{ icon('plus') }} New port audit</a>
+{% endcall %}
+{% endblock %}
+{% block content %}
+<section class="card flush">
+  <table class="table">
+    <thead><tr><th>Job</th><th>Type</th><th>Interval</th><th>Last run</th><th>Next run</th><th>Last status</th><th></th></tr></thead>
+    <tbody>
+    {% for j in jobs %}
+      <tr class="{% if not j.enabled %}dim{% endif %}">
+        <td><a href="{{ url_for('admin.job_detail', job_id=j.id) }}"><b>{{ j.name }}</b></a><div class="muted small">{{ j.description|truncate(90) }}</div></td>
+        <td>{{ job_types.get(j.job_type, j.job_type) }}</td>
+        <td class="small">every {{ j.interval_minutes }} min</td>
+        <td class="small nowrap">{{ j.last_run_at|ago }}</td>
+        <td class="small nowrap">{% if j.enabled %}{{ j.next_run_at|ago }}{% else %}<span class="pill pill-muted">Paused</span>{% endif %}</td>
+        <td>{% if j.pending %}<span class="pill pill-info">Queued</span>{% else %}{{ (j.last_status or 'never')|pill }}{% endif %}</td>
+        <td class="nowrap actions">
+          <form method="post" action="{{ url_for('admin.run_job', job_id=j.id) }}" class="inline">{{ csrf() }}<button class="btn btn-sm" type="submit">{{ icon('play') }} Run now</button></form>
+          <a class="icon-btn sm" href="{{ url_for('admin.edit_job', job_id=j.id) }}" title="Edit">{{ icon('edit') }}</a>
+          <form method="post" action="{{ url_for('admin.toggle_job', job_id=j.id) }}" class="inline">{{ csrf() }}<button class="icon-btn sm" title="{{ 'Pause' if j.enabled else 'Resume' }}">{{ icon('pause' if j.enabled else 'play') }}</button></form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+<section class="card flush">
+  <div class="card-head pad"><h2>Recent runs</h2><a href="{{ request.path }}" class="small">{{ icon('refresh') }} Refresh</a></div>
+  <table class="table">
+    <thead><tr><th>Run</th><th>Job</th><th>Triggered by</th><th>Queued</th><th class="num">Duration</th><th>Summary</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for r in runs %}
+      <tr><td>#{{ r.id }}</td><td><a href="{{ url_for('admin.job_detail', job_id=r.job_id) }}">{{ r.job_name }}</a></td><td class="small">{{ r.triggered_by }}</td><td class="small nowrap">{{ r.queued_at|ago }}</td><td class="num small">{{ ('%.1f s'|format(r.duration_ms / 1000)) if r.duration_ms is not none else '—' }}</td><td class="small">{{ r.summary or '—' }}</td><td>{{ r.status|pill }}</td></tr>
+    {% else %}<tr><td colspan="7">{{ empty("No runs yet") }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

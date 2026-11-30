@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import icon, empty, csrf, field_error %}
+{% block title %}Log digests{% endblock %}
+{% block header %}
+{% call header("Log digests", [("Operations", None), ("Log search", url_for('logs.search'))], "Digest rules count matching log lines every night and publish the results to the operations team.") %}
+  <form method="post" action="{{ url_for('logs.run_digest') }}" class="inline">{{ csrf() }}<button class="btn btn-primary" type="submit">{{ icon('play') }} Run digest now</button></form>
+{% endcall %}
+{% endblock %}
+{% block content %}
+{% if pending %}<div class="flash flash-info">A digest run is {{ pending[0].status }} (run #{{ pending[0].id }}). Refresh this page in a few seconds to see the results.</div>{% endif %}
+<div class="grid-2-1">
+  <section class="card flush">
+    <div class="card-head pad"><h2>Digest rules</h2>{% if job %}<span class="muted small">{{ job.name }} · next run {{ job.next_run_at|ago }}</span>{% endif %}</div>
+    <table class="table">
+      <thead><tr><th>Rule</th><th>Source</th><th>Pattern</th><th>Severity</th><th class="num">Last count</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rules %}
+        {% set last = latest.get(r.id) %}
+        <tr class="{% if not r.enabled %}dim{% endif %}">
+          <td><b>{{ r.name }}</b><div class="muted small">by {{ r.created_by }}{% if not r.enabled %} · paused{% endif %}</div></td>
+          <td>{{ r.source }}</td>
+          <td><code class="pattern">{{ r.pattern }}</code></td>
+          <td>{{ r.severity|pill }}</td>
+          <td class="num">{% if last %}{% if last.status == 'ok' %}{{ last.matches }}{% else %}<span class="pill pill-bad">error</span>{% endif %}{% else %}—{% endif %}</td>
+          <td class="nowrap actions">
+            <a class="icon-btn sm" href="{{ url_for('logs.edit_rule', rule_id=r.id) }}" title="Edit">{{ icon('edit') }}</a>
+            <form method="post" action="{{ url_for('logs.delete_rule', rule_id=r.id) }}" class="inline" data-confirm="Delete this rule?">{{ csrf() }}<button class="icon-btn sm danger" title="Delete">{{ icon('trash') }}</button></form>
+          </td>
+        </tr>
+      {% else %}<tr><td colspan="6">{{ empty("No digest rules yet") }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>New rule</h2></div>
+    <form method="post" action="{{ url_for('logs.create_rule') }}" class="form">
+      {{ csrf() }}
+      <label>Name<input name="name" value="{{ form.name }}" placeholder="e.g. Certificate errors" required></label>{{ field_error(errors, 'name') }}
+      <label>Log source<select name="source">{% for v, l in sources %}<option value="{{ v }}" {% if form.source == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>{{ field_error(errors, 'source') }}
+      <label>Match pattern (regular expression)<input name="pattern" value="{{ form.pattern }}" class="mono" placeholder="certificate (expired|not yet valid)" required spellcheck="false"></label>{{ field_error(errors, 'pattern') }}
+      <div class="form-row">
+        <label>Severity<select name="severity">{% for s in severities %}<option {% if form.severity == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+        <label class="check"><input type="checkbox" name="enabled" {% if form.enabled %}checked{% endif %}> Enabled</label>
+      </div>
+      <button class="btn btn-primary btn-block" type="submit">{{ icon('plus') }} Save rule</button>
+    </form>
+  </section>
+</div>
+<section class="card flush">
+  <div class="card-head pad"><h2>Digest history</h2></div>
+  <table class="table">
+    <thead><tr><th>Run</th><th>Started</th><th>Triggered by</th><th>Status</th><th>Rules</th><th></th></tr></thead>
+    <tbody>
+    {% for d in runs %}
+      <tr><td>#{{ d.id }}</td><td class="small">{{ d.started_at|dt }}</td><td class="small">{{ d.triggered_by }}</td><td>{{ d.status|pill }}</td><td class="small">{{ (d.results_json|length > 2) and (d.results_json.count('rule_id') ~ ' evaluated') or '—' }}</td><td><a href="{{ url_for('logs.digest_run', run_id=d.id) }}">View</a></td></tr>
+    {% else %}<tr><td colspan="6">{{ empty("No digests have been generated yet") }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

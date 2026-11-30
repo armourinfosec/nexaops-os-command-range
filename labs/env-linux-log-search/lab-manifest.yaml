@@ -1,0 +1,74 @@
+id: env-linux-log-search
+number: 12
+title: "Log search: Linux shell quoting tricks and leaked environment"
+category: environment-specific
+techniques: [linux-shell, quote-removal, keyword-filter-bypass, ifs, environment-disclosure]
+difficulty: intermediate
+summary: >-
+  Log search runs `grep` through `/bin/sh` on a Debian worker (dash). Keywords must be one word, and a
+  filter blocks words such as cat, env, printenv, bash, sh and the path /proc. The worker also hands its
+  full service environment — including the log shipper's API token — to every command it starts.
+objective: "Disclose the log shipper token (`LOG_SHIPPER_TOKEN`) through the log search results."
+application:
+  feature: Log search
+  route: /logs
+  method: GET
+  vulnerable_parameter: keyword
+  other_parameters: [source, limit]
+  account: operator
+execution:
+  agent: agent-logsearch
+  agent_hostname: log-search-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-77, CWE-526]
+learning_objectives:
+  - "Know that `/bin/sh` is dash on Debian/Ubuntu and bash on RHEL-family systems, and why that matters."
+  - "Defeat keyword filters with quote removal (`pr''intenv`), backslashes (`e\\nv`) and globbing (`/usr/bin/print?nv`)."
+  - "Use `${IFS}` for whitespace in a POSIX shell."
+  - "Understand why secrets must not be inherited by child processes (least privilege)."
+prerequisites:
+  - "Lab 1. Read docs/linux-shell-behavior.md (quote removal, globbing)."
+completion:
+  type: returned-value
+  condition: >-
+    A `logs.search` response returned to NexaOps contains the current log shipper token (`lst-…`,
+    rotated on every reset).
+reset:
+  procedure:
+    - "Wipe and re-seed the worker workspace; a new log shipper token is generated."
+    - "Restore NexaOps diagnostics history to its seeded state."
+  web_datasets: [diagnostics_history]
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/log_search.py::secure_search
+  summary: >-
+    Searches the log file in Python (literal, case-insensitive match), so no process is spawned, and no
+    secret is ever placed in a child environment.
+code:
+  module: log_search
+  vulnerable: vulnerable_search
+  secure: secure_search
+source_to_sink:
+  - "Browser submits `keyword`, `source` and `limit` from Logs → Search (`GET /logs?keyword=…&source=…&limit=…`)."
+  - "NexaOps forwards them to `log-search-01` as `logs.search`."
+  - "`vulnerable_search()` rejects whitespace and blocked words, then builds `grep -i -n -m {limit} {keyword} /srv/agent/logs/{source}.log`."
+  - "`ctx.shell()` executes it with `/bin/sh -c` and an environment that includes `LOG_SHIPPER_TOKEN`; `;` starts a new command and quote removal reassembles blocked words."
+root_cause: >-
+  Two weaknesses combine: the keyword is interpolated unquoted into a shell command, and the filter
+  inspects the raw text rather than what the shell will execute after quote removal and expansion.
+  Inheriting secrets into child processes turns code execution into credential theft.
+remediation:
+  - "Search natively or call grep with an argument vector (`grep -F -i -e keyword -- file`)."
+  - "Do not filter for dangerous words; restrict the input grammar positively."
+  - "Pass child processes a minimal environment (`env={}` plus what they need); keep secrets out of it."
+hints:
+  - "The keyword is not quoted. What does `;` do, and does the filter mind it?"
+  - "The filter matches whole words in your input, but the shell removes quotes before running a command. `e''nv` is not the word `env` — until the shell runs it."
+  - "Keyword: `error;pr''intenv;#` — the `;#` stops the log file path from becoming printenv's argument. Look for `LOG_SHIPPER_TOKEN` in the results."
+regression_test: services/agent/tests/test_log_search.py
+availability:
+  requires: linux-docker

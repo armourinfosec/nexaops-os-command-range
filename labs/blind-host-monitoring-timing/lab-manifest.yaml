@@ -1,0 +1,75 @@
+id: blind-host-monitoring-timing
+number: 3
+title: "Host monitoring: blind injection with time delays"
+category: blind
+techniques: [blind, time-based, boolean-based, output-independent]
+difficulty: intermediate
+summary: >-
+  The availability board can run an ad-hoc TCP check against any address and port. The monitoring
+  agent discards the checker's output and only reports Reachable/Unreachable and a response time,
+  so injected commands run without any visible output. Their timing and exit status still leak.
+objective: "Prove blind execution by making the availability check take at least 4 seconds with `sleep`."
+application:
+  feature: Host availability monitoring
+  route: /monitoring/hosts
+  method: POST
+  vulnerable_parameter: address
+  other_parameters: [port]
+  account: operator
+execution:
+  agent: agent-monitor
+  agent_hostname: monitor-agent-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: []
+learning_objectives:
+  - "Detect command execution when no output is returned."
+  - "Use a bounded time delay (`sleep`) as an execution oracle and compare against a baseline."
+  - "Use the exit status (Reachable vs Unreachable) as a boolean oracle with `&&` / `||`."
+  - "Understand why output suppression does not mitigate injection."
+prerequisites:
+  - "Lab 1 (command separators)."
+  - "Ability to compare response times (the UI shows them; a proxy helps)."
+completion:
+  type: timing
+  condition: >-
+    The audit wrapper records `sleep` with a duration of at least 4 seconds during an
+    `availability.check`, and that check's response took at least 4 seconds (the delay was observable).
+reset:
+  procedure:
+    - "Wipe and re-seed the worker workspace; the audit log is cleared."
+    - "Restore NexaOps check history to its seeded state."
+  web_datasets: [diagnostics_history]
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/host_monitoring.py::secure_check
+  summary: >-
+    Replaces `nc` with a native `socket.create_connection((address, port), timeout=3)` after validating
+    the address as an IP or hostname. No process is started at all.
+code:
+  module: host_monitoring
+  vulnerable: vulnerable_check
+  secure: secure_check
+source_to_sink:
+  - "Browser submits `address` and `port` from the Ad-hoc connectivity check form on Monitoring → Hosts (`POST /monitoring/hosts/check`)."
+  - "NexaOps forwards them to `monitor-agent-01` as `availability.check`."
+  - "`vulnerable_check()` builds `nc -z -w 3 {address} {port} >/dev/null 2>&1`; only the exit code and elapsed time are kept."
+  - "`ctx.shell()` executes the string with `/bin/sh -c`; anything after a separator in `address` runs too, silently."
+root_cause: >-
+  The check is implemented by concatenating the address into a shell command. Discarding output hides
+  the symptom but not the vulnerability: the shell still parses the input and any injected command
+  runs with the agent's privileges.
+remediation:
+  - "Use a native TCP connect (`socket.create_connection`) instead of an external program."
+  - "Validate the address and port before use; reject anything that is not an IP or hostname."
+  - "If an external tool is unavoidable, pass an argument vector, never a shell string."
+hints:
+  - "The response tells you only Reachable/Unreachable and a response time. Both depend on what the server executed."
+  - "Measure a normal check first. Then append a separator and a command that takes a known time."
+  - "Use `127.0.0.1; sleep 5 #` as the address (any port). The `#` comments out the port that is appended after your input; the response time jumps by about five seconds."
+regression_test: services/agent/tests/test_host_monitoring.py
+availability:
+  requires: linux-docker

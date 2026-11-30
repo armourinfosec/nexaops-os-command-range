@@ -1,0 +1,412 @@
+{
+ "version": 1,
+ "values": [
+  {
+   "name": "labs total",
+   "group": "labs",
+   "value": 13,
+   "unit": "labs",
+   "source": "labs/*/lab-manifest.yaml"
+  },
+  {
+   "name": "labs runnable on a Linux Docker host",
+   "group": "labs",
+   "value": 12,
+   "unit": "labs",
+   "source": "labs/*/lab-manifest.yaml (availability.requires)"
+  },
+  {
+   "name": "basic labs",
+   "group": "labs",
+   "value": 2,
+   "unit": "labs",
+   "source": "labs/*/lab-manifest.yaml (category)"
+  },
+  {
+   "name": "blind labs",
+   "group": "labs",
+   "value": 2,
+   "unit": "labs",
+   "source": "labs/*/lab-manifest.yaml (category)"
+  },
+  {
+   "name": "output redirection labs",
+   "group": "labs",
+   "value": 1,
+   "unit": "labs",
+   "source": "labs/*/lab-manifest.yaml (category)"
+  },
+  {
+   "name": "file-based labs",
+   "group": "labs",
+   "value": 1,
+   "unit": "labs",
+   "source": "labs/*/lab-manifest.yaml (category)"
+  },
+  {
+   "name": "argument injection labs",
+   "group": "labs",
+   "value": 2,
+   "unit": "labs",
+   "source": "labs/*/lab-manifest.yaml (category)"
+  },
+  {
+   "name": "second-order labs",
+   "group": "labs",
+   "value": 1,
+   "unit": "labs",
+   "source": "labs/*/lab-manifest.yaml (category)"
+  },
+  {
+   "name": "environment-specific labs",
+   "group": "labs",
+   "value": 4,
+   "unit": "labs",
+   "source": "labs/*/lab-manifest.yaml (category)"
+  },
+  {
+   "name": "beginner labs",
+   "group": "labs",
+   "value": 2,
+   "unit": "labs",
+   "source": "labs/*/lab-manifest.yaml (difficulty)"
+  },
+  {
+   "name": "intermediate labs",
+   "group": "labs",
+   "value": 5,
+   "unit": "labs",
+   "source": "labs/*/lab-manifest.yaml (difficulty)"
+  },
+  {
+   "name": "advanced labs",
+   "group": "labs",
+   "value": 6,
+   "unit": "labs",
+   "source": "labs/*/lab-manifest.yaml (difficulty)"
+  },
+  {
+   "name": "hints per lab",
+   "group": "labs",
+   "value": 3,
+   "unit": "hints",
+   "source": "labs/*/lab-manifest.yaml (hints)"
+  },
+  {
+   "name": "labs per agent container",
+   "group": "isolation",
+   "value": 1,
+   "unit": "lab",
+   "source": "docker-compose.yml (agent-* services)"
+  },
+  {
+   "name": "timing-lab delay threshold",
+   "group": "validation",
+   "value": 4,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/host_monitoring.py (DELAY_SECONDS)"
+  },
+  {
+   "name": "academy status poll interval",
+   "group": "validation",
+   "value": 3,
+   "unit": "s",
+   "source": "services/academy/academy/static (setInterval 3000)"
+  },
+  {
+   "name": "scheduler tick",
+   "group": "validation",
+   "value": 3,
+   "unit": "s",
+   "source": "services/web/nexaops/scheduler.py (TICK_SECONDS)"
+  },
+  {
+   "name": "port audit total budget",
+   "group": "validation",
+   "value": 90,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/port_audit.py (TOTAL_BUDGET_S)"
+  },
+  {
+   "name": "diagnostics command timeout",
+   "group": "execution",
+   "value": 20,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/diagnostics_core.py"
+  },
+  {
+   "name": "DNS lookup command timeout",
+   "group": "execution",
+   "value": 10,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/dns_lookup.py"
+  },
+  {
+   "name": "availability check command timeout",
+   "group": "execution",
+   "value": 15,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/host_monitoring.py"
+  },
+  {
+   "name": "report generation command timeout",
+   "group": "execution",
+   "value": 15,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/report_archive.py"
+  },
+  {
+   "name": "image processing command timeout",
+   "group": "execution",
+   "value": 20,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/media_processing.py"
+  },
+  {
+   "name": "file conversion command timeout",
+   "group": "execution",
+   "value": 15,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/file_conversion.py"
+  },
+  {
+   "name": "backup command timeout",
+   "group": "execution",
+   "value": 20,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/backup_archive.py"
+  },
+  {
+   "name": "log digest (per rule) command timeout",
+   "group": "execution",
+   "value": 10,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/log_digest.py"
+  },
+  {
+   "name": "port audit (per probe) command timeout",
+   "group": "execution",
+   "value": 10,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/port_audit.py"
+  },
+  {
+   "name": "maintenance command timeout",
+   "group": "execution",
+   "value": 10,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/maintenance_bash.py"
+  },
+  {
+   "name": "edge probe command timeout",
+   "group": "execution",
+   "value": 20,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/edge_probe.py"
+  },
+  {
+   "name": "log search command timeout",
+   "group": "execution",
+   "value": 10,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/log_search.py"
+  },
+  {
+   "name": "command output cap",
+   "group": "execution",
+   "value": 64,
+   "unit": "KB",
+   "source": "services/agent/nexaops_agent/sandbox.py (OUTPUT_CAP)"
+  },
+  {
+   "name": "file size limit per command",
+   "group": "execution",
+   "value": 4,
+   "unit": "MB",
+   "source": "services/agent/nexaops_agent/sandbox.py (FSIZE_LIMIT)"
+  },
+  {
+   "name": "open files per command",
+   "group": "execution",
+   "value": 128,
+   "unit": "files",
+   "source": "services/agent/nexaops_agent/sandbox.py (NOFILE_LIMIT)"
+  },
+  {
+   "name": "agent user id",
+   "group": "isolation",
+   "value": 10001,
+   "source": "docker-compose.yml (x-agent user)"
+  },
+  {
+   "name": "agent process limit",
+   "group": "isolation",
+   "value": 96,
+   "unit": "processes",
+   "source": "docker-compose.yml (x-agent pids_limit)"
+  },
+  {
+   "name": "agent CPU limit",
+   "group": "isolation",
+   "value": 0.5,
+   "unit": "CPUs",
+   "source": "docker-compose.yml (x-agent cpus)"
+  },
+  {
+   "name": "agent memory limit",
+   "group": "isolation",
+   "value": 192,
+   "unit": "MB",
+   "source": "docker-compose.yml (x-agent mem_limit; media worker 256)"
+  },
+  {
+   "name": "agent workspace tmpfs",
+   "group": "isolation",
+   "value": 32,
+   "unit": "MB",
+   "source": "docker-compose.yml (x-agent tmpfs /srv/agent)"
+  },
+  {
+   "name": "agent root filesystem read-only",
+   "group": "isolation",
+   "value": true,
+   "source": "docker-compose.yml (x-hardening read_only)"
+  },
+  {
+   "name": "agent Linux capabilities",
+   "group": "isolation",
+   "value": "none",
+   "source": "docker-compose.yml (cap_drop ALL)"
+  },
+  {
+   "name": "lab network internet access",
+   "group": "isolation",
+   "value": false,
+   "source": "docker-compose.yml (labnet internal) + tests/e2e/test_isolation.py"
+  },
+  {
+   "name": "lab network host access",
+   "group": "isolation",
+   "value": false,
+   "source": "docker-compose.yml (gateway_mode_ipv4 isolated) + tests/e2e/test_isolation.py"
+  },
+  {
+   "name": "bind address",
+   "group": "environment",
+   "value": "127.0.0.1",
+   "source": "docker-compose.yml (BIND_ADDRESS)"
+  },
+  {
+   "name": "NexaOps port",
+   "group": "environment",
+   "value": 8480,
+   "unit": "port",
+   "source": "docker-compose.yml (APP_PORT)"
+  },
+  {
+   "name": "Academy port",
+   "group": "environment",
+   "value": 8490,
+   "unit": "port",
+   "source": "docker-compose.yml (DASHBOARD_PORT)"
+  },
+  {
+   "name": "minimum Docker Engine",
+   "group": "environment",
+   "value": 28,
+   "unit": "major version",
+   "source": "nexaops (check_docker)"
+  },
+  {
+   "name": "session lifetime",
+   "group": "application",
+   "value": 8,
+   "unit": "hours",
+   "source": "services/web/nexaops/config.py (PERMANENT_SESSION_LIFETIME)"
+  },
+  {
+   "name": "upload size limit",
+   "group": "application",
+   "value": 2,
+   "unit": "MB",
+   "source": "services/web/nexaops/config.py (MAX_UPLOAD_BYTES)"
+  },
+  {
+   "name": "availability polling interval",
+   "group": "application",
+   "value": 5,
+   "unit": "minutes",
+   "source": "services/web/db/seed.sql (scheduled_jobs: Availability polling)"
+  },
+  {
+   "name": "sites",
+   "group": "seed data",
+   "value": 4,
+   "unit": "sites",
+   "source": "services/web/db/seed.sql + nexaops/seeding.py (sites)"
+  },
+  {
+   "name": "hosts",
+   "group": "seed data",
+   "value": 24,
+   "unit": "hosts",
+   "source": "services/web/db/seed.sql + nexaops/seeding.py (hosts)"
+  },
+  {
+   "name": "staff accounts",
+   "group": "seed data",
+   "value": 12,
+   "unit": "staff accounts",
+   "source": "services/web/db/seed.sql + nexaops/seeding.py (users)"
+  },
+  {
+   "name": "library documents",
+   "group": "seed data",
+   "value": 16,
+   "unit": "library documents",
+   "source": "services/web/db/seed.sql + nexaops/seeding.py (documents)"
+  },
+  {
+   "name": "scheduled jobs",
+   "group": "seed data",
+   "value": 4,
+   "unit": "scheduled jobs",
+   "source": "services/web/db/seed.sql + nexaops/seeding.py (scheduled_jobs)"
+  },
+  {
+   "name": "digest rules",
+   "group": "seed data",
+   "value": 4,
+   "unit": "digest rules",
+   "source": "services/web/db/seed.sql + nexaops/seeding.py (log_digest_rules)"
+  },
+  {
+   "name": "agent regression tests passing",
+   "group": "tests",
+   "value": 118,
+   "unit": "tests",
+   "source": "services/agent/tests (99 Debian + 19 Alpine runs)"
+  },
+  {
+   "name": "NexaOps application tests passing",
+   "group": "tests",
+   "value": 48,
+   "unit": "tests",
+   "source": "services/web/tests"
+  },
+  {
+   "name": "Academy tests passing",
+   "group": "tests",
+   "value": 25,
+   "unit": "tests",
+   "source": "services/academy/tests"
+  },
+  {
+   "name": "end-to-end tests passing",
+   "group": "tests",
+   "value": 53,
+   "unit": "tests",
+   "source": "tests/e2e"
+  }
+ ]
+}

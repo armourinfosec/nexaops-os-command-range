@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import icon, empty, csrf %}
+{% block title %}File conversion{% endblock %}
+{% block header %}
+{% call header("File conversion", [("Files", url_for('files.index'))], "Package documents as compressed archives for sharing and long-term storage.") %}{% endcall %}
+{% endblock %}
+{% block content %}
+<div class="grid-1-2">
+  <section class="card">
+    <div class="card-head"><h2>Convert a document</h2></div>
+    <form method="post" enctype="multipart/form-data" class="form">
+      {{ csrf() }}
+      <label>Source document
+        <select name="document_id">
+          <option value="">— Select from the library —</option>
+          {% set ns = namespace(folder=None) %}
+          {% for d in docs %}
+            {% if d.folder != ns.folder %}{% if ns.folder %}</optgroup>{% endif %}<optgroup label="{{ d.folder }}">{% set ns.folder = d.folder %}{% endif %}
+            <option value="{{ d.id }}" {% if form.document_id|string == d.id|string %}selected{% endif %}>{{ d.name }}</option>
+          {% endfor %}
+          {% if ns.folder %}</optgroup>{% endif %}
+        </select>
+      </label>
+      <div class="or">or upload a new file</div>
+      <div class="form-row">
+        <label>File<input type="file" name="file"></label>
+        <label>Store in<select name="folder">{% for f in folders %}<option {% if form.folder == f %}selected{% endif %}>{{ f }}</option>{% endfor %}</select></label>
+      </div>
+      <div class="form-row">
+        <label>Output format<select name="target_format">{% for v, l in formats %}<option value="{{ v }}" {% if form.target_format == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+        <label>Compression level<select name="compression_level">{% for n in range(0, 10) %}<option value="{{ n }}" {% if form.compression_level|string == n|string %}selected{% endif %}>{{ n }}{% if n == 0 %} (store){% elif n == 6 %} (default){% elif n == 9 %} (smallest){% endif %}</option>{% endfor %}</select></label>
+      </div>
+      <label>Save as<input name="save_as" value="{{ form.save_as }}" placeholder="Leave empty to use the document name" autocomplete="off"></label>
+      <button class="btn btn-primary btn-block" type="submit" data-busy="Converting…">{{ icon('convert') }} Convert</button>
+    </form>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Result</h2></div>
+    {% if error %}<div class="flash flash-error">{{ error }}</div>{% endif %}
+    {% if result %}
+      <div class="result-box ok">
+        <div class="result-title">Conversion complete</div>
+        <p><span class="mono">{{ result.document.name }}</span> ({{ result.size|filesize }}) was saved to {{ result.document.folder }}.</p>
+        <a class="btn btn-primary" href="{{ url_for('files.download', doc_id=result.document.id) }}">{{ icon('download') }} Download</a>
+        <a class="btn" href="{{ url_for('files.index', folder=result.document.folder) }}">{{ icon('folder') }} Open folder</a>
+      </div>
+    {% endif %}
+    {% if log %}<h3 class="mt">Converter log</h3><pre class="console">{{ log }}</pre>{% endif %}
+    {% if not result and not error and not log %}{{ empty("No conversion yet", "Choose a document and an output format.") }}{% endif %}
+  </section>
+</div>
+<section class="card flush">
+  <div class="card-head pad"><h2>Recent conversions</h2></div>
+  <table class="table">
+    <thead><tr><th>When</th><th>User</th><th>Source</th><th>Format</th><th>Level</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for c in history %}<tr><td class="small nowrap">{{ c.created_at|ago }}</td><td>{{ c.username }}</td><td class="small truncate">{{ c.source_name }}</td><td>{{ c.target_format }}</td><td>{{ c.compression_level }}</td><td>{{ c.status|pill }}</td></tr>
+    {% else %}<tr><td colspan="6">{{ empty("No conversions yet") }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

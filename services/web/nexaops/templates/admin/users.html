@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import icon, csrf %}
+{% block title %}Users & roles{% endblock %}
+{% block header %}
+{% call header("Users & roles", [("Administration", None)], (counts.get('Administrator', 0)) ~ " administrators · " ~ (counts.get('Operator', 0)) ~ " operators · " ~ (counts.get('Viewer', 0)) ~ " viewers") %}{% endcall %}
+{% endblock %}
+{% block content %}
+{% if temp_password %}
+<div class="flash flash-info">Temporary password for <b>{{ temp_user }}</b>: <span class="mono">{{ temp_password }}</span> — share it securely; it is shown only once.</div>
+{% endif %}
+<div class="grid-3-1">
+  <section class="card flush">
+    <table class="table">
+      <thead><tr><th>User</th><th>Title</th><th>Role</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
+      <tbody>
+      {% for u in users %}
+        <tr class="{% if u.status != 'active' %}dim{% endif %}">
+          <td><div class="user-cell"><span class="avatar sm">{{ u.full_name|initials }}</span><div><b>{{ u.full_name }}</b><div class="muted small">{{ u.username }} · {{ u.email }}</div></div></div></td>
+          <td class="small">{{ u.job_title or '—' }}<div class="muted">{{ u.department }}</div></td>
+          <td>
+            <form method="post" action="{{ url_for('admin.change_role', user_id=u.id) }}" class="inline">{{ csrf() }}
+              <select name="role" onchange="this.form.submit()" {% if u.id == current_user.id %}disabled{% endif %}>{% for r in roles %}<option {% if u.role == r %}selected{% endif %}>{{ r }}</option>{% endfor %}</select>
+            </form>
+          </td>
+          <td>{{ u.status|pill }}</td>
+          <td class="small nowrap">{{ u.last_login_at|ago }}</td>
+          <td class="nowrap actions">
+            {% if u.id != current_user.id %}
+            <form method="post" action="{{ url_for('admin.toggle_status', user_id=u.id) }}" class="inline">{{ csrf() }}<button class="btn btn-sm btn-ghost">{{ 'Disable' if u.status == 'active' else 'Enable' }}</button></form>
+            <form method="post" action="{{ url_for('admin.reset_password', user_id=u.id) }}" class="inline" data-confirm="Reset this user's password?">{{ csrf() }}<button class="btn btn-sm btn-ghost">Reset password</button></form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <aside class="stack">
+    <section class="card">
+      <div class="card-head"><h2>Add user</h2></div>
+      <form method="post" action="{{ url_for('admin.create_user') }}" class="form">
+        {{ csrf() }}
+        <label>Full name<input name="full_name" required></label>
+        <label>Username<input name="username" required></label>
+        <label>Email<input name="email" type="email" required></label>
+        <label>Job title<input name="job_title"></label>
+        <label>Role<select name="role">{% for r in roles %}<option {% if r == 'Viewer' %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>
+        <button class="btn btn-primary btn-block" type="submit">{{ icon('plus') }} Create account</button>
+      </form>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Role permissions</h2></div>
+      <dl class="kv small">
+        <dt>Viewer</dt><dd>Dashboard, availability, inventory and reports.</dd>
+        <dt>Operator</dt><dd>Adds diagnostics, DNS, files, logs, backups and report generation.</dd>
+        <dt>Administrator</dt><dd>Adds scheduled jobs, maintenance, settings, audit log and user management.</dd>
+      </dl>
+    </section>
+  </aside>
+</div>
+{% endblock %}

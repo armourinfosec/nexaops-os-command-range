@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import icon, csrf, field_error %}
+{% block title %}{{ 'Edit job' if job else 'New port audit' }}{% endblock %}
+{% block header %}
+{% call header(('Edit ' ~ job.name) if job else 'New port audit job', [("Administration", None), ("Scheduled jobs", url_for('admin.jobs'))], job_types.get(job_type, job_type)) %}{% endcall %}
+{% endblock %}
+{% block content %}
+<div class="grid-2-1">
+  <section class="card">
+    <form method="post" class="form">
+      {{ csrf() }}
+      <label>Job name<input name="name" value="{{ form.name }}" required></label>{{ field_error(errors, 'name') }}
+      <label>Description<input name="description" value="{{ form.description }}" placeholder="What this job checks and why"></label>
+      {% if job_type == 'port_audit' %}
+      <label>Targets (one host name or IP address per line)<textarea name="targets" rows="6" class="mono" spellcheck="false" required>{{ form.targets }}</textarea></label>{{ field_error(errors, 'targets') }}
+      <label>Ports<input name="ports" value="{{ form.ports }}" class="mono" placeholder="22,443" required></label>{{ field_error(errors, 'ports') }}
+      {% endif %}
+      <div class="form-row">
+        <label>Run every (minutes)<input name="interval_minutes" value="{{ form.interval_minutes }}" inputmode="numeric" required></label>
+        <label class="check"><input type="checkbox" name="enabled" {% if form.enabled %}checked{% endif %}> Enabled</label>
+      </div>
+      {{ field_error(errors, 'interval_minutes') }}
+      <div class="form-actions"><a class="btn btn-ghost" href="{{ url_for('admin.job_detail', job_id=job.id) if job else url_for('admin.jobs') }}">Cancel</a><button class="btn btn-primary" type="submit">{{ 'Save changes' if job else 'Create job' }}</button></div>
+    </form>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>About port audits</h2></div>
+    <p class="small">A port audit connects to every target on each listed TCP port from the job runner in fra1 and records how many endpoints answer. Results feed the perimeter compliance report.</p>
+    <p class="small muted">Runs execute in the background. Status, duration and a summary appear in the job history.</p>
+  </section>
+</div>
+{% endblock %}

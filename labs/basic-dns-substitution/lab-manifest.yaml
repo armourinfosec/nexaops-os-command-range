@@ -1,0 +1,76 @@
+id: basic-dns-substitution
+number: 2
+title: "DNS lookup: command substitution past a denylist"
+category: basic
+techniques: [command-substitution, denylist-bypass, double-quote-context, output-analysis]
+difficulty: beginner
+summary: >-
+  The DNS lookup tool wraps `nslookup`. After an earlier incident the developers started rejecting
+  `;`, `&`, `|` and line breaks and put the hostname in double quotes. Double quotes do not stop the
+  shell from performing command substitution, and nslookup echoes the "name" it failed to resolve.
+objective: "Disclose the resolver key stored in the DNS worker's configuration directory."
+application:
+  feature: DNS lookup
+  route: /monitoring/dns
+  method: POST
+  vulnerable_parameter: hostname
+  other_parameters: [record_type]
+  account: operator
+execution:
+  agent: agent-dns
+  agent_hostname: dns-resolver-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-77]
+learning_objectives:
+  - "Identify the quoting context the input lands in (inside double quotes)."
+  - "Use `$(…)` and backtick command substitution, which separators-only denylists miss."
+  - "Exfiltrate data through an error message the application already displays."
+  - "Explain why denylists of metacharacters are not a defence."
+prerequisites:
+  - "Lab 1 (command separators) or equivalent shell basics."
+completion:
+  type: returned-value
+  condition: >-
+    A `dns.lookup` response returned to NexaOps contains the current resolver key (a random
+    `nxo-…` token rotated on every reset).
+reset:
+  procedure:
+    - "Wipe and re-seed the worker workspace; a new resolver key is generated."
+    - "Restore NexaOps diagnostics history to its seeded state."
+  web_datasets: [diagnostics_history]
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/dns_lookup.py::secure_lookup
+  summary: >-
+    Validates the hostname with a strict DNS-name grammar, allowlists the record type and runs
+    `nslookup` with an argument vector. For A/AAAA records the native `socket.getaddrinfo()` resolver
+    would remove the external program entirely.
+code:
+  module: dns_lookup
+  vulnerable: vulnerable_lookup
+  secure: secure_lookup
+source_to_sink:
+  - "Browser submits `hostname` and `record_type` from Monitoring → DNS lookup (`POST /monitoring/dns`)."
+  - "NexaOps forwards them to `dns-resolver-01` as `dns.lookup`."
+  - "`vulnerable_lookup()` rejects `;`, `&`, `|`, CR and LF, then builds `nslookup -type={rtype} \"{hostname}\"`."
+  - "`ctx.shell()` runs it with `/bin/sh -c`; inside double quotes dash still expands `$(…)` and backticks before nslookup starts."
+root_cause: >-
+  The developers tried to neutralise the input by removing some metacharacters and quoting it. Double
+  quotes only suppress word splitting and globbing; parameter expansion and command substitution
+  still happen, so the denylist leaves a working injection vector.
+remediation:
+  - "Never pass user input through a shell; use an argument vector."
+  - "Validate hostnames positively (allowlist grammar), not by removing known-bad characters."
+  - "Prefer a native resolver library over spawning `nslookup`."
+  - "Do not reflect raw tool errors to users; they become an output channel."
+hints:
+  - "Which characters does the form refuse? Which shell features do not need any of them?"
+  - "Inside double quotes the shell still evaluates `$(command)` and `` `command` ``. nslookup prints the name it could not find."
+  - "Look for files with `$(ls /srv/agent/conf)`, then read the key with `$(cat /srv/agent/conf/resolver.key)`."
+regression_test: services/agent/tests/test_dns_lookup.py
+availability:
+  requires: linux-docker

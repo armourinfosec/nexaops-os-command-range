@@ -1,0 +1,78 @@
+id: basic-diagnostics-separators
+number: 1
+title: "Network diagnostics: command separators"
+category: basic
+techniques: [command-separators, command-chaining, visible-output]
+difficulty: beginner
+summary: >-
+  NexaOps lets operators ping or trace any host from the core datacenter probe and shows the raw tool
+  output. The probe builds the ping command as a single string and hands it to /bin/sh, so shell
+  separators in the target field start additional commands whose output is printed alongside ping's.
+objective: "Make the diagnostics probe execute `whoami`."
+application:
+  feature: Network diagnostics
+  route: /monitoring/diagnostics
+  method: POST
+  vulnerable_parameter: target
+  other_parameters: [tool, count, probe]
+  account: operator
+execution:
+  agent: agent-diag
+  agent_hostname: diag-probe-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: []
+learning_objectives:
+  - "Recognise a feature that is likely to wrap an operating system utility (ping, traceroute)."
+  - "Use the POSIX command separators `;`, `&&`, `||`, `|` and newline to run a second command."
+  - "Read injected command output mixed into legitimate tool output."
+  - "Explain why building a command string and running it through `/bin/sh -c` is the root cause."
+prerequisites:
+  - "Basic familiarity with a Linux shell (running a command, reading its output)."
+  - "A browser; an intercepting proxy is optional for this lab."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `diag-probe-01` records `whoami` running inside a `diagnostics.run` operation
+    while the worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it; the audit log is cleared."
+    - "Restore NexaOps diagnostics history to its seeded state."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: [diagnostics_history]
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/diagnostics_core.py::secure_run
+  summary: >-
+    Validates the target as an IP address (`ipaddress`) or an RFC 1123 hostname, clamps the packet
+    count, and executes `ping` with an argument vector (`["ping", "-c", n, "-W", "2", "--", target]`),
+    so no shell ever parses the value.
+code:
+  module: diagnostics_core
+  vulnerable: vulnerable_run
+  secure: secure_run
+source_to_sink:
+  - "Browser submits `target`, `tool` and `count` from Monitoring → Diagnostics (`POST /monitoring/diagnostics`)."
+  - "NexaOps forwards the values unchanged to `diag-probe-01` as a `diagnostics.run` operation."
+  - "`vulnerable_run()` formats `ping -c {count} -W 2 {target}` into one command string."
+  - "`ctx.shell()` executes the string with `/bin/sh -c`; dash treats `;`, `&&`, `|` and newlines in `target` as command boundaries."
+root_cause: >-
+  Untrusted data is concatenated into a command line that is interpreted by a shell. The shell cannot
+  tell which characters came from the developer and which from the user, so metacharacters in the
+  hostname change the structure of the command.
+remediation:
+  - "Do not invoke a shell: execute the program directly with an argument list (`shell=False`)."
+  - "Validate the target against a strict allowlist (IP address or hostname grammar) before use."
+  - "Insert `--` before positional arguments so a value starting with `-` cannot become an option."
+  - "Keep a hard timeout and run the probe with least privilege, as the secure implementation does."
+hints:
+  - "The Target field is passed to a command-line network tool. What happens to text after the host name?"
+  - "POSIX shells end a command at `;`, `&&`, `||`, `|` or a newline. Add one after a valid address."
+  - "Try `127.0.0.1; whoami` as the target with the ping tool and look at the last line of the output."
+regression_test: services/agent/tests/test_diagnostics_core.py
+availability:
+  requires: linux-docker

@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""nxo-report - NexaOps Report Engine command-line generator.
+
+Writes a plain-text operational report to standard output.
+
+    nxo-report --type availability --from 2026-11-01 --to 2026-11-30 \
+               --title "Monthly availability" --author marcus.chen > RPT-20261130-0007.txt
+"""
+import argparse
+import os
+import sys
+
+sys.path.insert(0, "/opt/nexaops")
+from nexaops_agent.reportgen import REPORT_TYPES, build_report  # noqa: E402
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="nxo-report", description="Generate a NexaOps operational report.")
+    parser.add_argument("--type", required=True, choices=sorted(REPORT_TYPES))
+    parser.add_argument("--from", dest="start", required=True, help="first day (YYYY-MM-DD)")
+    parser.add_argument("--to", dest="end", required=True, help="last day (YYYY-MM-DD)")
+    parser.add_argument("--title", default="Operational report")
+    parser.add_argument("--author", default="NexaOps")
+    parser.add_argument("--data", default=os.environ.get("NXO_DATA_DIR")
+                        or os.path.join(os.environ.get("HOME", "/srv/agent"), "data"))
+    args = parser.parse_args()
+    from pathlib import Path
+    sys.stdout.write(build_report(args.type, args.start, args.end, args.title, args.author, Path(args.data)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

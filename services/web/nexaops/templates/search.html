@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import icon, empty %}
+{% block title %}Search{% endblock %}
+{% block header %}
+{% call header("Search results" if q else "Search", [], ("Results for “" ~ q ~ "”") if q else "Search hosts, documents, jobs and people.") %}{% endcall %}
+{% endblock %}
+{% block content %}
+{% if not q %}{{ empty("Type in the search box above") }}{% else %}
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head"><h2>Hosts</h2><span class="muted small">{{ results.hosts|length }}</span></div>
+    {% if results.hosts %}<ul class="mini-list">{% for h in results.hosts %}<li><a href="{{ url_for('inventory.detail', host_id=h.id) }}"><b>{{ h.hostname }}</b></a><small class="muted">{{ h.site_code }} · {{ h.role }}</small>{{ h.status|pill }}</li>{% endfor %}</ul>{% else %}{{ empty("No matching hosts") }}{% endif %}
+  </section>
+  {% if has_role('Operator') %}
+  <section class="card">
+    <div class="card-head"><h2>Documents</h2><span class="muted small">{{ results.documents|length }}</span></div>
+    {% if results.documents %}<ul class="mini-list">{% for d in results.documents %}<li><a href="{{ url_for('files.download', doc_id=d.id) }}">{{ d.name }}</a><small class="muted">{{ d.folder }}</small></li>{% endfor %}</ul>{% else %}{{ empty("No matching documents") }}{% endif %}
+  </section>
+  {% endif %}
+  {% if has_role('Administrator') %}
+  <section class="card">
+    <div class="card-head"><h2>Scheduled jobs</h2></div>
+    {% if results.jobs %}<ul class="mini-list">{% for j in results.jobs %}<li><a href="{{ url_for('admin.job_detail', job_id=j.id) }}">{{ j.name }}</a></li>{% endfor %}</ul>{% else %}{{ empty("No matching jobs") }}{% endif %}
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>People</h2></div>
+    {% if results.users %}<ul class="mini-list">{% for u in results.users %}<li><b>{{ u.full_name }}</b><small class="muted">{{ u.username }} · {{ u.role }}</small></li>{% endfor %}</ul>{% else %}{{ empty("No matching people") }}{% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import icon, empty, csrf %}
+{% block title %}Host availability{% endblock %}
+{% block header %}
+{% call header("Host availability", [("Monitoring", None)], "Management-port reachability for every inventory host. Polled every 5 minutes.") %}
+  <a class="btn" href="{{ url_for('inventory.index') }}">{{ icon('server') }} Inventory</a>
+{% endcall %}
+{% endblock %}
+{% block content %}
+<div class="stat-strip">
+  <a href="{{ url_for('monitoring.hosts') }}" class="{% if not status %}on{% endif %}">All <b>{{ counts.values()|sum }}</b></a>
+  <a href="{{ url_for('monitoring.hosts', status='up') }}" class="{% if status == 'up' %}on{% endif %}"><span class="dot dot-ok"></span>Up <b>{{ counts.get('up', 0) }}</b></a>
+  <a href="{{ url_for('monitoring.hosts', status='degraded') }}" class="{% if status == 'degraded' %}on{% endif %}"><span class="dot dot-warn"></span>Degraded <b>{{ counts.get('degraded', 0) }}</b></a>
+  <a href="{{ url_for('monitoring.hosts', status='down') }}" class="{% if status == 'down' %}on{% endif %}"><span class="dot dot-bad"></span>Down <b>{{ counts.get('down', 0) }}</b></a>
+  <a href="{{ url_for('monitoring.hosts', status='maintenance') }}" class="{% if status == 'maintenance' %}on{% endif %}"><span class="dot dot-muted"></span>Maintenance <b>{{ counts.get('maintenance', 0) }}</b></a>
+  <form method="get" class="inline-filter">
+    {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+    <select name="site" onchange="this.form.submit()"><option value="">All sites</option>{% for s in sites %}<option value="{{ s.code }}" {% if site == s.code %}selected{% endif %}>{{ s.code }} — {{ s.name }}</option>{% endfor %}</select>
+  </form>
+</div>
+
+<div class="grid-3-1">
+  <section class="card flush">
+    <div class="table-scroll">
+    <table class="table">
+      <thead><tr><th>Host</th><th>Site</th><th>Role</th><th>Port</th><th>Status</th><th class="num">Latency</th><th class="num">30-day</th><th>Last check</th>{% if has_role('Operator') %}<th></th>{% endif %}</tr></thead>
+      <tbody>
+      {% for h in hosts %}
+        <tr>
+          <td><a href="{{ url_for('inventory.detail', host_id=h.id) }}"><b>{{ h.hostname }}</b></a><div class="muted small mono nowrap">{{ h.fqdn }}</div></td>
+          <td>{{ h.site_code }}</td>
+          <td class="small">{{ h.role }}</td>
+          <td class="mono small">{{ h.management_port }}</td>
+          <td>{{ h.status|pill }}</td>
+          <td class="num mono small">{{ (h.latency_ms ~ ' ms') if h.latency_ms is not none else '—' }}</td>
+          <td class="num small">{{ '%.2f'|format(h.uptime_30d) }}%</td>
+          <td class="small muted nowrap">{{ h.last_check_at|ago }}</td>
+          {% if has_role('Operator') %}
+          <td><form method="post" action="{{ url_for('monitoring.check_host', host_id=h.id) }}">{{ csrf() }}<button class="btn btn-sm nowrap" type="submit" title="Check now">{{ icon('refresh') }} Check</button></form></td>
+          {% endif %}
+        </tr>
+      {% else %}
+        <tr><td colspan="9">{{ empty("No hosts match this filter") }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <aside class="stack">
+    {% if has_role('Operator') %}
+    <section class="card">
+      <div class="card-head"><h2>Ad-hoc connectivity check</h2></div>
+      <p class="muted small">Test a TCP port on any address from the availability monitor in fra1.</p>
+      <form method="post" action="{{ url_for('monitoring.adhoc_check') }}" class="form">
+        {{ csrf() }}
+        <label>Host or IP address<input name="address" value="{{ form.address }}" placeholder="db-01.nexaops.internal" required></label>
+        <label>Port<input name="port" value="{{ form.port }}" inputmode="numeric" required></label>
+        <button class="btn btn-primary btn-block" type="submit">{{ icon('pulse') }} Check connectivity</button>
+      </form>
+      {% if adhoc_error %}<div class="flash flash-error mt">{{ adhoc_error }}</div>{% endif %}
+      {% if adhoc %}
+      <div class="result-box {{ 'ok' if adhoc.reachable else 'bad' }} mt">
+        <div class="result-title">{{ 'Reachable' if adhoc.reachable else 'Unreachable' }}</div>
+        <div class="mono small">{{ adhoc.address }}:{{ adhoc.port }}</div>
+        <dl class="kv small"><dt>Response time</dt><dd>{{ adhoc.latency_ms if adhoc.latency_ms is not none else '—' }} ms</dd><dt>Checked</dt><dd>{{ adhoc.checked_at|dt('%H:%M:%S') }} UTC</dd></dl>
+      </div>
+      {% endif %}
+    </section>
+    {% endif %}
+    <section class="card">
+      <div class="card-head"><h2>Manual checks</h2></div>
+      {% if recent %}
+      <ul class="mini-list">
+        {% for c in recent %}<li><span>{{ c.hostname }}</span>{{ c.status|pill }}<small class="muted">{{ c.checked_at|ago }}</small></li>{% endfor %}
+      </ul>
+      {% else %}{{ empty("No manual checks yet") }}{% endif %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,10 @@
+{% macro header(title, crumbs=[], subtitle="") -%}
+<div class="page-head">
+  <div>
+    {% if crumbs %}<nav class="crumbs">{% for label, href in crumbs %}{% if href %}<a href="{{ href }}">{{ label }}</a>{% else %}<span>{{ label }}</span>{% endif %}<i>/</i>{% endfor %}<span class="here">{{ title }}</span></nav>{% endif %}
+    <h1>{{ title }}</h1>
+    {% if subtitle %}<p class="sub">{{ subtitle }}</p>{% endif %}
+  </div>
+  <div class="page-actions">{{ caller() if caller is defined else "" }}</div>
+</div>
+{%- endmacro %}

@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# NexaOps OS Command Injection Range — helper commands.
+#
+#   ./nexaops up              build images and start the environment (127.0.0.1 only)
+#   ./nexaops down            stop and REMOVE containers, networks, volumes and lab images
+#   ./nexaops stop            stop containers but keep them and their data
+#   ./nexaops status          show container status and URLs
+#   ./nexaops reset [all]     restore every lab and the NexaOps data to their initial state
+#   ./nexaops test            run all test suites in a separate, throwaway copy of the range
+#   ./nexaops logs [service]  follow logs
+#
+# INTENTIONALLY VULNERABLE TRAINING ENVIRONMENT. Commands injected through NexaOps run
+# only inside the isolated agent containers, never on this computer.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+compose() { docker compose "$@"; }
+
+AGENTS=(agent-diag agent-dns agent-monitor agent-report agent-media agent-convert agent-backup
+        agent-logproc agent-jobs agent-maint agent-edge agent-logsearch)
+
+random_hex() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+
+ensure_env() {
+  if [ ! -f .env ]; then
+    cp .env.example .env
+    for key in AGENT_API_KEY LAB_CONTROL_TOKEN WEB_SECRET_KEY ACADEMY_SECRET_KEY; do
+      sed -i "s/^${key}=.*/${key}=$(random_hex)/" .env
+    done
+    echo "Created .env with random internal tokens."
+  fi
+  set -a
+  # shellcheck disable=SC1091
+  . ./.env
+  set +a
+  case "${BIND_ADDRESS:-127.0.0.1}" in
+    127.0.0.1|localhost) ;;
+    *) echo "WARNING: BIND_ADDRESS=${BIND_ADDRESS} exposes an intentionally vulnerable application beyond this machine." >&2 ;;
+  esac
+}
+
+check_docker() {
+  if ! command -v docker >/dev/null 2>&1; then
+    echo "Docker is required: https://docs.docker.com/engine/install/" >&2
+    exit 2
+  fi
+  local major
+  major="$(docker version --format '{{.Server.Version}}' 2>/dev/null | cut -d. -f1 || echo 0)"
+  if [ "${major:-0}" -lt 28 ] 2>/dev/null; then
+    echo "Docker Engine 28 or newer is required (isolated lab network gateway). Found: $(docker version --format '{{.Server.Version}}' 2>/dev/null || echo unknown)" >&2
+    exit 2
+  fi
+}
+
+wait_ready() {
+  local app="http://127.0.0.1:${APP_PORT:-8480}" academy="http://127.0.0.1:${DASHBOARD_PORT:-8490}"
+  printf 'Waiting for services'
+  for _ in $(seq 1 90); do
+    if curl -fsS -o /dev/null "${app}/healthz" 2>/dev/null && curl -fsS -o /dev/null "${academy}/healthz" 2>/dev/null; then
+      echo " ready."
+      return 0
+    fi
+    printf '.'
+    sleep 2
+  done
+  echo
+  echo "Services did not become ready. Check: ./nexaops logs" >&2
+  return 1
+}
+
+print_urls() {
+  echo
+  echo "  NexaOps (business application):  http://localhost:${APP_PORT:-8480}"
+  echo "  OpsRange Academy (training):     http://localhost:${DASHBOARD_PORT:-8490}"
+  echo "  Accounts: marcus.chen (operator), dana.whitfield (administrator)"
+  echo "            password: ${LAB_ACCOUNT_PASSWORD:-NexaOps!2026}"
+  echo "  Stop and remove everything:      ./nexaops down"
+  echo
+}
+
+web_restore_all() {
+  compose exec -T web python - <<'PY'
+import json, os, urllib.request
+req = urllib.request.Request(
+    "http://127.0.0.1:8000/internal/fixtures/restore",
+    data=json.dumps({"datasets": ["library", "reports", "backups", "digest_rules", "jobs",
+                                  "maintenance", "diagnostics_history"]}).encode(),
+    headers={"Content-Type": "application/json", "X-Lab-Control-Token": os.environ["LAB_CONTROL_TOKEN"]},
+    method="POST")
+with urllib.request.urlopen(req, timeout=60) as r:
+    print("NexaOps data restored:", r.status)
+PY
+}
+
+# A second, disposable copy of the range for tests: its own project name, networks,
+# container names, volumes and random localhost ports.
+ISO_PROJECT=""
+use_isolated_project() {
+  ISO_PROJECT="$1"
+  export LABNET_SUBNET="$2" EDGE_SUBNET="$3" APP_PORT="" DASHBOARD_PORT=""
+  # Names show up in reverse DNS inside NexaOps output, so keep them business-like.
+  export LABNET_NAME="nexaops-dc-${4:-qa}" FLEET_CONTAINER_NAME="fra1-core-hosts-${4:-qa}"
+}
+iso() { docker compose -p "$ISO_PROJECT" "$@"; }
+
+cmd="${1:-help}"
+shift || true
+case "$cmd" in
+  up)
+    check_docker
+    ensure_env
+    compose build
+    compose up -d
+    wait_ready
+    print_urls
+    ;;
+  down)
+    compose --profile test down --volumes --remove-orphans --rmi all
+    echo "Environment removed (containers, networks, volumes and lab images)."
+    ;;
+  stop)
+    compose --profile test stop
+    ;;
+  status)
+    ensure_env >/dev/null
+    compose ps
+    print_urls
+    ;;
+  reset)
+    ensure_env >/dev/null
+    # Agents keep their whole lab state on tmpfs: recreating them restores a fresh lab.
+    compose up -d --force-recreate --no-deps "${AGENTS[@]}"
+    web_restore_all
+    echo "All labs reset. Academy progress is kept (reset it on the Progress page)."
+    ;;
+  test)
+    # Runs in a separate, throwaway copy of the environment (own containers, volumes,
+    # networks and random localhost ports), so a running range and its progress are untouched.
+    check_docker
+    ensure_env
+    compose --profile test build
+    use_isolated_project "${TEST_PROJECT:-nexaops-osci-test}" 172.30.44.0/24 172.30.45.0/24 qa
+    trap 'echo "== Removing the test environment"; iso down --volumes --remove-orphans >/dev/null 2>&1 || true' EXIT
+    iso up -d --wait --wait-timeout 240
+    status=0
+    echo "== Agent regression tests (Debian agents: vulnerable and secure implementations)"
+    iso --profile test run --rm agent-tests || status=1
+    echo "== Agent regression tests (Alpine / BusyBox agent)"
+    iso --profile test run --rm agent-tests-alpine || status=1
+    echo "== NexaOps application tests"
+    docker run --rm --read-only --tmpfs /tmp --network none --cap-drop ALL --security-opt no-new-privileges \
+      nexaops-osci-lab/web:1.0 python -m pytest -q -p no:cacheprovider /opt/nexaops-web/tests || status=1
+    echo "== Academy tests"
+    docker run --rm --read-only --tmpfs /tmp --network none --cap-drop ALL --security-opt no-new-privileges \
+      nexaops-osci-lab/academy:1.0 sh -c 'cd /srv/academy && python -m pytest -q -p no:cacheprovider tests' || status=1
+    echo "== End-to-end lab tests (every Linux lab solved through NexaOps, then blocked in secure mode)"
+    iso --profile test run --rm e2e "$@" || status=1
+    if [ $status -eq 0 ]; then echo "ALL TEST SUITES PASSED"; else echo "SOME TESTS FAILED" >&2; fi
+    exit $status
+    ;;
+  logs)
+    compose logs -f "$@"
+    ;;
+  *)
+    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+    ;;
+esac

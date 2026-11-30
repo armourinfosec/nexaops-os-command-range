@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import icon, empty %}
+{% block title %}Dashboard{% endblock %}
+{% block header %}
+{% call header("Operations overview", subtitle="Live status of sites, hosts and scheduled operations.") %}
+  <a class="btn" href="{{ url_for('reports.index') }}">{{ icon('chart') }} Reports</a>
+  {% if has_role('Operator') %}<a class="btn btn-primary" href="{{ url_for('monitoring.diagnostics') }}">{{ icon('terminal') }} Run diagnostics</a>{% endif %}
+{% endcall %}
+{% endblock %}
+{% block content %}
+<section class="kpis">
+  <a class="kpi" href="{{ url_for('monitoring.hosts') }}">
+    <span class="kpi-label">Hosts online</span>
+    <span class="kpi-value">{{ (counts.get('up', 0) + counts.get('degraded', 0)) }}<small>/ {{ total_hosts }}</small></span>
+    <span class="kpi-foot"><span class="pill pill-bad">{{ counts.get('down', 0) }} down</span> <span class="pill pill-warn">{{ counts.get('degraded', 0) }} degraded</span> <span class="pill pill-muted">{{ counts.get('maintenance', 0) }} maintenance</span></span>
+  </a>
+  <a class="kpi" href="{{ url_for('monitoring.alerts') }}">
+    <span class="kpi-label">Open alerts</span>
+    <span class="kpi-value">{{ alerts_open }}</span>
+    <span class="kpi-foot">{% if alerts_critical %}<span class="pill pill-bad">{{ alerts_critical }} critical</span>{% else %}<span class="pill pill-ok">No critical alerts</span>{% endif %}</span>
+  </a>
+  <div class="kpi">
+    <span class="kpi-label">14-day availability</span>
+    <span class="kpi-value">{{ '%.2f'|format(avg_avail) if avg_avail is not none else '—' }}<small>%</small></span>
+    <span class="kpi-foot muted">Target 99.50% for tier-1 services</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-label">Job success (7 days)</span>
+    <span class="kpi-value">{{ job_rate if job_rate is not none else '—' }}<small>%</small></span>
+    <span class="kpi-foot muted">{{ storage.n }} documents · {{ storage.bytes|filesize }} in library</span>
+  </div>
+</section>
+
+<div class="grid-2-1">
+  <section class="card">
+    <div class="card-head"><h2>Availability trend</h2><span class="muted">All managed hosts, daily</span></div>
+    <div class="chart-wrap">{{ chart }}</div>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Sites</h2></div>
+    <ul class="site-list">
+      {% for s in sites %}
+      <li>
+        <div><b>{{ s.name }}</b><small>{{ s.code }} · {{ s.city }}</small></div>
+        <div class="site-bar" title="{{ s.up or 0 }} up, {{ s.degraded or 0 }} degraded, {{ s.down or 0 }} down, {{ s.maint or 0 }} maintenance">
+          {% set t = s.hosts or 1 %}
+          <span class="seg ok" style="width: {{ 100 * (s.up or 0) / t }}%"></span><span class="seg warn" style="width: {{ 100 * (s.degraded or 0) / t }}%"></span><span class="seg bad" style="width: {{ 100 * (s.down or 0) / t }}%"></span><span class="seg muted" style="width: {{ 100 * (s.maint or 0) / t }}%"></span>
+        </div>
+        <span class="site-count">{{ s.hosts }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head"><h2>Active alerts</h2><a href="{{ url_for('monitoring.alerts') }}">View all</a></div>
+    {% if alerts %}
+    <table class="table compact">
+      <tbody>
+      {% for a in alerts %}
+        <tr><td>{{ a.severity|pill }}</td><td><b>{{ a.hostname or '—' }}</b><div class="muted small">{{ a.title }}</div></td><td class="nowrap muted small">{{ a.created_at|ago }}</td><td>{{ a.status|pill }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}{{ empty("No active alerts", "Everything is running normally.") }}{% endif %}
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Recent job runs</h2>{% if has_role('Administrator') %}<a href="{{ url_for('admin.jobs') }}">Scheduled jobs</a>{% endif %}</div>
+    {% if runs %}
+    <table class="table compact">
+      <tbody>
+      {% for r in runs %}
+        <tr><td><b>{{ r.job_name }}</b><div class="muted small">{{ r.summary or '—' }}</div></td><td class="nowrap muted small">{{ (r.finished_at or r.queued_at)|ago }}</td><td>{{ r.status|pill }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}{{ empty("No job runs yet") }}{% endif %}
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head"><h2>Recent activity</h2>{% if has_role('Administrator') %}<a href="{{ url_for('admin.audit_log') }}">Audit log</a>{% endif %}</div>
+  <ul class="activity">
+    {% for e in activity %}
+    <li><span class="avatar sm">{{ e.actor|initials }}</span><div><b>{{ e.actor }}</b> <span class="code-chip">{{ e.action }}</span> <span>{{ e.target }}</span><div class="muted small">{{ e.ts|ago }}{% if e.details %} · {{ e.details }}{% endif %}</div></div></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

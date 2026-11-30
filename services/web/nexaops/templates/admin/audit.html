@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import empty %}
+{% block title %}Audit log{% endblock %}
+{% block header %}
+{% call header("Audit log", [("Administration", None)], total ~ " events") %}{% endcall %}
+{% endblock %}
+{% block content %}
+<form class="filters card" method="get">
+  <select name="actor"><option value="">All users</option>{% for a in actors %}<option {% if f.actor == a %}selected{% endif %}>{{ a }}</option>{% endfor %}</select>
+  <select name="action"><option value="">All actions</option>{% for a in actions %}<option {% if f.action == a %}selected{% endif %}>{{ a }}</option>{% endfor %}</select>
+  <input type="search" name="q" value="{{ f.q }}" placeholder="Search target, details or IP">
+  <button class="btn" type="submit">Filter</button>
+  {% if f.actor or f.action or f.q %}<a class="btn btn-ghost" href="{{ url_for('admin.audit_log') }}">Clear</a>{% endif %}
+</form>
+<section class="card flush">
+  <table class="table">
+    <thead><tr><th>Time (UTC)</th><th>User</th><th>Action</th><th>Target</th><th>Details</th><th>Source IP</th></tr></thead>
+    <tbody>
+    {% for e in rows %}
+      <tr><td class="small nowrap">{{ e.ts|dt('%d %b %Y, %H:%M:%S') }}</td><td>{{ e.actor }}</td><td><span class="code-chip">{{ e.action }}</span></td><td class="small truncate wide">{{ e.target }}</td><td class="small muted truncate wide">{{ e.details }}</td><td class="mono small">{{ e.ip }}</td></tr>
+    {% else %}<tr><td colspan="6">{{ empty("No events match this filter") }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% if pages > 1 %}
+<nav class="pager">
+  {% if page > 1 %}<a class="btn btn-sm" href="{{ url_for('admin.audit_log', page=page - 1, **f) }}">Previous</a>{% endif %}
+  <span class="muted small">Page {{ page }} of {{ pages }}</span>
+  {% if page < pages %}<a class="btn btn-sm" href="{{ url_for('admin.audit_log', page=page + 1, **f) }}">Next</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

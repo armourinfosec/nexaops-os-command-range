@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import empty %}
+{% block title %}Digest #{{ run.id }}{% endblock %}
+{% block header %}
+{% call header("Digest #" ~ run.id, [("Operations", None), ("Log digests", url_for('logs.digests'))], "Started " ~ (run.started_at|dt) ~ " · triggered by " ~ run.triggered_by) %}{% endcall %}
+{% endblock %}
+{% block content %}
+<section class="card flush">
+  <div class="card-head pad"><h2>Results</h2>{{ run.status|pill }}</div>
+  <table class="table">
+    <thead><tr><th>Rule</th><th>Source</th><th>Severity</th><th class="num">Matching lines</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for r in results %}
+      {% set rule = rules.get(r.rule_id) %}
+      <tr><td><b>{{ rule.name if rule else 'Rule #' ~ r.rule_id }}</b></td><td>{{ rule.source if rule else '—' }}</td><td>{{ (rule.severity if rule else 'low')|pill }}</td><td class="num">{{ r.matches if r.matches is not none else '—' }}</td><td>{{ ('ok' if r.status == 'ok' else 'error')|pill }}</td></tr>
+    {% else %}<tr><td colspan="5">{{ empty("This digest has no results") }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

@@ -1,0 +1,76 @@
+id: blind-scheduled-port-audit
+number: 9
+title: "Scheduled port audit: asynchronous, conditional blind injection"
+category: blind
+techniques: [blind, asynchronous, conditional-execution, second-order, scheduled-jobs, weak-validation]
+difficulty: advanced
+summary: >-
+  Administrators schedule port audits against lists of servers. Target lines are validated with an
+  unanchored regular expression when the job is saved, then executed later by the job runner, one
+  `nc` probe per target and port. Nothing but a job status, a reachable count and a duration ever
+  comes back — and the job must still look healthy.
+objective: >-
+  Get `id` executed by the job runner during a scheduled audit run that still finishes with status
+  Succeeded.
+application:
+  feature: Scheduled jobs (port audit)
+  route: /admin/jobs
+  method: POST
+  vulnerable_parameter: targets
+  other_parameters: [name, ports, interval_minutes]
+  account: admin
+execution:
+  agent: agent-jobs
+  agent_hostname: job-runner-01
+  environment: "Linux container — Debian 13 (python:3.12-slim) with OpenBSD netcat, dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: []
+learning_objectives:
+  - "Spot validation that checks only a prefix (`re.match` without an end anchor)."
+  - "Use `&&`, `||`, `;` and `#` to keep a command line syntactically valid around an injection."
+  - "Confirm blind execution through job duration (time delay) and job status (boolean)."
+  - "Reason about asynchronous execution: the request that stores the payload is not the one that runs it."
+prerequisites:
+  - "Lab 3 (blind detection) and Lab 8 (second-order)."
+completion:
+  type: job-state
+  condition: >-
+    The audit wrapper on `job-runner-01` records `id` during an `audit.run` triggered by the scheduler, and
+    that run's final status is `succeeded` (every probe exited 0 or 1, no timeout).
+reset:
+  procedure:
+    - "Wipe and re-seed the job runner workspace (audit log cleared)."
+    - "Restore NexaOps scheduled jobs and job runs to their seeded state."
+  web_datasets: [jobs]
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/port_audit.py::secure_audit
+  summary: >-
+    Re-validates each target with a full-match hostname/IP grammar at run time (invalid targets are skipped
+    and fail the run) and probes ports with native sockets instead of `nc`.
+code:
+  module: port_audit
+  vulnerable: vulnerable_audit
+  secure: secure_audit
+source_to_sink:
+  - "An administrator saves a port-audit job on Admin → Scheduled jobs (`POST /admin/jobs/new` or `/admin/jobs/<id>/edit`); each target line passes `re.match(r\"[A-Za-z0-9.-]+\", line)`, which only checks the beginning."
+  - "On schedule or \"Run now\" (`POST /admin/jobs/<id>/run`), the scheduler service sends the stored targets and ports to `job-runner-01` as `audit.run`."
+  - "`vulnerable_audit()` runs `nc -z -w 2 {target} {port} >/dev/null 2>&1` with `/bin/sh -c` for every target × port."
+  - "Exit codes decide the run status: anything other than 0/1 or a timeout marks the run Failed."
+root_cause: >-
+  Input validation that is incomplete (unanchored) and applied only at save time, combined with shell
+  execution at run time. The scheduler trusts stored job definitions because they were "validated".
+remediation:
+  - "Use full-match validation (`re.fullmatch`, or `^…$` with `\\Z`) and repeat it where the data is used."
+  - "Probe ports natively (`socket.create_connection`); do not spawn `nc` through a shell."
+  - "Store targets as structured, typed values (hostname, port), not free text."
+hints:
+  - "The form accepts a target as long as it starts like a host name. What happens to the rest of the line?"
+  - "Nothing is shown except status, reachable count and duration. Use them: a `sleep` changes the duration, a failing command changes the status."
+  - "Target line: `app-01.nexaops.internal;id;#` with ports `22`, then Run now. `#` comments out the port and redirection so every probe still exits 0/1."
+regression_test: services/agent/tests/test_port_audit.py
+availability:
+  requires: linux-docker

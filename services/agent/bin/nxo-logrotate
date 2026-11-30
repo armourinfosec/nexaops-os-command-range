@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""nxo-logrotate - rotate a NexaOps-managed service's log files.
+
+    nxo-logrotate --service nginx --keep 7
+
+Each <name>.log is copied to <name>.log.1 (older generations shift up), the live
+file is truncated, and generations beyond --keep are deleted.
+"""
+import argparse
+import os
+import shutil
+import sys
+from pathlib import Path
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="nxo-logrotate")
+    parser.add_argument("--service", required=True)
+    parser.add_argument("--keep", type=int, default=7)
+    parser.add_argument("--root", default=os.environ.get("NXO_LOG_ROOT")
+                        or os.path.join(os.environ.get("HOME", "/srv/agent"), "logs"))
+    args = parser.parse_args()
+    folder = Path(args.root) / args.service
+    if "/" in args.service or not folder.is_dir():
+        print(f"nxo-logrotate: unknown service '{args.service}'", file=sys.stderr)
+        return 2
+    rotated = 0
+    for live in sorted(folder.glob("*.log")):
+        for generation in range(args.keep, 0, -1):
+            older = live.with_name(f"{live.name}.{generation}")
+            if older.exists():
+                if generation >= args.keep:
+                    older.unlink()
+                else:
+                    older.rename(live.with_name(f"{live.name}.{generation + 1}"))
+        shutil.copyfile(live, live.with_name(f"{live.name}.1"))
+        live.write_text("")
+        rotated += 1
+    print(f"nxo-logrotate: {args.service}: rotated {rotated} file(s), keeping {args.keep} generation(s)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

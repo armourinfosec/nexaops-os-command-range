@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import icon, empty, csrf %}
+{% block title %}{{ job.name }}{% endblock %}
+{% block header %}
+{% call header(job.name, [("Administration", None), ("Scheduled jobs", url_for('admin.jobs'))], job_types.get(job.job_type, job.job_type) ~ " · every " ~ job.interval_minutes ~ " minutes") %}
+  <a class="btn" href="{{ url_for('admin.edit_job', job_id=job.id) }}">{{ icon('edit') }} Edit</a>
+  <form method="post" action="{{ url_for('admin.run_job', job_id=job.id) }}" class="inline">{{ csrf() }}<button class="btn btn-primary" type="submit">{{ icon('play') }} Run now</button></form>
+{% endcall %}
+{% endblock %}
+{% block content %}
+<div class="kpis kpis-sm">
+  <div class="kpi"><span class="kpi-label">State</span><span class="kpi-value sm">{% if job.enabled %}<span class="pill pill-ok">Enabled</span>{% else %}<span class="pill pill-muted">Paused</span>{% endif %}</span><span class="kpi-foot muted">Next run {{ job.next_run_at|ago if job.enabled else '—' }}</span></div>
+  <div class="kpi"><span class="kpi-label">Runs recorded</span><span class="kpi-value">{{ stats.n or 0 }}</span><span class="kpi-foot muted">{{ stats.ok or 0 }} succeeded</span></div>
+  <div class="kpi"><span class="kpi-label">Average duration</span><span class="kpi-value">{{ '%.1f'|format((stats.avg_ms or 0) / 1000) }}<small>s</small></span><span class="kpi-foot muted">Last run {{ job.last_run_at|ago }}</span></div>
+  <div class="kpi"><span class="kpi-label">Owner</span><span class="kpi-value sm">{{ job.created_by }}</span><span class="kpi-foot muted">Created {{ job.created_at|dt('%d %b %Y') }}</span></div>
+</div>
+<div class="grid-1-2">
+  <section class="card">
+    <div class="card-head"><h2>Definition</h2></div>
+    <p class="small">{{ job.description or '—' }}</p>
+    <dl class="kv">
+      {% if job.job_type == 'port_audit' %}
+      <dt>Targets</dt><dd><ul class="plain mono small">{% for t in job.targets.splitlines() if t.strip() %}<li>{{ t }}</li>{% endfor %}</ul></dd>
+      <dt>Ports</dt><dd class="mono">{{ job.ports }}</dd>
+      {% elif job.job_type == 'backup' %}
+      <dt>Backup set</dt><dd>{{ backup_set.name if backup_set else '—' }}</dd>
+      {% elif job.job_type == 'log_digest' %}
+      <dt>Rules</dt><dd><a href="{{ url_for('logs.digests') }}">Log digest rules</a></dd>
+      {% else %}
+      <dt>Scope</dt><dd>All inventory hosts</dd>
+      {% endif %}
+      <dt>Interval</dt><dd>{{ job.interval_minutes }} minutes</dd>
+    </dl>
+  </section>
+  <section class="card flush">
+    <div class="card-head pad"><h2>Run history</h2><a href="{{ request.path }}" class="small">{{ icon('refresh') }} Refresh</a></div>
+    <table class="table">
+      <thead><tr><th>Run</th><th>Triggered by</th><th>Started</th><th class="num">Duration</th><th>Summary</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for r in runs %}
+        <tr><td>#{{ r.id }}</td><td class="small">{{ r.triggered_by }}</td><td class="small nowrap">{{ (r.started_at or r.queued_at)|dt('%d %b, %H:%M:%S') }}</td><td class="num small">{{ ('%.1f s'|format(r.duration_ms / 1000)) if r.duration_ms is not none else '—' }}</td><td class="small">{{ r.summary or '—' }}</td><td>{{ r.status|pill }}</td></tr>
+      {% else %}<tr><td colspan="6">{{ empty("This job has not run yet") }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}

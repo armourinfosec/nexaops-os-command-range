@@ -1,0 +1,20 @@
+{% extends "auth/layout.html" %}
+{% from "_macros.html" import field_error %}
+{% block title %}Create account{% endblock %}
+{% block content %}
+<h1>Create your account</h1>
+<p class="muted">Accounts are created with the organization's default role. An administrator can change it later.</p>
+<form method="post" class="form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Full name<input name="full_name" value="{{ form.full_name }}" required autocomplete="name"></label>{{ field_error(errors, 'full_name') }}
+  <label>Username<input name="username" value="{{ form.username }}" required autocomplete="username"></label>{{ field_error(errors, 'username') }}
+  <label>Work email<input name="email" type="email" value="{{ form.email }}" required autocomplete="email"></label>{{ field_error(errors, 'email') }}
+  <div class="form-row">
+    <label>Password<input name="password" type="password" required autocomplete="new-password"></label>
+    <label>Confirm password<input name="password_confirm" type="password" required autocomplete="new-password"></label>
+  </div>
+  {{ field_error(errors, 'password') }}{{ field_error(errors, 'password_confirm') }}
+  <button class="btn btn-primary btn-block" type="submit">Create account</button>
+</form>
+<p class="auth-alt">Already registered? <a href="{{ url_for('auth.login') }}">Sign in</a></p>
+{% endblock %}

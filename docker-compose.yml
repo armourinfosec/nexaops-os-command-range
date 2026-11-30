@@ -1,0 +1,313 @@
+# NexaOps OS Command Injection Range
+#
+# INTENTIONALLY VULNERABLE SECURITY TRAINING ENVIRONMENT — run it on your own machine only.
+#
+#   ./nexaops up     build and start   NexaOps  http://localhost:8480
+#                                      Academy  http://localhost:8490
+#   ./nexaops down   stop and remove containers, networks, volumes and lab images
+#
+# Isolation model (see docs/security-model.md):
+#   * Only `web` and `academy` publish ports, and only on 127.0.0.1 (BIND_ADDRESS).
+#   * Injected commands run only in the agent-* containers: one container per lab,
+#     unprivileged (uid 10001), read-only root, tmpfs workspace, no capabilities,
+#     no-new-privileges, CPU / memory / process limits, no volumes, no Docker socket.
+#   * Agents sit only on `labnet`: an internal bridge whose gateway is isolated, so
+#     they cannot reach the internet, cloud metadata, external DNS or the host itself.
+name: nexaops-osci-lab
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  init: true
+
+x-tokens: &tokens
+  AGENT_API_KEY: ${AGENT_API_KEY:-nexaops-local-agent-key}
+  LAB_CONTROL_TOKEN: ${LAB_CONTROL_TOKEN:-nexaops-local-control-token}
+
+x-agent-urls: &agent-urls
+  AGENT_DIAG_URL: http://agent-diag:8700
+  AGENT_EDGE_URL: http://agent-edge:8700
+  AGENT_WIN_URL: ${AGENT_WIN_URL:-}
+  AGENT_DNS_URL: http://agent-dns:8700
+  AGENT_MONITOR_URL: http://agent-monitor:8700
+  AGENT_REPORT_URL: http://agent-report:8700
+  AGENT_MEDIA_URL: http://agent-media:8700
+  AGENT_CONVERT_URL: http://agent-convert:8700
+  AGENT_BACKUP_URL: http://agent-backup:8700
+  AGENT_LOGPROC_URL: http://agent-logproc:8700
+  AGENT_JOBS_URL: http://agent-jobs:8700
+  AGENT_MAINT_URL: http://agent-maint:8700
+  AGENT_LOGSEARCH_URL: http://agent-logsearch:8700
+
+# One isolated execution environment per lab.
+x-agent: &agent
+  <<: *hardening
+  image: nexaops-osci-lab/agent-debian:1.0
+  pull_policy: never
+  user: "10001:10001"
+  pids_limit: 96
+  cpus: 0.5
+  mem_limit: 192m
+  memswap_limit: 192m
+  ulimits:
+    nofile: { soft: 512, hard: 512 }
+    core: 0
+  tmpfs:
+    - /srv/agent:size=32m,uid=10001,gid=10001,mode=0700
+    - /tmp:size=16m,uid=10001,gid=10001,mode=1777
+  networks: [labnet]
+  depends_on: [fleet]
+
+services:
+  # ------------------------------------------------------------------ business application
+  web:
+    <<: *hardening
+    build: { context: ., dockerfile: services/web/Dockerfile, network: "${BUILD_NETWORK:-host}" }
+    image: nexaops-osci-lab/web:1.0
+    hostname: nexaops-web
+    user: "10001:10001"
+    environment:
+      <<: [*tokens, *agent-urls]
+      WEB_SECRET_KEY: ${WEB_SECRET_KEY:-nexaops-local-web-secret}
+      LAB_ACCOUNT_PASSWORD: ${LAB_ACCOUNT_PASSWORD:-NexaOps!2026}
+      DATABASE_PATH: /data/nexaops.db
+      LIBRARY_DIR: /data/library
+    volumes:
+      - web-data:/data
+    tmpfs:
+      - /tmp:size=32m,uid=10001,gid=10001,mode=1777
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${APP_PORT-8480}:8000"
+    networks: [edge, labnet]
+    pids_limit: 128
+    mem_limit: 384m
+
+  scheduler:
+    <<: *hardening
+    image: nexaops-osci-lab/web:1.0
+    pull_policy: never
+    hostname: nexaops-scheduler
+    user: "10001:10001"
+    command: ["python", "-m", "nexaops.scheduler"]
+    environment:
+      <<: [*tokens, *agent-urls]
+      WEB_SECRET_KEY: ${WEB_SECRET_KEY:-nexaops-local-web-secret}
+      LAB_ACCOUNT_PASSWORD: ${LAB_ACCOUNT_PASSWORD:-NexaOps!2026}
+      DATABASE_PATH: /data/nexaops.db
+      LIBRARY_DIR: /data/library
+    volumes:
+      - web-data:/data
+    tmpfs:
+      - /tmp:size=16m,uid=10001,gid=10001,mode=1777
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sqlite3; sqlite3.connect('file:/data/nexaops.db?mode=ro', uri=True).execute('SELECT COUNT(*) FROM scheduled_jobs')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks: [labnet]
+    pids_limit: 64
+    mem_limit: 256m
+    depends_on:
+      web: { condition: service_healthy }
+
+  # ------------------------------------------------------------------ training dashboard
+  academy:
+    <<: *hardening
+    build: { context: ., dockerfile: services/academy/Dockerfile, network: "${BUILD_NETWORK:-host}" }
+    image: nexaops-osci-lab/academy:1.0
+    hostname: nexaops-academy
+    user: "10001:10001"
+    environment:
+      <<: [*tokens, *agent-urls]
+      SECRET_KEY: ${ACADEMY_SECRET_KEY:-nexaops-local-academy-secret}
+      LAB_ACCOUNT_PASSWORD: ${LAB_ACCOUNT_PASSWORD:-NexaOps!2026}
+      DATABASE_PATH: /data/academy.db
+      WEB_INTERNAL_URL: http://web:8000
+      PUBLIC_APP_URL: http://localhost:${APP_PORT:-8480}
+      PUBLIC_ACADEMY_URL: http://localhost:${DASHBOARD_PORT:-8490}
+    volumes:
+      - academy-data:/data
+    tmpfs:
+      - /tmp:size=16m,uid=10001,gid=10001,mode=1777
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${DASHBOARD_PORT-8490}:8100"
+    networks: [edge, labnet]
+    pids_limit: 64
+    mem_limit: 256m
+    depends_on:
+      web: { condition: service_healthy }
+
+  # ------------------------------------------------------------------ simulated servers
+  fleet:
+    <<: *hardening
+    build: { context: ., dockerfile: services/agent/Dockerfile.debian, network: "${BUILD_NETWORK:-host}" }
+    image: nexaops-osci-lab/agent-debian:1.0
+    hostname: fleet-dc1
+    # Fixed names keep reverse DNS realistic (ping shows <container>.<network>).
+    container_name: ${FLEET_CONTAINER_NAME:-fra1-core-hosts}
+    user: "10001:10001"
+    command: ["python", "-m", "nexaops_agent.fleet"]
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
+    pids_limit: 32
+    cpus: 0.25
+    mem_limit: 96m
+    tmpfs:
+      - /tmp:size=4m,uid=10001,gid=10001,mode=1777
+    networks:
+      labnet:
+        aliases:
+          - app-01.nexaops.internal
+          - app-02.nexaops.internal
+          - app-03.nexaops.internal
+          - web-01.nexaops.internal
+          - web-02.nexaops.internal
+          - db-01.nexaops.internal
+          - db-02.nexaops.internal
+          - cache-01.nexaops.internal
+          - mq-01.nexaops.internal
+          - files-01.nexaops.internal
+          - backup-01.nexaops.internal
+          - mon-01.nexaops.internal
+          - ldap-01.nexaops.internal
+          - mail-01.nexaops.internal
+          - vpn-01.nexaops.internal
+          - build-01.nexaops.internal
+          - fw-01.nexaops.internal
+          - win-ad-01.nexaops.internal
+          - win-fs-01.nexaops.internal
+          - edge-gw-pnq.nexaops.internal
+
+  # ------------------------------------------------------------------ lab agents (one per lab)
+  agent-diag:      # lab 1  basic-diagnostics-separators   (/bin/sh = dash)
+    <<: *agent
+    hostname: diag-probe-01
+    environment: { <<: *tokens, LAB_MODULE: diagnostics_core, AGENT_NAME: diag-probe-01 }
+
+  agent-dns:       # lab 2  basic-dns-substitution
+    <<: *agent
+    hostname: dns-resolver-01
+    environment: { <<: *tokens, LAB_MODULE: dns_lookup, AGENT_NAME: dns-resolver-01 }
+
+  agent-monitor:   # lab 3  blind-host-monitoring-timing
+    <<: *agent
+    hostname: monitor-agent-01
+    environment: { <<: *tokens, LAB_MODULE: host_monitoring, AGENT_NAME: monitor-agent-01 }
+
+  agent-report:    # lab 4  redirect-report-archive
+    <<: *agent
+    hostname: report-engine-01
+    environment: { <<: *tokens, LAB_MODULE: report_archive, AGENT_NAME: report-engine-01 }
+
+  agent-media:     # lab 5  file-image-filename
+    <<: *agent
+    hostname: media-worker-01
+    mem_limit: 256m
+    memswap_limit: 256m
+    environment: { <<: *tokens, LAB_MODULE: media_processing, AGENT_NAME: media-worker-01 }
+
+  agent-convert:   # lab 6  argument-file-conversion    (no shell: argv split)
+    <<: *agent
+    hostname: convert-worker-01
+    environment: { <<: *tokens, LAB_MODULE: file_conversion, AGENT_NAME: convert-worker-01 }
+
+  agent-backup:    # lab 7  argument-backup-filenames   (no shell: argv)
+    <<: *agent
+    hostname: backup-agent-01
+    environment: { <<: *tokens, LAB_MODULE: backup_archive, AGENT_NAME: backup-agent-01 }
+
+  agent-logproc:   # lab 8  second-order-log-digest
+    <<: *agent
+    hostname: logproc-worker-01
+    environment: { <<: *tokens, LAB_MODULE: log_digest, AGENT_NAME: logproc-worker-01 }
+
+  agent-jobs:      # lab 9  blind-scheduled-port-audit
+    <<: *agent
+    hostname: job-runner-01
+    environment: { <<: *tokens, LAB_MODULE: port_audit, AGENT_NAME: job-runner-01 }
+
+  agent-maint:     # lab 10 env-bash-maintenance         (bash -c)
+    <<: *agent
+    hostname: maint-agent-01
+    environment: { <<: *tokens, LAB_MODULE: maintenance_bash, AGENT_NAME: maint-agent-01 }
+
+  agent-edge:      # lab 11 env-posix-edge-probe         (Alpine, BusyBox ash, no bash)
+    <<: *agent
+    build: { context: ., dockerfile: services/agent/Dockerfile.alpine, network: "${BUILD_NETWORK:-host}" }
+    image: nexaops-osci-lab/agent-alpine:1.0
+    pull_policy: missing
+    hostname: edge-gw-probe-01
+    environment: { <<: *tokens, LAB_MODULE: edge_probe, AGENT_NAME: edge-gw-probe-01 }
+
+  agent-logsearch: # lab 12 env-linux-log-search
+    <<: *agent
+    hostname: log-search-01
+    environment: { <<: *tokens, LAB_MODULE: log_search, AGENT_NAME: log-search-01 }
+
+  # Lab 13 (env-windows-probe) needs a Windows container host: see deploy/windows/.
+
+  # ------------------------------------------------------------------ tests (profile "test")
+  agent-tests:
+    <<: *agent
+    profiles: [test]
+    restart: "no"
+    hostname: agent-tests
+    pids_limit: 128
+    mem_limit: 384m
+    memswap_limit: 384m
+    command: ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "/opt/nexaops/tests"]
+    environment: { <<: *tokens, AGENT_NAME: agent-tests, FLEET_HOST: web-01.nexaops.internal }
+
+  agent-tests-alpine:
+    <<: *agent
+    profiles: [test]
+    restart: "no"
+    image: nexaops-osci-lab/agent-alpine:1.0
+    hostname: agent-tests-alpine
+    pids_limit: 128
+    mem_limit: 384m
+    memswap_limit: 384m
+    command: ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "/opt/nexaops/tests"]
+    environment: { <<: *tokens, AGENT_NAME: agent-tests-alpine, FLEET_HOST: web-01.nexaops.internal }
+
+  e2e:
+    profiles: [test]
+    build: { context: ., dockerfile: tests/e2e/Dockerfile, network: "${BUILD_NETWORK:-host}" }
+    image: nexaops-osci-lab/e2e:1.0
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    user: "10001:10001"
+    tmpfs:
+      - /tmp:size=16m,uid=10001,gid=10001,mode=1777
+    environment:
+      <<: *tokens
+      WEB_URL: http://web:8000
+      ACADEMY_URL: http://academy:8100
+      LAB_ACCOUNT_PASSWORD: ${LAB_ACCOUNT_PASSWORD:-NexaOps!2026}
+    networks: [labnet]
+
+networks:
+  # Internal lab network: no internet, and an isolated gateway so containers cannot
+  # reach services listening on the host (requires Docker Engine 28+).
+  labnet:
+    name: ${LABNET_NAME:-nexaops-dc}
+    internal: true
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+    ipam:
+      config:
+        - subnet: ${LABNET_SUBNET:-172.30.40.0/24}
+  # Publishing network for the two browser-facing services only.
+  edge:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${EDGE_SUBNET:-172.30.41.0/24}
+
+volumes:
+  web-data:
+  academy-data:

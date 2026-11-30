@@ -1,0 +1,75 @@
+id: env-posix-edge-probe
+number: 11
+title: "Edge gateway probe: POSIX sh newlines and IFS on BusyBox"
+category: environment-specific
+techniques: [posix-sh, busybox-ash, newline-separator, ifs-whitespace-bypass]
+difficulty: advanced
+summary: >-
+  Diagnostics can also run from the branch-office edge gateway, a minimal Alpine Linux appliance with a
+  BusyBox userland and no Bash. Its developers filtered semicolons, ampersands, pipes, backticks, parentheses, angle brackets, spaces and tabs. They forgot
+  that a newline separates commands in every POSIX shell, and that `${IFS}` expands to whitespace.
+objective: "Execute `id -u` (with the `-u` option) on the edge gateway probe."
+application:
+  feature: Network diagnostics (edge gateway probe)
+  route: /monitoring/diagnostics
+  method: POST
+  vulnerable_parameter: target
+  other_parameters: [probe, tool, count]
+  account: operator
+execution:
+  agent: agent-edge
+  agent_hostname: edge-gw-probe-01
+  environment: "Linux container — Alpine Linux (python:3.12-alpine), BusyBox userland, no bash"
+  operating_system: linux
+  shell: "/bin/sh → BusyBox 1.37 ash"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-77]
+learning_objectives:
+  - "Use the newline character as a POSIX command separator."
+  - "Insert whitespace with `${IFS}` where spaces are filtered."
+  - "Confirm that Bash-only syntax (brace expansion) fails in BusyBox ash, and adapt payloads to the target shell."
+  - "Send characters a browser input will not type (URL-encoded `%0a`) with a proxy or `curl`."
+prerequisites:
+  - "Labs 1 and 10. Read docs/linux-shell-behavior.md (POSIX sh and BusyBox sections)."
+  - "A proxy (Burp Suite, ZAP) or `curl` to send a raw newline."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `edge-gw-probe-01` records `id` with `-u` among its arguments during
+    `diagnostics.run` in vulnerable mode.
+reset:
+  procedure:
+    - "Wipe and re-seed the edge probe workspace (audit log cleared)."
+    - "Restore NexaOps diagnostics history to its seeded state."
+  web_datasets: [diagnostics_history]
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/edge_probe.py::secure_run
+  summary: >-
+    Validates the target as an IP address or hostname with full-match rules (a newline can never pass)
+    and runs BusyBox ping/traceroute with an argument vector.
+code:
+  module: edge_probe
+  vulnerable: vulnerable_run
+  secure: secure_run
+source_to_sink:
+  - "Browser submits `target` with probe `Pune branch edge gateway` (`probe=edge`) on Monitoring → Diagnostics (`POST /monitoring/diagnostics`)."
+  - "NexaOps routes the request to `edge-gw-probe-01` as `diagnostics.run`."
+  - "`vulnerable_run()` rejects `;` `&` `|` backtick `(` `)` `<` `>`, space and tab, then builds `ping -c {count} -W 2 {target}`."
+  - "`ctx.shell()` executes it with BusyBox `/bin/sh -c`; a newline in `target` starts a second command and `${IFS}` supplies the missing space."
+root_cause: >-
+  The denylist enumerates the separators the developers remembered, not the shell grammar. In POSIX sh a
+  newline is a command terminator exactly like `;`, and parameter expansion re-introduces whitespace
+  after the filter has run.
+remediation:
+  - "Validate with a full-match allowlist (`re.fullmatch` on hostname/IP grammar; never `^…$` with a trailing-newline gap)."
+  - "Execute ping with an argument vector so no shell parses the target."
+  - "Test validation with control characters (`\\n`, `\\r`, `\\t`, `\\0`), not just printable metacharacters."
+hints:
+  - "List what the filter blocks. Which POSIX command separator is missing from that list?"
+  - "A newline (`%0a` in a URL-encoded body) separates commands. For the space in `id -u`, use a parameter that expands to whitespace."
+  - "Send `target=127.0.0.1%0aid${IFS}-u` with probe set to the edge gateway (proxy or `curl --data-urlencode`). `{id,-u}` will not work here — there is no Bash."
+regression_test: services/agent/tests/test_edge_probe.py
+availability:
+  requires: linux-docker

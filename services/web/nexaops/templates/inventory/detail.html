@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% from "_macros.html" import icon, empty, csrf %}
+{% block title %}{{ host.hostname }}{% endblock %}
+{% block header %}
+{% call header(host.hostname, [("Infrastructure", None), ("Server inventory", url_for('inventory.index'))], host.role ~ " · " ~ host.site_name) %}
+  {% if has_role('Operator') %}
+  <a class="btn" href="{{ url_for('monitoring.diagnostics', target=host.fqdn) }}">{{ icon('terminal') }} Diagnose</a>
+  <form method="post" action="{{ url_for('monitoring.check_host', host_id=host.id) }}" class="inline">{{ csrf() }}<button class="btn btn-primary" type="submit">{{ icon('refresh') }} Check now</button></form>
+  {% endif %}
+{% endcall %}
+{% endblock %}
+{% block content %}
+<div class="kpis kpis-sm">
+  <div class="kpi"><span class="kpi-label">Status</span><span class="kpi-value sm">{{ host.status|pill }}</span><span class="kpi-foot muted">Checked {{ host.last_check_at|ago }}</span></div>
+  <div class="kpi"><span class="kpi-label">Latency</span><span class="kpi-value">{{ host.latency_ms if host.latency_ms is not none else '—' }}<small>ms</small></span><span class="kpi-foot">{{ spark }}</span></div>
+  <div class="kpi"><span class="kpi-label">30-day availability</span><span class="kpi-value">{{ '%.2f'|format(host.uptime_30d) }}<small>%</small></span><span class="kpi-foot muted">Management port {{ host.management_port }}</span></div>
+  <div class="kpi"><span class="kpi-label">Criticality</span><span class="kpi-value sm">{{ host.criticality|pill }}</span><span class="kpi-foot muted">{{ host.owner_team }}</span></div>
+</div>
+<div class="grid-1-2">
+  <section class="card">
+    <div class="card-head"><h2>Configuration</h2></div>
+    <dl class="kv">
+      <dt>FQDN</dt><dd class="mono">{{ host.fqdn }}</dd>
+      <dt>IP address</dt><dd class="mono">{{ host.ip_address }}</dd>
+      <dt>Site</dt><dd>{{ host.site_name }} ({{ host.site_code }}), {{ host.city }}, {{ host.country }}</dd>
+      <dt>Environment</dt><dd>{{ host.environment }}</dd>
+      <dt>Operating system</dt><dd>{{ host.os }}</dd>
+      <dt>Hardware</dt><dd>{{ host.cpu_cores }} vCPU · {{ host.memory_gb }} GB RAM · {{ host.disk_gb }} GB disk</dd>
+      <dt>Serial number</dt><dd class="mono">{{ host.serial_number }}</dd>
+      <dt>Commissioned</dt><dd>{{ host.commissioned_on|dt('%d %b %Y') }}</dd>
+      <dt>Tags</dt><dd>{% for t in host.tags.split(',') if t %}<span class="tag">{{ t }}</span>{% endfor %}</dd>
+      <dt>Notes</dt><dd>{{ host.notes or '—' }}</dd>
+    </dl>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Availability, last 14 days</h2></div>
+    <div class="chart-wrap">{{ chart }}</div>
+  </section>
+</div>
+<div class="grid-2">
+  <section class="card flush">
+    <div class="card-head pad"><h2>Check history</h2></div>
+    <table class="table compact">
+      <thead><tr><th>Time (UTC)</th><th>Status</th><th class="num">Latency</th><th>Source</th></tr></thead>
+      <tbody>{% for c in checks %}<tr><td class="small">{{ c.checked_at|dt }}</td><td>{{ c.status|pill }}</td><td class="num small">{{ (c.latency_ms ~ ' ms') if c.latency_ms is not none else '—' }}</td><td class="small muted">{{ c.source }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Alerts</h2></div>
+    {% if alerts %}
+    <ul class="mini-list">{% for a in alerts %}<li><span><b>{{ a.title }}</b><small class="muted"> · {{ a.created_at|ago }}</small></span>{{ a.status|pill }}</li>{% endfor %}</ul>
+    {% else %}{{ empty("No alerts for this host") }}{% endif %}
+  </section>
+</div>
+{% endblock %}

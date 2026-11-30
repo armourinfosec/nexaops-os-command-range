@@ -1,0 +1,95 @@
+{% from "_macros.html" import icon, logo, csrf %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<title>{% block title %}NexaOps{% endblock %} · NexaOps</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/nexaops.css') }}">
+<link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+</head>
+<body>
+{% set ep = request.endpoint or "" %}
+{% macro nav(endpoint, label, ic, active_prefix=None, badge=None) -%}
+  {% set is_active = (ep == endpoint) or (active_prefix and ep.startswith(active_prefix)) %}
+  <a href="{{ url_for(endpoint) }}" class="nav-item{% if is_active %} active{% endif %}">{{ icon(ic) }}<span>{{ label }}</span>{% if badge %}<em class="nav-badge">{{ badge }}</em>{% endif %}</a>
+{%- endmacro %}
+<div class="app" id="app">
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="{{ url_for('dashboard.index') }}">{{ logo(30) }}<span class="brand-text"><b>NexaOps</b><small>Infrastructure Manager</small></span></a>
+    <nav class="nav">
+      <div class="nav-group"><div class="nav-label">Overview</div>
+        {{ nav('dashboard.index', 'Dashboard', 'grid') }}
+        {{ nav('monitoring.alerts', 'Alerts', 'bell', badge=open_alert_count or None) }}
+      </div>
+      <div class="nav-group"><div class="nav-label">Monitoring</div>
+        {{ nav('monitoring.hosts', 'Host availability', 'pulse') }}
+        {% if has_role('Operator') %}
+        {{ nav('monitoring.diagnostics', 'Network diagnostics', 'terminal') }}
+        {{ nav('monitoring.dns', 'DNS lookup', 'globe') }}
+        {% endif %}
+      </div>
+      <div class="nav-group"><div class="nav-label">Infrastructure</div>
+        {{ nav('inventory.index', 'Server inventory', 'server', 'inventory.') }}
+      </div>
+      {% if has_role('Operator') %}
+      <div class="nav-group"><div class="nav-label">Files</div>
+        {{ nav('files.index', 'Document library', 'folder') }}
+        {{ nav('files.convert', 'File conversion', 'convert') }}
+        {{ nav('files.process', 'Image processing', 'image') }}
+      </div>
+      {% endif %}
+      <div class="nav-group"><div class="nav-label">Operations</div>
+        {% if has_role('Operator') %}
+        {{ nav('logs.search', 'Log search', 'search') }}
+        {{ nav('logs.digests', 'Log digests', 'list', 'logs.d') }}
+        {{ nav('backups.index', 'Backups', 'archive', 'backups.') }}
+        {% endif %}
+        {{ nav('reports.index', 'Reports', 'chart', 'reports.') }}
+      </div>
+      {% if has_role('Administrator') %}
+      <div class="nav-group"><div class="nav-label">Administration</div>
+        {{ nav('admin.jobs', 'Scheduled jobs', 'clock', 'admin.job') }}
+        {{ nav('admin.maintenance', 'Maintenance', 'tool') }}
+        {{ nav('admin.settings', 'Settings', 'sliders') }}
+        {{ nav('admin.audit_log', 'Audit log', 'shield') }}
+        {{ nav('admin.users', 'Users & roles', 'users') }}
+      </div>
+      {% endif %}
+    </nav>
+    <div class="sidebar-foot">
+      <span class="dot dot-ok"></span><span>All regions operational</span>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn menu-toggle" type="button" data-toggle-sidebar aria-label="Toggle navigation">{{ icon('menu') }}</button>
+      <form class="global-search" action="{{ url_for('dashboard.search') }}" method="get" role="search">
+        {{ icon('search') }}<input type="search" name="q" placeholder="Search hosts, documents, jobs…" value="{{ request.args.get('q', '') if ep == 'dashboard.search' else '' }}" aria-label="Search">
+      </form>
+      <div class="topbar-right">
+        <span class="org">{{ org_name }}</span>
+        <a class="icon-btn bell" href="{{ url_for('monitoring.alerts') }}" aria-label="Alerts">{{ icon('bell') }}{% if open_alert_count %}<em>{{ open_alert_count }}</em>{% endif %}</a>
+        <details class="user-menu">
+          <summary><span class="avatar">{{ current_user.full_name|initials }}</span><span class="who"><b>{{ current_user.full_name }}</b><small>{{ current_user.role }}</small></span></summary>
+          <div class="menu">
+            <div class="menu-head"><b>{{ current_user.username }}</b><small>{{ current_user.email }}</small></div>
+            <a href="{{ url_for('account.index') }}">{{ icon('user') }} My account</a>
+            <form method="post" action="{{ url_for('auth.logout') }}">{{ csrf() }}<button type="submit">{{ icon('logout') }} Sign out</button></form>
+          </div>
+        </details>
+      </div>
+    </header>
+    <main class="content">
+      {% block header %}{% endblock %}
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}<div class="flashes">{% for cat, msg in messages %}<div class="flash flash-{{ cat }}">{{ msg }}</div>{% endfor %}</div>{% endif %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </main>
+    <footer class="footer">NexaOps Infrastructure Manager {{ app_version[:3] }} · build {{ app_build }}</footer>
+  </div>
+</div>
+<script src="{{ url_for('static', filename='js/nexaops.js') }}"></script>
+</body>
+</html>

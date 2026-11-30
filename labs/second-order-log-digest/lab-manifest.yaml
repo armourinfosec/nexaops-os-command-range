@@ -1,0 +1,75 @@
+id: second-order-log-digest
+number: 8
+title: "Log digest rules: second-order command injection"
+category: second-order
+techniques: [second-order, stored-input, asynchronous, restricted-output, single-quote-breakout]
+difficulty: advanced
+summary: >-
+  Operators define digest rules: a name, a log source and a regular expression. Saving a rule only
+  validates that the pattern compiles. Hours later — or when someone clicks "Run digest now" — the
+  scheduler sends every enabled rule to the log processing worker, which counts matches with `grep`
+  through the shell. The injection happens in a different request, process and container than the input.
+objective: "Get `whoami` executed by the log processing worker during a scheduler-run digest."
+application:
+  feature: Log processing (digest rules)
+  route: /logs/digests
+  method: POST
+  vulnerable_parameter: pattern
+  other_parameters: [name, source, severity]
+  account: operator
+execution:
+  agent: agent-logproc
+  agent_hostname: logproc-worker-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: []
+learning_objectives:
+  - "Recognise second-order injection: safe at input, unsafe at use."
+  - "Craft a payload that survives input validation (it must still compile as a Python regex)."
+  - "Trigger and observe an asynchronous job whose output is restricted to a match count."
+  - "Explain why validation must happen where data is used, with the context of that use."
+prerequisites:
+  - "Lab 1 and Lab 4 (single-quote breakout)."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `logproc-worker-01` records `whoami` during a `digest.run` operation whose trigger
+    is the scheduler (not an interactive request), while the worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe and re-seed the worker workspace (logs regenerated, audit log cleared)."
+    - "Restore NexaOps digest rules and scheduled jobs/runs to their seeded state."
+  web_datasets: [digest_rules, jobs]
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/log_digest.py::secure_digest
+  summary: >-
+    Counts matches in Python with `re` (pattern length capped, compiled, applied line by line). The
+    pattern is treated as data at the point of use; no process is started.
+code:
+  module: log_digest
+  vulnerable: vulnerable_digest
+  secure: secure_digest
+source_to_sink:
+  - "An operator saves a rule on Logs → Digest rules (`POST /logs/digests`); NexaOps checks only that the pattern compiles and stores it."
+  - "\"Run digest now\" (`POST /logs/digests/run`, or the nightly schedule) queues a `log_digest` job run; the scheduler service picks it up asynchronously."
+  - "The scheduler sends all enabled rules to `logproc-worker-01` as `digest.run` with trigger `scheduler`."
+  - "`vulnerable_digest()` builds `grep -E -c '{pattern}' /srv/agent/logs/{source}.log` per rule and runs it with `/bin/sh -c`."
+root_cause: >-
+  Data that was validated for one purpose (being a regular expression) is later placed into a different
+  interpreter (the shell) without encoding for that context. Trusting stored data because "it came from
+  our database" is the core mistake.
+remediation:
+  - "Treat stored data as untrusted at every use; encode or validate for the sink's context."
+  - "Do the matching natively (`re`) instead of spawning `grep`."
+  - "If `grep` is required, use an argument vector with `-e pattern --`."
+hints:
+  - "Saving a rule never runs anything. Find what consumes saved rules later."
+  - "The pattern sits inside single quotes on a `grep` command line. Your payload must also compile as a regular expression."
+  - "Pattern: `x' /dev/null; whoami; echo '` — save, then click Run digest now and wait for the run to finish."
+regression_test: services/agent/tests/test_log_digest.py
+availability:
+  requires: linux-docker
