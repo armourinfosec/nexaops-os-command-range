@@ -112,11 +112,16 @@ machine on a **trusted, isolated lab network**, pass one of this machine's IPv4 
    cgroup limits, *Internet: blocked* and *Host / default route: blocked*.
 2. `./nexaops test` starts a throwaway copy of the range and runs, inside containers:
    * the agents' regression tests (per lab: legitimate use works, the exploit completes the lab in
-     vulnerable mode, the same exploit is blocked in secure mode): 99 Debian + 19 Alpine;
-   * the launcher's address-switch tests (11, on the host), the NexaOps application tests (48) and the Academy tests (27);
+     vulnerable mode, the same exploit is blocked in secure mode): 100 in the Debian worker image and 18 in the
+     Alpine (BusyBox) image, each image running its own labs;
+   * the launcher tests (17, on the host), the NexaOps application tests (48) and the Academy tests (27, with the
+     shared templates of the labs checkout mounted read-only);
    * the end-to-end tests (53) that sign in to NexaOps, exploit each Linux lab through the real routes,
      wait for the Academy to record completion, replay the payload in secure mode, and check isolation
      (an injected command cannot reach the internet, cloud metadata, outside DNS or the host).
+
+   It ends with `TOTAL: <n> passed, <n> failed, <n> skipped` and names every skipped test. On a Linux host one
+   test is skipped by design of the platform: lab 13's Windows probe test needs a Windows container host.
 
 ## Windows lab (optional)
 

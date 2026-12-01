@@ -1,6 +1,7 @@
 """OpsRange Academy tests: catalog, manifests, hints, reset, completion, mode switch, code view."""
 from __future__ import annotations
 
+import os
 import re
 import sys
 from pathlib import Path
@@ -417,11 +418,18 @@ def test_no_hard_coded_colours_outside_token_block():
     assert re.search(r"<text(?![^>]*\bfill=)[^>]*>", catalog)
 
 
+
+def _shared_template_roots() -> list[Path]:
+    """The harness's shared templates folder: SHARED_TEMPLATES_DIR (the test container gets it mounted
+    read-only by ./nexaops test), else a `templates` folder above this checkout."""
+    roots = [Path(os.environ["SHARED_TEMPLATES_DIR"])] if os.environ.get("SHARED_TEMPLATES_DIR") else []
+    return roots + [parent / "templates" for parent in Path(__file__).resolve().parents]
+
 def test_shared_theme_files_are_unchanged_copies():
-    candidates = [parent / "templates" / "academy-layout" for parent in Path(__file__).resolve().parents]
+    candidates = [root / "academy-layout" for root in _shared_template_roots()]
     templates = next((c for c in candidates if (c / "academy.css").is_file()), None)
     if templates is None:
-        pytest.skip("shared templates folder not present (container build)")
+        pytest.skip("shared templates folder not available (set SHARED_TEMPLATES_DIR; ./nexaops test mounts it)")
     shared_css = (templates / "academy.css").read_text(encoding="utf-8")
     css = (ACADEMY_PKG / "static" / "academy.css").read_text(encoding="utf-8")
     assert css.startswith(shared_css.rstrip("\n") + "\n")
@@ -473,10 +481,10 @@ def test_every_page_shows_logo_and_shield_favicon(env):
 
 
 def test_brand_files_are_unchanged_copies():
-    candidates = [parent / "templates" / "brand" for parent in Path(__file__).resolve().parents]
+    candidates = [root / "brand" for root in _shared_template_roots()]
     source = next((c for c in candidates if (c / BRAND_FILES[0]).is_file()), None)
     if source is None:
-        pytest.skip("shared brand folder not present (container build)")
+        pytest.skip("shared brand folder not available (set SHARED_TEMPLATES_DIR; ./nexaops test mounts it)")
     for name in BRAND_FILES:
         assert (ACADEMY_PKG / "static" / "brand" / name).read_bytes() == (source / name).read_bytes(), name
 

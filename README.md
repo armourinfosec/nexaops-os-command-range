@@ -121,12 +121,19 @@ More: [architecture](docs/architecture.md) · [security model](docs/security-mod
 ./nexaops test
 ```
 
-This starts a throwaway copy of the range and runs:
-- the agents' regression tests (99 Debian + 19 Alpine);
-- the launcher's address-switch tests (11), the NexaOps tests (48) and the Academy tests (27);
+This starts a throwaway copy of the range and runs every suite where it can run:
+- the launcher tests (17, on the host);
+- the agents' regression tests: 100 in the Debian worker image and 18 in the Alpine (BusyBox) image, each
+  image running its own labs;
+- the NexaOps tests (48) and the Academy tests (27; the shared templates are mounted read-only);
 - 53 end-to-end tests. They solve every Linux lab through the real NexaOps routes, replay each payload in
   secure mode, check roles and the absence of training wording in NexaOps, and verify that injected
   commands cannot leave the lab network.
+
+It ends with one line across all suites, `TOTAL: <n> passed, <n> failed, <n> skipped`, and names every
+skipped test. On a Linux host one test is skipped: lab 13's `test_lab_windows.py::test_ampersand_runs_whoami`
+needs a Windows container (real `cmd.exe`), so the run reports **not fully green** there; see
+[deploy/windows](deploy/windows/README.md).
 
 `python3 main.py --self-test out.json` runs a shorter end-to-end check, and
 `python3 main.py --screenshot out.png` saves a picture of the Academy's Labs page.

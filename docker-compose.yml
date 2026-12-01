@@ -260,7 +260,9 @@ services:
     pids_limit: 128
     mem_limit: 384m
     memswap_limit: 384m
-    command: ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "/opt/nexaops/tests"]
+    # Every test except the BusyBox edge probe's, which runs in the Alpine image below.
+    command: ["python", "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", "/opt/nexaops/tests",
+              "--ignore=/opt/nexaops/tests/test_lab_edge.py"]
     environment: { <<: *tokens, AGENT_NAME: agent-tests, FLEET_HOST: web-01.nexaops.internal }
 
   agent-tests-alpine:
@@ -272,7 +274,9 @@ services:
     pids_limit: 128
     mem_limit: 384m
     memswap_limit: 384m
-    command: ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "/opt/nexaops/tests"]
+    # The edge probe's lab (BusyBox ash) and the framework tests (sandbox, BusyBox audit wrappers, API).
+    command: ["python", "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider",
+              "/opt/nexaops/tests/test_framework.py", "/opt/nexaops/tests/test_lab_edge.py"]
     environment: { <<: *tokens, AGENT_NAME: agent-tests-alpine, FLEET_HOST: web-01.nexaops.internal }
 
   e2e:

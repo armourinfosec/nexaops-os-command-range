@@ -25,6 +25,10 @@ echo "docker $*|BIND_ADDRESS=${BIND_ADDRESS-unset}|APP_PORT=${APP_PORT-unset}" >
 case "$1" in
   version) echo "28.5.2"; exit 0 ;;
 esac
+for arg in "$@"; do
+  # Test containers (docker run / compose run): report one passing test, as pytest would.
+  if [ "$arg" = run ]; then echo "1 passed in 0.01s"; exit 0; fi
+done
 if [ "$1" = compose ]; then
   for arg in "$@"; do
     if [ "$arg" = port ]; then
@@ -58,7 +62,8 @@ def local_ipv4() -> list[str]:
 class LauncherAddressTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="nexaops-launcher-"))
-        for name in ("nexaops", ".env.example", "docker-compose.yml"):
+        for name in ("nexaops", ".env.example", "docker-compose.yml", "tools/suite_totals.py"):
+            (self.tmp / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(APP / name, self.tmp / name)
         shutil.copy2(APP / ".env.example", self.tmp / ".env")
         self.bin = self.tmp / "stub-bin"
@@ -186,6 +191,7 @@ class LauncherAddressTests(unittest.TestCase):
         self.assertTrue(iso_calls, self.calls())
         self.assertTrue(all("|BIND_ADDRESS=127.0.0.1|" in c and c.endswith("|APP_PORT=") for c in iso_calls), iso_calls)
         self.assertIn("ALL TEST SUITES PASSED", result.stdout)
+        self.assertIn("TOTAL: 6 passed, 0 failed, 0 skipped", result.stdout)
 
     def test_help_shows_address(self):
         self.assertIn("up [address]", self.run_launcher("help").stdout)

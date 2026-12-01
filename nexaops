@@ -213,28 +213,45 @@ case "$cmd" in
   test)
     # Runs in a separate, throwaway copy of the environment (own containers, volumes,
     # networks and random loopback ports), so a running range and its progress are untouched.
+    # Every suite's output is kept and counted; the run ends with one TOTAL line.
     check_docker
     ensure_env
-    status=0
-    echo "== Launcher tests (address switch)"
-    python3 -m unittest discover -s tests/launcher -q || status=1
+    logs="$(mktemp -d)"
+    run_suite() {  # run_suite <name> <command...>: show the output, keep it, record the exit code
+      local name="$1" log
+      shift
+      log="$logs/$(echo "$name" | tr -c 'A-Za-z0-9\n' '-').log"
+      echo "== $name"
+      set +e
+      "$@" 2>&1 | tee "$log"
+      local code="${PIPESTATUS[0]}"
+      set -e
+      echo "$name|$log|$code" >> "$logs/index"
+    }
+    run_suite "Launcher tests (address switch)" python3 -m unittest discover -s tests/launcher -v
     use_isolated_project "${TEST_PROJECT:-nexaops-osci-test}" 172.30.44.0/24 172.30.45.0/24 qa
     iso --profile test build
-    trap 'echo "== Removing the test environment"; iso down --volumes --remove-orphans >/dev/null 2>&1 || true' EXIT
+    trap 'echo "== Removing the test environment"; iso down --volumes --remove-orphans >/dev/null 2>&1 || true; rm -rf "$logs"' EXIT
     iso up -d --wait --wait-timeout 240
-    echo "== Agent regression tests (Debian agents: vulnerable and secure implementations)"
-    iso --profile test run --rm agent-tests || status=1
-    echo "== Agent regression tests (Alpine / BusyBox agent)"
-    iso --profile test run --rm agent-tests-alpine || status=1
-    echo "== NexaOps application tests"
-    docker run --rm --read-only --tmpfs /tmp --network none --cap-drop ALL --security-opt no-new-privileges \
-      nexaops-osci-lab/web:1.0 python -m pytest -q -p no:cacheprovider /opt/nexaops-web/tests || status=1
-    echo "== Academy tests"
-    docker run --rm --read-only --tmpfs /tmp --network none --cap-drop ALL --security-opt no-new-privileges \
-      nexaops-osci-lab/academy:1.0 sh -c 'cd /srv/academy && python -m pytest -q -p no:cacheprovider tests' || status=1
-    echo "== End-to-end lab tests (every Linux lab solved through NexaOps, then blocked in secure mode)"
-    iso --profile test run --rm e2e "$@" || status=1
-    if [ $status -eq 0 ]; then echo "ALL TEST SUITES PASSED"; else echo "SOME TESTS FAILED" >&2; fi
+    run_suite "Agent tests, Debian workers" iso --profile test run --rm agent-tests
+    run_suite "Agent tests, Alpine worker (BusyBox)" iso --profile test run --rm agent-tests-alpine
+    run_suite "NexaOps application tests" \
+      docker run --rm --read-only --tmpfs /tmp --network none --cap-drop ALL --security-opt no-new-privileges \
+      nexaops-osci-lab/web:1.0 python -m pytest -q -rs -p no:cacheprovider /opt/nexaops-web/tests
+    # The academy checks its stylesheet, theme script and brand files against the shared templates of the
+    # labs checkout (../../templates); they are mounted read-only when present.
+    shared_templates=()
+    if [ -d ../../templates/academy-layout ] && [ -d ../../templates/brand ]; then
+      shared_templates=(-v "$(cd ../../templates && pwd):/srv/shared-templates:ro" -e SHARED_TEMPLATES_DIR=/srv/shared-templates)
+    fi
+    run_suite "Academy tests" \
+      docker run --rm --read-only --tmpfs /tmp --network none --cap-drop ALL --security-opt no-new-privileges \
+      "${shared_templates[@]}" nexaops-osci-lab/academy:1.0 \
+      sh -c 'cd /srv/academy && python -m pytest -q -rs -p no:cacheprovider tests'
+    run_suite "End-to-end lab tests" iso --profile test run --rm e2e "$@"
+    status=0
+    python3 tools/suite_totals.py "$logs/index" || status=1
+    if [ $status -eq 0 ]; then echo "ALL TEST SUITES PASSED"; else echo "NOT FULLY GREEN: see the summary above" >&2; fi
     exit $status
     ;;
   logs)

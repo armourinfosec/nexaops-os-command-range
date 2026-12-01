@@ -383,9 +383,9 @@
   {
    "name": "agent regression tests passing",
    "group": "tests",
-   "value": 118,
+   "value": 117,
    "unit": "tests",
-   "source": "services/agent/tests (99 Debian + 19 Alpine runs)"
+   "source": "services/agent/tests (99 Debian + 18 Alpine runs; 1 Windows-only test skipped on Linux)"
   },
   {
    "name": "NexaOps application tests passing",
@@ -411,9 +411,9 @@
   {
    "name": "launcher tests passing",
    "group": "tests",
-   "value": 11,
+   "value": 17,
    "unit": "tests",
-   "source": "tests/launcher/test_address.py"
+   "source": "tests/launcher (address switch + suite totals)"
   }
  ]
 }

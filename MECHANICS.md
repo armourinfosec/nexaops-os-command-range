@@ -56,8 +56,8 @@ the file it comes from. None are estimated.
 
 | Suite | Count | Source |
 |---|---|---|
-| Agent regression (vulnerable works, exploit solves, secure blocks) | 99 Debian + 19 Alpine | `services/agent/tests` |
+| Agent regression (vulnerable works, exploit solves, secure blocks) | 99 Debian (+1 Windows-only, skipped on Linux) + 18 Alpine | `services/agent/tests` |
 | NexaOps application | 48 | `services/web/tests` |
 | Academy (incl. shared layout, themes, brand, CSP-safe markup, published address) | 27 | `services/academy/tests` |
 | End-to-end (every Linux lab through NexaOps, isolation, roles, academy-only branding) | 53 | `tests/e2e` |
-| Launcher address switch (loopback default, refused addresses, .env untouched) | 11 | `tests/launcher` |
+| Launcher (address switch, refused addresses, .env untouched; suite totals) | 17 | `tests/launcher` |
