@@ -385,7 +385,7 @@
    "group": "tests",
    "value": 117,
    "unit": "tests",
-   "source": "services/agent/tests (99 Debian + 18 Alpine runs; 1 Windows-only test skipped on Linux)"
+   "source": "services/agent/tests (99 Debian + 18 Alpine runs; the Windows-only test is deselected on Linux, not skipped)"
   },
   {
    "name": "NexaOps application tests passing",
@@ -411,7 +411,7 @@
   {
    "name": "launcher tests passing",
    "group": "tests",
-   "value": 17,
+   "value": 18,
    "unit": "tests",
    "source": "tests/launcher (address switch + suite totals)"
   }

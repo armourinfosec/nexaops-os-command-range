@@ -122,18 +122,33 @@ More: [architecture](docs/architecture.md) · [security model](docs/security-mod
 ```
 
 This starts a throwaway copy of the range and runs every suite where it can run:
-- the launcher tests (17, on the host);
-- the agents' regression tests: 100 in the Debian worker image and 18 in the Alpine (BusyBox) image, each
+- the launcher tests (18, on the host);
+- the agents' regression tests: 99 in the Debian worker image and 18 in the Alpine (BusyBox) image, each
   image running its own labs;
 - the NexaOps tests (48) and the Academy tests (27; the shared templates are mounted read-only);
 - 53 end-to-end tests. They solve every Linux lab through the real NexaOps routes, replay each payload in
   secure mode, check roles and the absence of training wording in NexaOps, and verify that injected
   commands cannot leave the lab network.
 
-It ends with one line across all suites, `TOTAL: <n> passed, <n> failed, <n> skipped`, and names every
-skipped test. On a Linux host one test is skipped: lab 13's `test_lab_windows.py::test_ampersand_runs_whoami`
-needs a Windows container (real `cmd.exe`), so the run reports **not fully green** there; see
-[deploy/windows](deploy/windows/README.md).
+It ends with one line across all suites, `TOTAL: <n> passed, <n> failed, <n> skipped`, and exits 0 only when
+nothing failed and nothing was skipped (a crashed suite counts as a failure). On Linux it currently ends with
+`TOTAL: 263 passed, 0 failed, 0 skipped`.
+
+Tests that belong to another platform are **selected out, not skipped**. Lab 13's
+`services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami` is marked `windows`. It needs a Windows
+container (real `cmd.exe` on a Windows kernel), which a Linux host cannot run. On Linux it is deselected, is
+not counted in the TOTAL, and is named on its own `Not run on this platform: …` line with the reason and the
+command below. To run it, on Windows Server 2022 with Docker in Windows-containers mode:
+
+```powershell
+# On Windows Server 2022 with Docker in Windows-containers mode, from the app folder:
+docker build -f services/agent/Dockerfile.windows -t nexaops-osci-lab/agent-windows:1.0 .
+docker run --rm --isolation=hyperv nexaops-osci-lab/agent-windows:1.0 `
+  python -m pytest -q -rs -p no:cacheprovider C:\nexaops\tests\test_lab_windows.py
+```
+
+It should report `2 passed`: the module contract, and `127.0.0.1 & whoami` running through `cmd.exe` and
+solving the lab. It has not been run on a Windows host in this build; see [deploy/windows](deploy/windows/README.md).
 
 `python3 main.py --self-test out.json` runs a shorter end-to-end check, and
 `python3 main.py --screenshot out.png` saves a picture of the Academy's Labs page.

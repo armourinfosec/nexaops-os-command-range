@@ -112,16 +112,47 @@ machine on a **trusted, isolated lab network**, pass one of this machine's IPv4 
    cgroup limits, *Internet: blocked* and *Host / default route: blocked*.
 2. `./nexaops test` starts a throwaway copy of the range and runs, inside containers:
    * the agents' regression tests (per lab: legitimate use works, the exploit completes the lab in
-     vulnerable mode, the same exploit is blocked in secure mode): 100 in the Debian worker image and 18 in the
+     vulnerable mode, the same exploit is blocked in secure mode): 99 in the Debian worker image and 18 in the
      Alpine (BusyBox) image, each image running its own labs;
-   * the launcher tests (17, on the host), the NexaOps application tests (48) and the Academy tests (27, with the
+   * the launcher tests (18, on the host), the NexaOps application tests (48) and the Academy tests (27, with the
      shared templates of the labs checkout mounted read-only);
    * the end-to-end tests (53) that sign in to NexaOps, exploit each Linux lab through the real routes,
      wait for the Academy to record completion, replay the payload in secure mode, and check isolation
      (an injected command cannot reach the internet, cloud metadata, outside DNS or the host).
 
-   It ends with `TOTAL: <n> passed, <n> failed, <n> skipped` and names every skipped test. On a Linux host one
-   test is skipped by design of the platform: lab 13's Windows probe test needs a Windows container host.
+   It ends with `TOTAL: <n> passed, <n> failed, <n> skipped`, names every skipped test, and exits 0 only when
+   nothing failed and nothing was skipped (a crashed suite counts as a failure). On Linux it currently ends
+   with `TOTAL: 263 passed, 0 failed, 0 skipped`.
+
+### Platform tests: the Windows probe test
+
+Tests marked with a platform marker are **selected out, not skipped**, on other hosts.
+`services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami` (lab 13) is marked `windows`: it sends
+`127.0.0.1 & whoami` through the Windows probe and checks that `cmd.exe` ran `whoami` and solved the lab.
+That needs a Windows container, a real `cmd.exe` on a Windows kernel, which a Linux Docker host cannot run.
+On Linux the agent tests' `conftest.py` deselects it at collection time. `./nexaops test` then does not count
+it and prints one line naming it, with the reason and how to run it:
+
+```text
+Not run on this platform: services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami [...]: needs a Windows container ...
+```
+
+Any other skip, deselection, failure or crashed suite still makes the run not green and exits non-zero.
+
+To run it, use a **Windows Server 2022** host (or Windows 10/11 Pro with Docker Desktop) with Docker
+switched to **Windows containers** and Hyper-V isolation available. From the `app` folder, in PowerShell:
+
+```powershell
+# On Windows Server 2022 with Docker in Windows-containers mode, from the app folder:
+docker build -f services/agent/Dockerfile.windows -t nexaops-osci-lab/agent-windows:1.0 .
+docker run --rm --isolation=hyperv nexaops-osci-lab/agent-windows:1.0 `
+  python -m pytest -q -rs -p no:cacheprovider C:\nexaops\tests\test_lab_windows.py
+```
+
+Expected: `2 passed` (the module contract and the `&` separator test). The image is built from
+`services/agent/Dockerfile.windows` and contains the agent, its tests and pytest. The test runs as the
+non-administrator `ContainerUser` inside a Hyper-V isolated container. This has not been run on a Windows host
+in this build: the development host is Linux.
 
 ## Windows lab (optional)
 

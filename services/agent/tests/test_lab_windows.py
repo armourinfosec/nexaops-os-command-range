@@ -11,6 +11,7 @@ def test_module_contract():
     assert windows_probe.OPERATIONS == {"diagnostics.run": ("vulnerable_run", "secure_run")}
 
 
+@pytest.mark.windows
 @pytest.mark.skipif(os.name != "nt", reason="requires a Windows container")
 def test_ampersand_runs_whoami(make_agent):  # pragma: no cover - Windows only
     from conftest import run

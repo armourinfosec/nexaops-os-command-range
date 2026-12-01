@@ -228,7 +228,7 @@ case "$cmd" in
       set -e
       echo "$name|$log|$code" >> "$logs/index"
     }
-    run_suite "Launcher tests (address switch)" python3 -m unittest discover -s tests/launcher -v
+    run_suite "Launcher tests (address switch, totals)" python3 -m unittest discover -s tests/launcher -v
     use_isolated_project "${TEST_PROJECT:-nexaops-osci-test}" 172.30.44.0/24 172.30.45.0/24 qa
     iso --profile test build
     trap 'echo "== Removing the test environment"; iso down --volumes --remove-orphans >/dev/null 2>&1 || true; rm -rf "$logs"' EXIT

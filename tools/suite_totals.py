@@ -8,6 +8,11 @@ pytest run (`-q`, with `-rs` so skip reasons are listed) or of `python3 -m unitt
 no result line, or whose exit code is non-zero without any failed test, counts as one failure, so a crashed
 suite can never look green. Skipped tests are listed by name with their reason.
 
+Platform tests are the exception: a test marked for another platform (for example `windows`) is deselected at
+collection time and its suite prints a `PLATFORM-DESELECTED <test> | <reason> | <how to run it>` line. Those
+tests are not counted at all (they cannot run on this host) and are listed on their own "Not run on this
+platform" lines. Any other deselection counts as skipped.
+
 Exit status: 0 only when nothing failed and nothing was skipped.
 """
 from __future__ import annotations
@@ -20,6 +25,7 @@ from pathlib import Path
 PYTEST_RESULT = re.compile(r"\b(\d+) (passed|failed|skipped|errors?|xfailed|xpassed|deselected)\b")
 PYTEST_TAIL = re.compile(r"\bin \d+(?:\.\d+)?s\b")
 PYTEST_SKIP = re.compile(r"^SKIPPED \[\d+\] (.+)$")
+PLATFORM_LINE = re.compile(r"^PLATFORM-DESELECTED (\S+) \| (.+?) \| (?:to run it: )?(.+)$")
 UNITTEST_RAN = re.compile(r"^Ran (\d+) tests? in ")
 UNITTEST_END = re.compile(r"^(OK|FAILED)(?: \((.*)\))?\s*$")
 UNITTEST_SKIP = re.compile(r"^(\S+) \(([^)]+)\)(?: \.\.\.)? skipped (.*)$")
@@ -33,22 +39,37 @@ class Result:
     skipped: int = 0
     found: bool = False
     skips: list[str] = field(default_factory=list)
+    platform: list[tuple[str, str, str]] = field(default_factory=list)
     note: str = ""
 
 
 def parse_pytest(text: str, result: Result) -> None:
+    deselected = 0
     for line in text.splitlines():
+        platform = PLATFORM_LINE.match(line.strip())
+        if platform:
+            result.platform.append(platform.groups())
+            continue
         stripped = line.strip().strip("=").strip()
         if PYTEST_TAIL.search(stripped) and PYTEST_RESULT.search(stripped):
             counts = {kind: int(n) for n, kind in PYTEST_RESULT.findall(stripped)}
             result.passed = counts.get("passed", 0)
             result.failed = counts.get("failed", 0) + counts.get("error", 0) + counts.get("errors", 0) \
                 + counts.get("xpassed", 0)
-            result.skipped = counts.get("skipped", 0) + counts.get("xfailed", 0) + counts.get("deselected", 0)
+            result.skipped = counts.get("skipped", 0) + counts.get("xfailed", 0)
+            deselected = counts.get("deselected", 0)
             result.found = True
         match = PYTEST_SKIP.match(line.strip())
         if match:
             result.skips.append(match.group(1))
+    # Deselected for another platform: named, not counted. Any other deselection counts as skipped.
+    unexplained = deselected - len(result.platform)
+    if unexplained > 0:
+        result.skipped += unexplained
+        result.skips.append(f"{unexplained} test(s) deselected without a platform reason")
+    elif unexplained < 0:
+        result.failed += 1
+        result.note = "platform-deselected tests reported but not deselected"
 
 
 def parse_unittest(text: str, result: Result) -> None:
@@ -102,6 +123,11 @@ def main(index: Path) -> int:
         print("\n  Skipped tests (not run on this machine):")
         for name, reason in skipped:
             print(f"    [{name}] {reason}")
+    platform = [(r.name, *item) for r in results for item in r.platform]
+    if platform:
+        print()
+        for suite, test, reason, how in platform:
+            print(f"Not run on this platform: {test} [{suite}]: {reason}. To run it: {how}")
     total_p = sum(r.passed for r in results)
     total_f = sum(r.failed for r in results)
     total_s = sum(r.skipped for r in results)

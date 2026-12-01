@@ -21,6 +21,10 @@ COPY services/agent/requirements-windows.txt C:/nexaops/requirements-windows.txt
 RUN pip install --no-cache-dir -r C:/nexaops/requirements-windows.txt
 
 COPY services/agent/nexaops_agent C:/nexaops/nexaops_agent
+# Regression tests, as in the Linux images. Run the Windows lab's test with:
+#   docker run --rm --isolation=hyperv nexaops-osci-lab/agent-windows:1.0 `
+#     python -m pytest -q -rs -p no:cacheprovider C:\nexaops\tests\test_lab_windows.py
+COPY services/agent/tests C:/nexaops/tests
 RUN mkdir C:\agent && icacls C:\agent /grant "ContainerUser:(OI)(CI)M"
 
 # Unprivileged built-in account instead of ContainerAdministrator.

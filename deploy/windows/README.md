@@ -32,6 +32,20 @@ still work.
    the range's containers).
    NexaOps diagnostics now offers the **Windows site probe**, and the Academy enables lab 13.
 
+## Running the Windows lab's regression test
+
+`./nexaops test` on Linux names `services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami` as
+*not run on this platform*. To run it on this Windows host:
+
+```powershell
+# On Windows Server 2022 with Docker in Windows-containers mode, from the app folder:
+docker build -f services/agent/Dockerfile.windows -t nexaops-osci-lab/agent-windows:1.0 .
+docker run --rm --isolation=hyperv nexaops-osci-lab/agent-windows:1.0 `
+  python -m pytest -q -rs -p no:cacheprovider C:\nexaops\tests\test_lab_windows.py
+```
+
+Expected: `2 passed`. See `docs/installation.md` (Platform tests) for details.
+
 ## Isolation limits (read before use)
 
 Windows containers do not support the Linux controls the rest of the range relies on.

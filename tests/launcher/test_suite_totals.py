@@ -79,6 +79,34 @@ class SummaryTests(unittest.TestCase):
         self.assertIn("TOTAL: 198 passed, 0 failed, 1 skipped", out.stdout)
         self.assertIn("requires a Windows container", out.stdout)
 
+    def test_platform_deselected_test_is_named_not_counted(self):
+        platform_log = ("..\n"
+                        "PLATFORM-DESELECTED services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami"
+                        " | needs a Windows container | to run it: on Windows Server 2022 with Docker in Windows-containers mode\n"
+                        "99 passed, 1 deselected in 14.2s\n")
+        r = self.result(platform_log)
+        self.assertEqual((r.passed, r.failed, r.skipped), (99, 0, 0))
+        self.assertEqual(r.platform[0][0], "services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami")
+        index, log = self.dir / "index", self.dir / "p.log"
+        log.write_text(platform_log)
+        index.write_text(f"Agent tests|{log}|0\n")
+        out = subprocess.run([sys.executable, str(APP / "tools" / "suite_totals.py"), str(index)],
+                             capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stdout)
+        self.assertIn("Not run on this platform: services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami",
+                      out.stdout)
+        self.assertIn("needs a Windows container", out.stdout)
+        self.assertIn("To run it: on Windows Server 2022", out.stdout)
+        self.assertNotIn("to run it: to run it", out.stdout.lower())
+        self.assertTrue(out.stdout.rstrip().endswith("TOTAL: 99 passed, 0 failed, 0 skipped"), out.stdout)
+        # A deselection without a platform line is not explained, so it still counts as skipped.
+        r = self.result("..\n99 passed, 1 deselected in 14.2s\n")
+        self.assertEqual(r.skipped, 1)
+        log.write_text("..\n99 passed, 1 deselected in 14.2s\n")
+        out = subprocess.run([sys.executable, str(APP / "tools" / "suite_totals.py"), str(index)],
+                             capture_output=True, text=True)
+        self.assertEqual(out.returncode, 1)
+
     def _counts(self, text, code=0):
         r = self.result(text, code)
         return r.passed, r.failed, r.skipped
