@@ -2,12 +2,14 @@
 #
 # INTENTIONALLY VULNERABLE SECURITY TRAINING ENVIRONMENT — run it on your own machine only.
 #
-#   ./nexaops up     build and start   NexaOps  http://localhost:8480
-#                                      Academy  http://localhost:8490
-#   ./nexaops down   stop and remove containers, networks, volumes and lab images
+#   ./nexaops up               build and start   NexaOps  http://127.0.0.1:8480
+#                                                Academy  http://127.0.0.1:8490
+#   ./nexaops up 192.168.1.7   the same on this machine's LAN address (trusted, isolated lab networks only)
+#   ./nexaops down             stop and remove containers, networks, volumes and lab images
 #
 # Isolation model (see docs/security-model.md):
-#   * Only `web` and `academy` publish ports, and only on 127.0.0.1 (BIND_ADDRESS).
+#   * Only `web` and `academy` publish ports, and only on BIND_ADDRESS: 127.0.0.1 unless an address is
+#     passed to `./nexaops up` for that run (it is never written to .env or this file).
 #   * Injected commands run only in the agent-* containers: one container per lab,
 #     unprivileged (uid 10001), read-only root, tmpfs workspace, no capabilities,
 #     no-new-privileges, CPU / memory / process limits, no volumes, no Docker socket.
@@ -125,8 +127,9 @@ services:
       LAB_ACCOUNT_PASSWORD: ${LAB_ACCOUNT_PASSWORD:-NexaOps!2026}
       DATABASE_PATH: /data/academy.db
       WEB_INTERNAL_URL: http://web:8000
-      PUBLIC_APP_URL: http://localhost:${APP_PORT:-8480}
-      PUBLIC_ACADEMY_URL: http://localhost:${DASHBOARD_PORT:-8490}
+      # Links from the Academy to NexaOps follow the address the range is published on.
+      PUBLIC_APP_URL: http://${BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8480}
+      PUBLIC_ACADEMY_URL: http://${BIND_ADDRESS:-127.0.0.1}:${DASHBOARD_PORT:-8490}
     volumes:
       - academy-data:/data
     tmpfs:

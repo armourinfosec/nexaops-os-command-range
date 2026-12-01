@@ -10,7 +10,7 @@ were verified, and the limits you should know about.
 | Actor | Assumed capability | Must not be able to |
 |---|---|---|
 | Learner (intended) | full command execution inside a lab worker, as its service account | reach the host, host services, other machines on your LAN, the internet or cloud metadata; persist beyond a reset; exhaust host resources |
-| Anyone else on your network | none, if the defaults are kept | reach NexaOps or the Academy (ports are bound to `127.0.0.1`) |
+| Anyone else on your network | none, if the defaults are kept | reach NexaOps or the Academy (ports are bound to `127.0.0.1` unless you run `./nexaops up <address>`) |
 
 The range does **not** try to stop a learner who already has code execution in a worker from cheating
 (for example forging an audit record). That only affects their own training progress. See
@@ -62,7 +62,7 @@ Delays used in blind labs are therefore always bounded.
 | Network | Members | Properties |
 |---|---|---|
 | `labnet` | web, scheduler, academy, fleet, all workers | `internal: true`, `com.docker.network.bridge.gateway_mode_ipv4: isolated`, pinned subnet |
-| `edge` | web, academy | ordinary bridge, used only to publish `127.0.0.1:8480` and `127.0.0.1:8490` |
+| `edge` | web, academy | ordinary bridge, used only to publish `<address>:8480` and `<address>:8490` (`127.0.0.1` by default) |
 
 Verified from a worker-equivalent container on a network configured like `labnet`, on the development
 host (Docker Engine 28.5):
@@ -90,7 +90,9 @@ The Academy's **Environment** page shows each worker's own view of these facts (
 
 ### Exposure
 
-* Published ports bind to `BIND_ADDRESS`, default `127.0.0.1`. `./nexaops up` warns if you change it.
+* Published ports bind to `BIND_ADDRESS`, default `127.0.0.1`. `./nexaops up <address>` publishes them on one of this
+  machine's IPv4 addresses for that run only (never `0.0.0.0`, never written to a file) and warns that every machine
+  that can reach the address can reach the range; `./nexaops up` returns it to `127.0.0.1`.
 * No production credentials anywhere. Every account, host name, document and log line is synthetic.
 * Internal secrets (`AGENT_API_KEY`, `LAB_CONTROL_TOKEN`, session keys) are generated per installation
   into `.env`.

@@ -40,7 +40,7 @@ the file it comes from. None are estimated.
 | Agent user | uid/gid 10001, no capabilities, `no-new-privileges`, read-only root | `docker-compose.yml` |
 | Agent limits | 96 processes, 0.5 CPU, 192 MB memory (media worker 256 MB), 32 MB tmpfs workspace | `docker-compose.yml` |
 | Lab network | internal, isolated gateway: no internet, no host, no cloud metadata, no outside DNS | `docker-compose.yml`, verified by `tests/e2e/test_isolation.py` |
-| Published ports | NexaOps 8480, Academy 8490, on 127.0.0.1 only | `docker-compose.yml` |
+| Published ports | NexaOps 8480, Academy 8490, on 127.0.0.1 (or the address given to `./nexaops up <address>` for one run) | `docker-compose.yml`, `nexaops` |
 | Docker Engine | 28 or newer | `nexaops` |
 
 ## Application and seed data
@@ -58,5 +58,6 @@ the file it comes from. None are estimated.
 |---|---|---|
 | Agent regression (vulnerable works, exploit solves, secure blocks) | 99 Debian + 19 Alpine | `services/agent/tests` |
 | NexaOps application | 48 | `services/web/tests` |
-| Academy (incl. shared layout, themes, brand, CSP-safe markup) | 25 | `services/academy/tests` |
+| Academy (incl. shared layout, themes, brand, CSP-safe markup, published address) | 27 | `services/academy/tests` |
 | End-to-end (every Linux lab through NexaOps, isolation, roles, academy-only branding) | 53 | `tests/e2e` |
+| Launcher address switch (loopback default, refused addresses, .env untouched) | 11 | `tests/launcher` |

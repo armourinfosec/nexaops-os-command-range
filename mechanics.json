@@ -291,10 +291,10 @@
    "source": "docker-compose.yml (gateway_mode_ipv4 isolated) + tests/e2e/test_isolation.py"
   },
   {
-   "name": "bind address",
+   "name": "default bind address",
    "group": "environment",
    "value": "127.0.0.1",
-   "source": "docker-compose.yml (BIND_ADDRESS)"
+   "source": "docker-compose.yml (${BIND_ADDRESS:-127.0.0.1}); ./nexaops up <address> overrides it for one run"
   },
   {
    "name": "NexaOps port",
@@ -397,7 +397,7 @@
   {
    "name": "Academy tests passing",
    "group": "tests",
-   "value": 25,
+   "value": 27,
    "unit": "tests",
    "source": "services/academy/tests"
   },
@@ -407,6 +407,13 @@
    "value": 53,
    "unit": "tests",
    "source": "tests/e2e"
+  },
+  {
+   "name": "launcher tests passing",
+   "group": "tests",
+   "value": 11,
+   "unit": "tests",
+   "source": "tests/launcher/test_address.py"
   }
  ]
 }

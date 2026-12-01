@@ -479,3 +479,28 @@ def test_brand_files_are_unchanged_copies():
         pytest.skip("shared brand folder not present (container build)")
     for name in BRAND_FILES:
         assert (ACADEMY_PKG / "static" / "brand" / name).read_bytes() == (source / name).read_bytes(), name
+
+
+# ---------------------------------------------------------------------------
+# Published address (./nexaops up [address]): links from the Academy to NexaOps follow it
+# ---------------------------------------------------------------------------
+def test_links_to_nexaops_follow_the_published_address(env):
+    app, _, _ = env
+    app.extensions["settings"].public_app_url = "http://192.168.1.7:8480"
+    client = app.test_client()
+    page = client.get("/labs/argument-backup-filenames").get_data(as_text=True)
+    assert 'href="http://192.168.1.7:8480/login"' in page
+    assert "http://192.168.1.7:8480/files/upload" in page and "localhost:8480" not in page
+    launch = client.get("/labs/basic-diagnostics-separators/open")
+    assert launch.status_code == 302
+    assert launch.headers["Location"] == "http://192.168.1.7:8480/monitoring/diagnostics"
+    environment = client.get("/environment").get_data(as_text=True)
+    assert "published on <code>192.168.1.7</code> only" in environment and "./nexaops up</code> returns" in environment
+
+
+def test_default_address_is_loopback(env):
+    app, _, _ = env
+    app.extensions["settings"].public_app_url = "http://127.0.0.1:8480"
+    client = app.test_client()
+    assert 'href="http://127.0.0.1:8480/login"' in client.get("/").get_data(as_text=True)
+    assert "published on <code>127.0.0.1</code> only" in client.get("/environment").get_data(as_text=True)

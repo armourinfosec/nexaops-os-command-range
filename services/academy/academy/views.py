@@ -242,6 +242,23 @@ def _record_if_solved(lab, status: dict) -> bool:
     return False
 
 
+DEFAULT_APP_URL = "http://localhost:8480"
+
+
+def _with_public_app_url(text: str) -> str:
+    """Walkthrough commands are written against the default address; show the one NexaOps is published on
+    (./nexaops up [address]) so they work from another machine too."""
+    public = _settings().public_app_url.rstrip("/")
+    return text.replace(DEFAULT_APP_URL, public) if public and public != DEFAULT_APP_URL else text
+
+
+def _published_host() -> str:
+    """Host part of the NexaOps URL the range is published on (127.0.0.1 unless ./nexaops up got an address)."""
+    from urllib.parse import urlsplit
+
+    return urlsplit(_settings().public_app_url).hostname or "127.0.0.1"
+
+
 @bp.get("/labs/<lab_id>")
 def lab_detail(lab_id: str):
     lab = _lab_or_404(lab_id)
@@ -270,6 +287,7 @@ def lab_detail(lab_id: str):
         completion_label=COMPLETION_LABELS.get(lab.completion["type"], lab.completion["type"]),
         lab_url=_settings().public_app_url + lab.application["route"],
         activity=store.activity(limit=8, lab_id=lab.id), accounts=accounts, shell=shell_label(lab),
+        walkthrough=_with_public_app_url(lab.walkthrough_md),
         prev_lab=labs[index - 1] if index > 0 else None,
         next_lab=labs[index + 1] if index + 1 < len(labs) else None)
 
@@ -444,7 +462,8 @@ def environment():
         web["online"] = True
     except ServiceError as exc:
         web["error"] = str(exc)
-    return render_template("environment.html", entries=entries, labs_by_agent=labs_by_agent, web=web)
+    return render_template("environment.html", entries=entries, labs_by_agent=labs_by_agent, web=web,
+                           published_host=_published_host())
 
 
 # ---------------------------------------------------------------------------

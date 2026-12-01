@@ -1,7 +1,8 @@
 # Installation
 
 > **Intentionally vulnerable.** NexaOps contains deliberate OS command injection flaws. Run it only on a
-> machine you control, keep it bound to `127.0.0.1`, and remove it with `./nexaops down` when you are done.
+> machine you control, keep it bound to `127.0.0.1` (the default) or to a trusted, isolated lab network, and remove
+> it with `./nexaops down` when you are done.
 
 ## Requirements
 
@@ -45,15 +46,39 @@ lab workers, nothing executed) and saves a picture of the Academy's Labs page.
 
 | Command | Effect |
 |---|---|
-| `./nexaops up` | build (if needed) and start the environment on 127.0.0.1 |
+| `./nexaops up [address]` | build (if needed) and start the environment on 127.0.0.1, or on `address` (an IPv4 address of this machine) for that run |
 | `./nexaops down` | **stop and remove** containers, networks, volumes and the range's images |
 | `./nexaops stop` | stop containers but keep them |
-| `./nexaops status` | container status and health |
+| `./nexaops status` | container status, health and the URLs in use (read from the running containers) |
 | `./nexaops reset` | restore every lab worker and the NexaOps data to their initial state (Academy progress is kept; single labs are reset from the Academy) |
 | `./nexaops test` | run every test suite in a separate, throwaway copy of the range (own containers, volumes, networks and random ports); your running range and progress are untouched |
 | `./nexaops logs [service]` | follow logs |
 
 Plain Compose works too: `docker compose up -d --build` and `docker compose down -v --rmi all`.
+
+## Reaching the range from another machine
+
+By default NexaOps (8480) and the Academy (8490) listen on `127.0.0.1` only. To reach them from another
+machine on a **trusted, isolated lab network**, pass one of this machine's IPv4 addresses to `up`:
+
+```bash
+./nexaops up 192.168.1.7     # NexaOps http://192.168.1.7:8480 · Academy http://192.168.1.7:8490
+./nexaops status             # shows the address in use, read from the running containers
+./nexaops up                 # back to 127.0.0.1
+```
+
+> ⚠️ On another address this intentionally vulnerable range is reachable by **every machine that can
+> reach that address**. Use it only on a trusted, isolated network; `./nexaops up` without an address
+> returns it to `127.0.0.1`.
+
+* The address must be an IPv4 address on one of this machine's interfaces (`ip -4 -o addr show`).
+  `0.0.0.0`, hostnames and addresses that are not on this machine are refused with a one-line reason,
+  before anything is built or started.
+* It applies to that run only. It reaches Compose as `BIND_ADDRESS` in the launcher's environment, after
+  `.env` is read, and is never written to `.env` or any other file.
+* Only the two published ports move. The lab workers stay on the internal lab network; the Academy's links
+  to NexaOps (and the walkthrough commands) follow the address; `reset`, `stop`, `logs` and `status` find
+  it from the running containers. `./nexaops test` always uses its own copy on loopback.
 
 ## Configuration (`.env`)
 
@@ -61,7 +86,7 @@ Plain Compose works too: `docker compose up -d --build` and `docker compose down
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `BIND_ADDRESS` | `127.0.0.1` | address the two published ports bind to. **Do not** change it to `0.0.0.0` on a shared network |
+| `BIND_ADDRESS` | `127.0.0.1` | address the two published ports bind to for plain `docker compose`. Keep it at `127.0.0.1`: the launcher always sets it (127.0.0.1, or the address passed to `./nexaops up`) and never writes it here |
 | `APP_PORT` | `8480` | NexaOps port |
 | `DASHBOARD_PORT` | `8490` | Academy port |
 | `LAB_ACCOUNT_PASSWORD` | `NexaOps!2026` | password of the two training accounts |
@@ -88,7 +113,7 @@ Plain Compose works too: `docker compose up -d --build` and `docker compose down
 2. `./nexaops test` starts a throwaway copy of the range and runs, inside containers:
    * the agents' regression tests (per lab: legitimate use works, the exploit completes the lab in
      vulnerable mode, the same exploit is blocked in secure mode): 99 Debian + 19 Alpine;
-   * the NexaOps application tests (48) and the Academy tests (25);
+   * the launcher's address-switch tests (11, on the host), the NexaOps application tests (48) and the Academy tests (27);
    * the end-to-end tests (53) that sign in to NexaOps, exploit each Linux lab through the real routes,
      wait for the Academy to record completion, replay the payload in secure mode, and check isolation
      (an injected command cannot reach the internet, cloud metadata, outside DNS or the host).

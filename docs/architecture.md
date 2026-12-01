@@ -53,7 +53,8 @@
   DNS does not forward external names. From a worker, the internet, the host, host services, the cloud
   metadata address `169.254.169.254` and external DNS are all unreachable. These were verified on the
   build host. See [security-model.md](security-model.md).
-* **edge** exists only so that `web` and `academy` can publish ports, and only on `127.0.0.1`.
+* **edge** exists only so that `web` and `academy` can publish ports, and only on `127.0.0.1` (or the address passed
+  to `./nexaops up <address>` for that run).
   Workers are never attached to it.
 * Subnets are pinned (`172.30.40.0/24` for labnet, `172.30.41.0/24` for edge, overridable in `.env`)
   because Docker's automatic pool allocation fails on hosts whose VPN routes cover all of IPv4.

@@ -59,7 +59,7 @@
       <li>All capabilities dropped, <code>no-new-privileges</code>, CPU, memory and process limits.</li>
       <li>Workers sit on an internal Docker network with an isolated gateway: no internet, no host services, no cloud metadata, no external DNS.</li>
       <li>Every command runs in its own process group with CPU, file-size and wall-clock limits.</li>
-      <li>NexaOps and the Academy are published on <code>127.0.0.1</code> only.</li>
+      <li>NexaOps and the Academy are published on <code>{{ published_host }}</code> only{% if published_host != '127.0.0.1' %}: started with <code>./nexaops up {{ published_host }}</code> for a trusted lab network; <code>./nexaops up</code> returns them to <code>127.0.0.1</code>{% else %} (the default; <code>./nexaops up &lt;address&gt;</code> publishes them on a trusted lab network instead){% endif %}.</li>
     </ul>
   </section>
   <section class="card card-pad">

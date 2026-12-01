@@ -7,7 +7,8 @@
 # Usage (PowerShell, from this folder, after the Linux range is up):
 #   $env:AGENT_API_KEY="<same value as in app/.env>"; $env:LAB_CONTROL_TOKEN="<same>"
 #   docker compose -f docker-compose.windows.yml up -d --build
-# Then set AGENT_WIN_URL=http://host.docker.internal:8701 in app/.env and run ./nexaops up again.
+# Then set AGENT_WIN_URL=http://host.docker.internal:8701 in app/.env and run ./nexaops up again
+# (with the same address if the range runs on one: ./nexaops up <address>).
 #
 # INTENTIONALLY VULNERABLE: the probe executes cmd.exe command lines built from user input.
 # Use a disposable VM, keep the port on 127.0.0.1, and read docs/windows-command-injection.md.

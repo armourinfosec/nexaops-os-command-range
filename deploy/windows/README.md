@@ -27,7 +27,9 @@ still work.
    ```
 
 3. Switch Docker Desktop back to Linux containers. In `app/.env`, set
-   `AGENT_WIN_URL=http://host.docker.internal:8701`, then run `./nexaops up`.
+   `AGENT_WIN_URL=http://host.docker.internal:8701`, then run `./nexaops up` (or `./nexaops up <address>` if
+   the range runs on a lab-network address; the Windows probe itself stays on `127.0.0.1:8701`, reached only by
+   the range's containers).
    NexaOps diagnostics now offers the **Windows site probe**, and the Academy enables lab 13.
 
 ## Isolation limits (read before use)

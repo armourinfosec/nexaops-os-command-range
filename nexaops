@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # NexaOps OS Command Injection Range — helper commands.
 #
-#   ./nexaops up              build images and start the environment (127.0.0.1 only)
+#   ./nexaops up [address]    build images and start the environment on 127.0.0.1, or on [address]
+#                             (an IPv4 address of this machine, e.g. 192.168.1.7; trusted lab networks only)
 #   ./nexaops down            stop and REMOVE containers, networks, volumes and lab images
 #   ./nexaops stop            stop containers but keep them and their data
-#   ./nexaops status          show container status and URLs
+#   ./nexaops status          show container status and the URLs in use
 #   ./nexaops reset [all]     restore every lab and the NexaOps data to their initial state
 #   ./nexaops test            run all test suites in a separate, throwaway copy of the range
 #   ./nexaops logs [service]  follow logs
@@ -18,6 +19,7 @@ compose() { docker compose "$@"; }
 
 AGENTS=(agent-diag agent-dns agent-monitor agent-report agent-media agent-convert agent-backup
         agent-logproc agent-jobs agent-maint agent-edge agent-logsearch)
+LOOPBACK=127.0.0.1
 
 random_hex() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 
@@ -33,10 +35,66 @@ ensure_env() {
   # shellcheck disable=SC1091
   . ./.env
   set +a
-  case "${BIND_ADDRESS:-127.0.0.1}" in
-    127.0.0.1|localhost) ;;
-    *) echo "WARNING: BIND_ADDRESS=${BIND_ADDRESS} exposes an intentionally vulnerable application beyond this machine." >&2 ;;
+}
+
+# ---------------------------------------------------------------- the address the range is published on
+# IPv4 addresses on this machine's interfaces.
+local_ipv4_addresses() {
+  if command -v ip >/dev/null 2>&1; then
+    ip -4 -o addr show 2>/dev/null | awk '{print $4}' | cut -d/ -f1
+  elif command -v ifconfig >/dev/null 2>&1; then
+    ifconfig 2>/dev/null | awk '/inet / {sub("addr:", "", $2); print $2}'
+  fi
+}
+
+# Prints the address to bind for `up [address]`, or explains in one line why it is refused (exit 2).
+resolve_address() {
+  local addr="${1:-}"
+  case "$addr" in
+    ""|127.0.0.1|localhost) echo "$LOOPBACK"; return 0 ;;
+    0.0.0.0) echo "Refusing 0.0.0.0: it means every interface. Name this machine's LAN address instead (for example ./nexaops up 192.168.1.7)." >&2; return 2 ;;
   esac
+  if ! [[ "$addr" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]]; then
+    echo "Refusing '$addr': not an IPv4 address (hostnames are not accepted; use this machine's IPv4 address)." >&2
+    return 2
+  fi
+  local octet
+  for octet in "${BASH_REMATCH[@]:1}"; do
+    if [ "$octet" -gt 255 ] || [[ "$octet" =~ ^0[0-9] ]]; then
+      echo "Refusing '$addr': not a valid IPv4 address." >&2
+      return 2
+    fi
+  done
+  if ! local_ipv4_addresses | grep -qxF "$addr"; then
+    echo "Refusing '$addr': it is not an address of this machine (see: ip -4 -o addr show)." >&2
+    return 2
+  fi
+  echo "$addr"
+}
+
+# Where the running range is published, read from the containers themselves (never from a file).
+published() { compose port "$1" "$2" 2>/dev/null | head -n 1 | tr -d '\r' || true; }
+running_address() {
+  local endpoint
+  endpoint="$(published web 8000)"
+  [ -n "$endpoint" ] && echo "${endpoint%:*}"
+  return 0
+}
+# Commands that touch a running range keep it on the address it is running on.
+use_running_address() {
+  local addr
+  addr="$(running_address)"
+  export BIND_ADDRESS="${addr:-$LOOPBACK}"
+}
+
+warn_if_exposed() {
+  [ "$1" = "$LOOPBACK" ] && return 0
+  cat >&2 <<EOF
+
+  WARNING: this INTENTIONALLY VULNERABLE range is now reachable by every machine that can reach $1.
+           Use it only on a trusted, isolated lab network.
+           Run ./nexaops up (no address) to return it to 127.0.0.1.
+EOF
 }
 
 check_docker() {
@@ -53,7 +111,7 @@ check_docker() {
 }
 
 wait_ready() {
-  local app="http://127.0.0.1:${APP_PORT:-8480}" academy="http://127.0.0.1:${DASHBOARD_PORT:-8490}"
+  local app="$1" academy="$2"
   printf 'Waiting for services'
   for _ in $(seq 1 90); do
     if curl -fsS -o /dev/null "${app}/healthz" 2>/dev/null && curl -fsS -o /dev/null "${academy}/healthz" 2>/dev/null; then
@@ -70,8 +128,8 @@ wait_ready() {
 
 print_urls() {
   echo
-  echo "  NexaOps (business application):  http://localhost:${APP_PORT:-8480}"
-  echo "  OpsRange Academy (training):     http://localhost:${DASHBOARD_PORT:-8490}"
+  echo "  NexaOps (business application):  $1"
+  echo "  OpsRange Academy (training):     $2"
   echo "  Accounts: marcus.chen (operator), dana.whitfield (administrator)"
   echo "            password: ${LAB_ACCOUNT_PASSWORD:-NexaOps!2026}"
   echo "  Stop and remove everything:      ./nexaops down"
@@ -93,11 +151,11 @@ PY
 }
 
 # A second, disposable copy of the range for tests: its own project name, networks,
-# container names, volumes and random localhost ports.
+# container names, volumes and random ports, always on loopback.
 ISO_PROJECT=""
 use_isolated_project() {
   ISO_PROJECT="$1"
-  export LABNET_SUBNET="$2" EDGE_SUBNET="$3" APP_PORT="" DASHBOARD_PORT=""
+  export LABNET_SUBNET="$2" EDGE_SUBNET="$3" APP_PORT="" DASHBOARD_PORT="" BIND_ADDRESS="$LOOPBACK"
   # Names show up in reverse DNS inside NexaOps output, so keep them business-like.
   export LABNET_NAME="nexaops-dc-${4:-qa}" FLEET_CONTAINER_NAME="fra1-core-hosts-${4:-qa}"
 }
@@ -107,27 +165,46 @@ cmd="${1:-help}"
 shift || true
 case "$cmd" in
   up)
+    # Refuse a bad address before building or starting anything.
+    address="$(resolve_address "${1:-}")" || exit 2
     check_docker
     ensure_env
+    # For this run only, and after .env so it wins over it. Never written to any file.
+    export BIND_ADDRESS="$address"
     compose build
     compose up -d
-    wait_ready
-    print_urls
+    app_url="http://${address}:${APP_PORT:-8480}"
+    academy_url="http://${address}:${DASHBOARD_PORT:-8490}"
+    wait_ready "$app_url" "$academy_url"
+    print_urls "$app_url" "$academy_url"
+    warn_if_exposed "$address"
     ;;
   down)
     compose --profile test down --volumes --remove-orphans --rmi all
     echo "Environment removed (containers, networks, volumes and lab images)."
     ;;
   stop)
+    ensure_env >/dev/null
+    use_running_address
     compose --profile test stop
     ;;
   status)
     ensure_env >/dev/null
     compose ps
-    print_urls
+    web_endpoint="$(published web 8000)"
+    academy_endpoint="$(published academy 8100)"
+    if [ -n "$web_endpoint" ] && [ -n "$academy_endpoint" ]; then
+      print_urls "http://${web_endpoint}" "http://${academy_endpoint}"
+      warn_if_exposed "${web_endpoint%:*}"
+    else
+      echo
+      echo "  The range is not running. Start it with ./nexaops up [address]."
+      echo
+    fi
     ;;
   reset)
     ensure_env >/dev/null
+    use_running_address
     # Agents keep their whole lab state on tmpfs: recreating them restores a fresh lab.
     compose up -d --force-recreate --no-deps "${AGENTS[@]}"
     web_restore_all
@@ -135,14 +212,16 @@ case "$cmd" in
     ;;
   test)
     # Runs in a separate, throwaway copy of the environment (own containers, volumes,
-    # networks and random localhost ports), so a running range and its progress are untouched.
+    # networks and random loopback ports), so a running range and its progress are untouched.
     check_docker
     ensure_env
-    compose --profile test build
+    status=0
+    echo "== Launcher tests (address switch)"
+    python3 -m unittest discover -s tests/launcher -q || status=1
     use_isolated_project "${TEST_PROJECT:-nexaops-osci-test}" 172.30.44.0/24 172.30.45.0/24 qa
+    iso --profile test build
     trap 'echo "== Removing the test environment"; iso down --volumes --remove-orphans >/dev/null 2>&1 || true' EXIT
     iso up -d --wait --wait-timeout 240
-    status=0
     echo "== Agent regression tests (Debian agents: vulnerable and secure implementations)"
     iso --profile test run --rm agent-tests || status=1
     echo "== Agent regression tests (Alpine / BusyBox agent)"
@@ -159,9 +238,11 @@ case "$cmd" in
     exit $status
     ;;
   logs)
+    ensure_env >/dev/null
+    use_running_address
     compose logs -f "$@"
     ;;
   *)
-    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
     ;;
 esac

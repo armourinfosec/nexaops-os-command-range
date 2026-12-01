@@ -12,9 +12,9 @@
 # NexaOps — OS Command Injection Training Range
 
 > ⚠️ **Intentionally vulnerable security training environment.** NexaOps contains deliberate OS command
-> injection flaws. Run it only on your own machine. It binds to `127.0.0.1` and must never be exposed on a
-> shared or public network. Injected commands run only inside isolated, unprivileged lab containers, never
-> on the host.
+> injection flaws. Run it only on your own machine. By default it binds to `127.0.0.1`; it must never be
+> exposed on a shared or public network. Injected commands run only inside isolated, unprivileged lab
+> containers, never on the host.
 
 This range teaches you to find, exploit, understand and fix OS command injection (CWE-78), command
 neutralisation failures (CWE-77) and argument injection (CWE-88) in a realistic enterprise application.
@@ -42,6 +42,23 @@ Accounts (synthetic): operator `marcus.chen` and administrator `dana.whitfield`.
 
 Other commands: `./nexaops stop | status | reset | test | logs`. `python3 main.py` does the same as `up`
 and opens the Academy.
+
+### Reaching it from another machine
+
+The range runs on `127.0.0.1` by default. To use it from another machine on a **trusted, isolated lab
+network**, start it on one of this machine's IPv4 addresses:
+
+```bash
+./nexaops up 192.168.1.7     # NexaOps http://192.168.1.7:8480, Academy http://192.168.1.7:8490
+./nexaops up                 # back to 127.0.0.1
+```
+
+> ⚠️ On another address this intentionally vulnerable range is reachable by **every machine that can reach
+> that address**. Use it only on a trusted, isolated network, never on a shared or public one.
+
+The address applies to that run only and is never written to `.env`. The launcher refuses `0.0.0.0`,
+hostnames and addresses that are not on this machine. The Academy's links follow the address, and
+`./nexaops status` shows the URLs in use.
 
 ## Labs
 
@@ -106,7 +123,7 @@ More: [architecture](docs/architecture.md) · [security model](docs/security-mod
 
 This starts a throwaway copy of the range and runs:
 - the agents' regression tests (99 Debian + 19 Alpine);
-- the NexaOps tests (48) and the Academy tests (25);
+- the launcher's address-switch tests (11), the NexaOps tests (48) and the Academy tests (27);
 - 53 end-to-end tests. They solve every Linux lab through the real NexaOps routes, replay each payload in
   secure mode, check roles and the absence of training wording in NexaOps, and verify that injected
   commands cannot leave the lab network.
