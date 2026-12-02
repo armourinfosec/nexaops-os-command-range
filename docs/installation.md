@@ -91,13 +91,16 @@ When a lab is solved you hear about it at once, in the Academy always and inside
 * **NexaOps (On by default):** the gateway adds the shared script to every NexaOps HTML page. When On, a solve
   shows the same toast and a "Congratulations, you solved the lab!" banner at the very top of every NexaOps page,
   in every tab. A solve while Off never pops up later.
-* **The pill, first launch only:** the "✓ Solve messages On | Off" pill (bottom left) shows only on NexaOps'
-  first launch in a browser. That means every page of the tab that first opens NexaOps, including reloads and
-  other pages in that tab. Tabs opened after it show no pill, and the switch is then in the Academy. The script
-  remembers this in NexaOps' `localStorage` (`solve-notify:launched`) and the tab's `sessionStorage`
-  (`solve-notify:first-launch`). Where the browser blocks storage, the pill shows on every launch.
+* **The pill, first launch only, until you pick:** the "✓ Solve messages On | Off" pill (bottom left) shows only
+  on NexaOps' first launch in a browser. That means every page of the tab that first opens NexaOps, including
+  reloads and other pages in that tab, until you pick On or Off in it. Your pick sets the switch and the pill
+  goes; it does not come back on that tab's other pages or reloads. Tabs opened after the first launch show no
+  pill. After that, the switch is in the Academy. The script remembers the first launch in NexaOps'
+  `localStorage` (`solve-notify:launched`) and marks the tab in its `sessionStorage`
+  (`solve-notify:first-launch`, cleared when you pick). Where the browser blocks storage, the pill shows on
+  every launch.
 * **The switch:** flip it from the Academy (lab page, Progress page), or from the pill in NexaOps while it shows
-  (first launch). It is kept in
+  (first launch, until you pick). It is kept in
   the Academy's store: it survives `stop`, `up` and every reset, and `./nexaops down` returns it to On.
 
 How a solve is *decided* does not change. The Academy runs its existing completion check (each lab worker's
@@ -145,15 +148,17 @@ Content-Security-Policy, and the script and its stylesheet are same-origin files
      Alpine (BusyBox) image, each image running its own labs;
    * the launcher tests (18, on the host), the NexaOps application tests (48) and the Academy tests (36, with the
      shared templates of the labs checkout mounted read-only);
-   * 3 browser tests in a real headless Chromium through the gateway: the NexaOps pill shows on every page of the
-     first tab only, a later tab shows none, and a solve still shows the toast and banner there;
+   * 5 browser tests in a real headless Chromium through the gateway: the NexaOps pill shows on every page of the
+     first tab only, a later tab shows none, and a solve still shows the toast and banner there; a mouse click
+     on Off or On in the pill sets the switch (`GET /__solve/settings`) and the pill goes, also after a reload
+     and on the tab's other pages, and after On a solve still shows the toast and banner;
    * the end-to-end tests (65, plus a switch-survives-a-restart check) that sign in to NexaOps, exploit each Linux lab through the real routes,
      wait for the Academy to record completion, replay the payload in secure mode, and check isolation
      (an injected command cannot reach the internet, cloud metadata, outside DNS or the host).
 
    It ends with `TOTAL: <n> passed, <n> failed, <n> skipped`, names every skipped test, and exits 0 only when
    nothing failed and nothing was skipped (a crashed suite counts as a failure). On Linux it currently ends
-   with `TOTAL: 289 passed, 0 failed, 0 skipped`.
+   with `TOTAL: 291 passed, 0 failed, 0 skipped`.
 
 ### Platform tests: the Windows probe test
 

@@ -116,6 +116,22 @@ class Tab:
         self.eval(expression)
         self.browser.wait_event("Page.loadEventFired", self.session, since)
 
+    def click(self, expression: str):
+        """Click the element an expression returns with the mouse, at its centre, as a learner does.
+
+        The click lands on whatever is drawn at that point, so a covered or hidden element is not clicked.
+        """
+        point = self.eval(f"(() => {{ const e = {expression}; if (!e) return null; const r = e.getBoundingClientRect();"
+                          f" return r.width && r.height ? {{x: r.left + r.width / 2, y: r.top + r.height / 2}} : null;"
+                          f" }})()")
+        if not point:
+            raise AssertionError(f"nothing visible to click: {expression}")
+        for kind in ("mouseMoved", "mousePressed", "mouseReleased"):
+            params = {"type": kind, "x": point["x"], "y": point["y"]}
+            if kind != "mouseMoved":
+                params.update(button="left", clickCount=1)
+            self.browser.call("Input.dispatchMouseEvent", params, session=self.session)
+
     def wait_for(self, expression: str, timeout: float = 15, interval: float = 0.25):
         deadline = time.time() + timeout
         value = None

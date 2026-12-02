@@ -471,13 +471,13 @@
   {
    "name": "NexaOps solve pill",
    "group": "solve notification",
-   "value": "first launch only",
+   "value": "first launch only, until On or Off is picked in it",
    "source": "services/academy/academy/solve/notify.js (shared, unchanged)"
   },
   {
    "name": "browser tests passing",
    "group": "tests",
-   "value": 3,
+   "value": 5,
    "unit": "tests",
    "source": "tests/browser/test_solve_pill.py"
   }

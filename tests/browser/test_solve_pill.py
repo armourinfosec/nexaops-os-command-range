@@ -6,12 +6,16 @@ One fresh browser (a new profile) opens NexaOps through the gateway, as a learne
   reload, another page);
 * a tab opened after it shows no pill;
 * with the switch On, a solve still shows the toast and the banner in that later tab.
+
+Two more fresh browsers pick On or Off in the pill with the mouse: the pick sets the switch and the pill goes, and
+it stays gone on that tab's reloads and other pages. After On, a solve still shows the toast and the banner.
 """
 from __future__ import annotations
 
 import html
 import os
 import re
+import time
 
 import pytest
 import requests
@@ -38,9 +42,43 @@ STATE = """(() => {
 })()"""
 
 
+SOLVED = f"""(() => {{ const s = {STATE}; return s.banner && s.banner.includes({TITLE!r})
+  && s.toasts.some(t => t.includes({TITLE!r})) ? s : null; }})()"""
+
+
+def pill_button(label: str) -> str:
+    """JS for the pill's On or Off button, inside the script's shadow root."""
+    return (f"[...(document.querySelector('solve-notify')?.shadowRoot?.querySelectorAll('.pill-btn') || [])]"
+            f".find(b => b.textContent === {label!r})")
+
+
 def drawn(tab) -> dict:
     tab.wait_for(f"({STATE}).ready")
     return tab.eval(STATE)
+
+
+def in_app() -> bool:
+    return requests.get(f"{APP}/__solve/settings", timeout=10).json()["in_app"]
+
+
+def set_in_app(value: bool):
+    reply = requests.post(f"{APP}/__solve/settings", json={"in_app": value}, timeout=10)
+    assert reply.status_code == 204, reply.status_code
+
+
+def wait_in_app(value: bool, timeout: float = 10) -> bool:
+    deadline = time.time() + timeout
+    while time.time() < deadline and in_app() is not value:
+        time.sleep(0.2)
+    return in_app()
+
+
+def sign_in(tab):
+    tab.goto(f"{APP}/login")
+    drawn(tab)
+    tab.submit("(() => { const f = document.querySelector('form [name=username]').form;"
+               f" f.username.value = 'marcus.chen'; f.password.value = {PASSWORD!r}; f.submit(); }})()")
+    assert tab.eval("location.pathname") == "/dashboard"
 
 
 def _csrf(page: str) -> str:
@@ -119,8 +157,56 @@ def test_a_tab_opened_after_the_first_launch_shows_no_pill(later_tab):
 def test_a_solve_still_shows_the_toast_and_banner_in_the_later_tab(later_tab):
     assert requests.get(f"{APP}/__solve/settings", timeout=10).json() == {"in_app": True}
     _solve_lab()
-    state = later_tab.wait_for(
-        f"(() => {{ const s = {STATE}; return s.banner && s.banner.includes({TITLE!r}) "
-        f"&& s.toasts.some(t => t.includes({TITLE!r})) ? s : null; }})()", timeout=25)
+    state = later_tab.wait_for(SOLVED, timeout=25)
     assert "Congratulations, you solved the lab!" in state["banner"]
     assert state["pill"] == 0                                        # still no pill in this tab
+
+
+# ------------------------------------------------------------------ picking On or Off in the pill
+@pytest.fixture
+def fresh_browser():
+    """Another new browser profile; the switch is back On (the range's start value) afterwards."""
+    chromium = Browser()
+    yield chromium
+    chromium.close()
+    set_in_app(True)
+
+
+def test_off_in_the_pill_sets_the_switch_off_and_the_pill_goes(fresh_browser):
+    set_in_app(True)
+    tab = fresh_browser.new_tab()
+    tab.goto(f"{APP}/login")                                         # first launch in this browser
+    state = drawn(tab)
+    assert state["pill"] == 1 and state["buttons"] == ["On:true", "Off:false"]
+    tab.click(pill_button("Off"))
+    tab.wait_for(f"({STATE}).pill === 0")                            # the pill goes at once
+    assert wait_in_app(False) is False                               # GET /__solve/settings: in_app false
+    assert tab.eval("sessionStorage.getItem('solve-notify:first-launch')") is None
+    assert tab.eval("localStorage.getItem('solve-notify:launched')")
+    tab.reload()
+    assert drawn(tab)["pill"] == 0                                   # stays gone after a reload
+    sign_in(tab)
+    assert drawn(tab)["pill"] == 0                                   # and on the tab's other pages
+    tab.goto(f"{APP}/inventory")
+    assert drawn(tab)["pill"] == 0
+    assert in_app() is False
+
+
+def test_on_in_the_pill_sets_the_switch_on_the_pill_goes_and_a_solve_still_shows(fresh_browser):
+    _fresh_lab()                                                     # no earlier solve to replay
+    set_in_app(False)                                                # so that On is a real change
+    tab = fresh_browser.new_tab()
+    sign_in(tab)                                                     # first launch: login, then dashboard
+    state = drawn(tab)
+    assert state["pill"] == 1 and state["buttons"] == ["On:false", "Off:true"]
+    tab.click(pill_button("On"))
+    tab.wait_for(f"({STATE}).pill === 0")
+    assert wait_in_app(True) is True                                 # GET /__solve/settings: in_app true
+    assert tab.eval("sessionStorage.getItem('solve-notify:first-launch')") is None
+    tab.reload()
+    state = drawn(tab)
+    assert state["pill"] == 0 and state["banner"] is None and state["toasts"] == []
+    _solve_lab()
+    state = tab.wait_for(SOLVED, timeout=25)                        # toast and banner, no pill
+    assert "Congratulations, you solved the lab!" in state["banner"]
+    assert state["pill"] == 0
