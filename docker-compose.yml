@@ -317,6 +317,25 @@ services:
     command: ["python", "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", "/opt/e2e", "--ignore=/opt/e2e/restart"]
     networks: [labnet]
 
+  browser-tests:      # a real headless Chromium visiting NexaOps through the gateway (solve-notification pill)
+    profiles: [test]
+    build: { context: ., dockerfile: tests/browser/Dockerfile, network: "${BUILD_NETWORK:-host}" }
+    image: nexaops-osci-lab/browser-tests:1.0
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    user: "10001:10001"
+    shm_size: 256m
+    tmpfs:
+      - /tmp:size=256m,uid=10001,gid=10001,mode=1777
+    environment:
+      WEB_URL: http://web:8000
+      ACADEMY_URL: http://academy:8100
+      GATEWAY_APP_URL: http://gateway:8480
+      GATEWAY_ACADEMY_URL: http://gateway:8490
+      LAB_ACCOUNT_PASSWORD: ${LAB_ACCOUNT_PASSWORD:-NexaOps!2026}
+    networks: [labnet]
+
 networks:
   # Internal lab network: no internet, and an isolated gateway so containers cannot
   # reach services listening on the host (requires Docker Engine 28+).

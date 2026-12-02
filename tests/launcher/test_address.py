@@ -191,7 +191,7 @@ class LauncherAddressTests(unittest.TestCase):
         self.assertTrue(iso_calls, self.calls())
         self.assertTrue(all("|BIND_ADDRESS=127.0.0.1|" in c and c.endswith("|APP_PORT=") for c in iso_calls), iso_calls)
         self.assertIn("ALL TEST SUITES PASSED", result.stdout)
-        self.assertIn("TOTAL: 8 passed, 0 failed, 0 skipped", result.stdout)
+        self.assertIn("TOTAL: 9 passed, 0 failed, 0 skipped", result.stdout)
 
     def test_help_shows_address(self):
         self.assertIn("up [address]", self.run_launcher("help").stdout)

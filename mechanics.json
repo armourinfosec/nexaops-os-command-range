@@ -467,6 +467,19 @@
    "value": 64,
    "unit": "threads",
    "source": "services/academy/Dockerfile (2 workers x 32 threads)"
+  },
+  {
+   "name": "NexaOps solve pill",
+   "group": "solve notification",
+   "value": "first launch only",
+   "source": "services/academy/academy/solve/notify.js (shared, unchanged)"
+  },
+  {
+   "name": "browser tests passing",
+   "group": "tests",
+   "value": 3,
+   "unit": "tests",
+   "source": "tests/browser/test_solve_pill.py"
   }
  ]
 }

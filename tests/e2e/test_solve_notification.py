@@ -47,7 +47,8 @@ def test_settings_start_on_and_change_only_with_json():
     assert settings(GATEWAY_APP) == {"in_app": True}
     assert post_settings(GATEWAY_APP, {"in_app": "no"}).status_code == 400
     assert post_settings(GATEWAY_APP, {"other": True}).status_code == 400
-    # A JSON POST from the app's pill changes it for both origins; the Academy's control changes it back.
+    # A JSON POST (the app's pill sends one on the first launch) changes it for both origins; the Academy's
+    # control changes it back.
     assert post_settings(GATEWAY_APP, {"in_app": False}).status_code == 204
     assert settings(GATEWAY_ACADEMY) == {"in_app": False}
     assert post_settings(GATEWAY_ACADEMY, {"in_app": True}).status_code == 204

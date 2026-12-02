@@ -249,6 +249,7 @@ case "$cmd" in
       "${shared_templates[@]}" nexaops-osci-lab/academy:1.0 \
       sh -c 'cd /srv/academy && python -m pytest -q -rs -p no:cacheprovider tests'
     run_suite "End-to-end lab tests" iso --profile test run --rm e2e "$@"
+    run_suite "Browser tests (solve-notification pill)" iso --profile test run --rm browser-tests
     # The solve-notification switch is kept by the academy: it must survive a restart of that service.
     run_suite "Solve switch, before an academy restart" iso --profile test run --rm e2e \
       python -m pytest -q -rs -p no:cacheprovider /opt/e2e/restart/test_1_before_restart.py
