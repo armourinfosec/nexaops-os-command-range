@@ -2,6 +2,8 @@
 FROM python:3.12-slim
 RUN pip install --no-cache-dir "requests==2.32.*" "pytest==8.*"
 COPY tests/e2e /opt/e2e
+# The shared solve-notification files the academy ships, to compare what the gateway serves byte for byte.
+COPY services/academy/academy/solve /opt/e2e-shared/solve
 WORKDIR /opt/e2e
 USER 10001:10001
 ENV PYTHONDONTWRITEBYTECODE=1

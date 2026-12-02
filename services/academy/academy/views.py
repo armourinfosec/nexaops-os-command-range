@@ -236,9 +236,15 @@ def _agent_status(lab) -> dict:
 
 
 def _record_if_solved(lab, status: dict) -> bool:
+    """The academy's completion check: the agent reports solved -> record it. Run by the lab page, the status
+    API and the solve watcher (solve.start_watcher). Each solve also becomes one solve-notification event per
+    lab and reset (generation), which /__solve/events announces."""
     if status.get("online") and status.get("solved"):
         evidence = status.get("evidence") or []
-        return _store().mark_solved(lab.id, evidence[-3:])
+        newly = _store().mark_solved(lab.id, evidence[-3:])
+        current_app.extensions["solve_feed"].record(lab.id, lab.title, status.get("last_reset_at") or "initial",
+                                                    status.get("solved_at"))
+        return newly
     return False
 
 

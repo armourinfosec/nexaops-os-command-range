@@ -1,6 +1,7 @@
 """OpsRange Academy tests: catalog, manifests, hints, reset, completion, mode switch, code view."""
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
@@ -512,3 +513,114 @@ def test_default_address_is_loopback(env):
     client = app.test_client()
     assert 'href="http://127.0.0.1:8480/login"' in client.get("/").get_data(as_text=True)
     assert "published on <code>127.0.0.1</code> only" in client.get("/environment").get_data(as_text=True)
+
+
+# ---------------------------------------------------------------------------
+# Solve notification (templates/solve-notification.md): the academy's half
+# ---------------------------------------------------------------------------
+from academy import solve as solve_module  # noqa: E402
+
+NOTIFY_TAG = '<script src="/__solve/notify.js" data-surface="academy"'
+
+
+def test_every_page_loads_the_solve_script(env):
+    app, _, _ = env
+    client = app.test_client()
+    for path in THEME_PAGES:
+        head = client.get(path).get_data(as_text=True).split("</head>", 1)[0]
+        assert NOTIFY_TAG in head, path
+        assert head.index('src="/static/theme.js"') < head.index(NOTIFY_TAG), path
+    lab_head = client.get("/labs/basic-diagnostics-separators").get_data(as_text=True).split("</head>", 1)[0]
+    assert NOTIFY_TAG + ' data-lab="basic-diagnostics-separators" defer></script>' in lab_head
+    for path in ("/labs/basic-diagnostics-separators", "/progress"):
+        page = client.get(path).get_data(as_text=True)
+        assert 'class="solve-switch" data-solve-switch role="group" aria-label="Solve message in NexaOps"' in page
+        assert 'data-solve-value="on" aria-pressed="true">On</button>' in page and "data-solve-desktop" in page
+
+
+def test_solve_settings_contract_and_restart(env, tmp_path):
+    app, _, _ = env
+    client = app.test_client()
+    assert client.get("/__solve/settings").get_json() == {"in_app": True}
+    form = client.post("/__solve/settings", data={"in_app": "false"})            # a plain form, no CSRF token
+    assert form.status_code == 415 and client.get("/__solve/settings").get_json() == {"in_app": True}
+    assert client.post("/__solve/settings", json={"in_app": "off"}).status_code == 400
+    assert client.post("/__solve/settings", json=[]).status_code == 400
+    assert client.post("/__solve/settings", json={"in_app": False}).status_code == 204
+    assert client.get("/__solve/settings").get_json() == {"in_app": False}
+    # A restart of the academy (a new process on the same store) keeps the switch.
+    restarted = create_app(app.extensions["settings"], agent_factory=lambda name: FakeAgent(), web_factory=FakeWeb)
+    assert restarted.test_client().get("/__solve/settings").get_json() == {"in_app": False}
+    assert client.get("/__solve/nope").status_code == 404
+    assert client.post("/__solve/notify.js").status_code == 404
+
+
+def test_shared_solve_files_are_served_unchanged(env):
+    app, _, _ = env
+    client = app.test_client()
+    for name, ctype in (("notify.js", "text/javascript"), ("notify.css", "text/css")):
+        response = client.get(f"/__solve/{name}")
+        assert response.status_code == 200 and response.headers["Content-Type"].startswith(ctype)
+        assert response.headers["Cache-Control"] == "no-cache"
+        assert response.get_data() == (ACADEMY_PKG / "solve" / name).read_bytes()
+        response.close()
+    candidates = [root / "solve-notification" for root in _shared_template_roots()]
+    source = next((c for c in candidates if (c / "notify.js").is_file()), None)
+    if source is None:
+        pytest.skip("shared templates folder not available (set SHARED_TEMPLATES_DIR; ./nexaops test mounts it)")
+    for name in ("notify.js", "notify.css"):
+        assert (ACADEMY_PKG / "solve" / name).read_bytes() == (source / name).read_bytes(), name
+
+
+def _read_events(response, count):
+    """The first `count` events of a /__solve/events response."""
+    events, buffer = [], ""
+    for chunk in response.response:
+        buffer += chunk.decode() if isinstance(chunk, bytes) else chunk
+        while "\n\n" in buffer:
+            block, buffer = buffer.split("\n\n", 1)
+            lines = dict(line.split(": ", 1) for line in block.splitlines() if ": " in line and not line.startswith(":"))
+            if "event" in lines:
+                events.append((lines["event"], json.loads(lines["data"])))
+        if len(events) >= count:
+            break
+    response.close()
+    return events
+
+
+def test_events_stream_replays_recent_solves_with_every_field(env):
+    app, _, _ = env
+    app.config["SOLVE_POLL_SECONDS"] = 0.05
+    feed = app.extensions["solve_feed"]
+    feed.record("basic-diagnostics-separators", "Network diagnostics: command separators", "r1", "2026-12-02T08:24:51+00:00")
+    response = app.test_client().get("/__solve/events", headers={"Host": "192.168.1.7:8480"}, buffered=False)
+    assert response.headers["Content-Type"].startswith("text/event-stream")
+    assert response.headers["Cache-Control"] == "no-cache"
+    settings_event, solved_event = _read_events(response, 2)
+    assert settings_event == ("settings", {"in_app": True})
+    assert solved_event == ("solved", {"lab": "basic-diagnostics-separators",
+                                       "title": "Network diagnostics: command separators", "generation": 1,
+                                       "solved_at": "2026-12-02T08:24:51Z",
+                                       "academy_url": "http://192.168.1.7:8490/labs/basic-diagnostics-separators"})
+
+
+def test_server_side_check_announces_a_solve_with_no_page_open(env):
+    app, agents, _ = env
+    agent = FakeAgent()
+    agents["agent-diag"] = agent
+    feed = app.extensions["solve_feed"]
+    assert solve_module.check_once(app) == 12           # every deployed lab (the Windows probe is not deployed)
+    assert feed.recent()[0] == []
+    agent.solved = True
+    solve_module.check_once(app)                          # no request to any academy page
+    events, _ = feed.recent()
+    assert [(e["lab_id"], e["generation"]) for e in events] == [("basic-diagnostics-separators", 1)]
+    assert app.extensions["store"].progress("basic-diagnostics-separators")["status"] == "solved"
+    solve_module.check_once(app)                          # the same solve is announced once
+    assert len(feed.recent()[0]) == 1
+    # Reset and solve again: a new generation.
+    state = agent._state()
+    agent._state = lambda: {**state, "last_reset_at": "2026-12-02T09:00:00Z", "solved": True}
+    solve_module.check_once(app)
+    events, _ = feed.recent()
+    assert [e["generation"] for e in events] == [1, 2]

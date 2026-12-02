@@ -21,7 +21,8 @@
 |---|---|---|---|
 | **NexaOps** (business app) | `web` | Flask 3, Jinja2, gunicorn, SQLite (WAL) | Dashboard, monitoring, diagnostics, DNS, inventory, files, logs, backups, reports, admin |
 | **Scheduler** | `scheduler` | same image as `web` (`python -m nexaops.scheduler`) | Runs due and "Run now" jobs asynchronously: log digests, port audits, backups, availability polling |
-| **OpsRange Academy** (training dashboard) | `academy` | Flask 3, PyYAML, Markdown, SQLite | Lab catalog, objectives, hints, walkthroughs, code comparison, reset, secure-mode switch, progress |
+| **OpsRange Academy** (training dashboard) | `academy` | Flask 3, PyYAML, Markdown, SQLite | Lab catalog, objectives, hints, walkthroughs, code comparison, reset, secure-mode switch, progress; the `/__solve/` solve-notification feed and its 3 s solve check |
+| **Gateway** | `gateway` | nginx 1.27 (unprivileged, read-only) | The only published ports: 8480 → `web:8000` (adds the solve-notification script to HTML pages, proxies `/__solve/` to the Academy) and 8490 → `academy:8100` |
 | **Lab agents** ("workers") | `agent-diag`, `agent-dns`, `agent-monitor`, `agent-report`, `agent-media`, `agent-convert`, `agent-backup`, `agent-logproc`, `agent-jobs`, `agent-maint`, `agent-edge`, `agent-logsearch` (`agent-win` on Windows hosts only) | Python 3.12 + Flask on Debian 13 (dash, bash) or Alpine (BusyBox ash) | One container per lab. Each hosts exactly one lab module with a vulnerable and a secure implementation and executes commands for NexaOps |
 | **Fleet** | `fleet` | agent image running `nexaops_agent.fleet` | Simulated servers: one container answering ICMP and TCP (22, 25, 80, 443, 389, 445, 3389, 5432, 5672, 6379, 8080, 9100) under many `*.nexaops.internal` network aliases |
 
@@ -37,15 +38,15 @@
 ## Networks
 
 ```
-                    127.0.0.1:8480                  127.0.0.1:8490
-                         │                               │
+                    127.0.0.1:8480        127.0.0.1:8490
+                         │                     │
    ┌──────────── edge (bridge, published ports only) ────────────┐
-   │                  web                         academy        │
-   └─────────────────────┬───────────────────────────┬───────────┘
-                         │                           │
-   ┌──────────── labnet (internal, isolated gateway) ─────────────────────────────┐
-   │  web   scheduler   academy   fleet   agent-diag   agent-dns   …  agent-logsearch │
-   └──────────────────────────────────────────────────────────────────────────────┘
+   │                        gateway (nginx)                      │
+   └──────────────────────────────┬──────────────────────────────┘
+                                  │  web:8000, academy:8100
+   ┌──────────── labnet (internal, isolated gateway) ──────────────────────────────────────┐
+   │  gateway   web   scheduler   academy   fleet   agent-diag   agent-dns   …  agent-logsearch │
+   └───────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 * **labnet** is `internal: true` and uses `com.docker.network.bridge.gateway_mode_ipv4=isolated`
@@ -53,9 +54,10 @@
   DNS does not forward external names. From a worker, the internet, the host, host services, the cloud
   metadata address `169.254.169.254` and external DNS are all unreachable. These were verified on the
   build host. See [security-model.md](security-model.md).
-* **edge** exists only so that `web` and `academy` can publish ports, and only on `127.0.0.1` (or the address passed
-  to `./nexaops up <address>` for that run).
-  Workers are never attached to it.
+* **edge** exists only so that the `gateway` can publish the two ports, and only on `127.0.0.1` (or the address
+  passed to `./nexaops up <address>` for that run). `web`, `academy` and the workers are never attached to it.
+* Checks that load NexaOps pages (the end-to-end tests, the self-test's agents, health probes) reach `web:8000`
+  directly on labnet, never through the gateway, so the solve-notification script cannot change a verdict.
 * Subnets are pinned (`172.30.40.0/24` for labnet, `172.30.41.0/24` for edge, overridable in `.env`)
   because Docker's automatic pool allocation fails on hosts whose VPN routes cover all of IPv4.
 

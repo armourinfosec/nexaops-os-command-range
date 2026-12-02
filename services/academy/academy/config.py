@@ -34,6 +34,8 @@ class Settings:
     web_internal_url: str
     public_app_url: str
     account_password: str
+    public_academy_url: str = "http://localhost:8490"
+    solve_watcher: bool = True
     agent_timeout: float = 4.0
     reset_timeout: float = 20.0
     overrides: dict = field(default_factory=dict)
@@ -67,6 +69,8 @@ def load_settings(**overrides) -> Settings:
         web_internal_url=env.get("WEB_INTERNAL_URL", "http://web:8000").rstrip("/"),
         public_app_url=env.get("PUBLIC_APP_URL", "http://localhost:8480").rstrip("/"),
         account_password=env.get("LAB_ACCOUNT_PASSWORD", "NexaOps!2026"),
+        public_academy_url=env.get("PUBLIC_ACADEMY_URL", "http://localhost:8490").rstrip("/"),
+        solve_watcher=env.get("SOLVE_WATCHER", "1") != "0",
         agent_timeout=float(env.get("AGENT_TIMEOUT", "4")),
     )
     for key, value in overrides.items():

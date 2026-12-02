@@ -76,7 +76,7 @@ resolve_address() {
 published() { compose port "$1" "$2" 2>/dev/null | head -n 1 | tr -d '\r' || true; }
 running_address() {
   local endpoint
-  endpoint="$(published web 8000)"
+  endpoint="$(published gateway 8480)"
   [ -n "$endpoint" ] && echo "${endpoint%:*}"
   return 0
 }
@@ -191,8 +191,8 @@ case "$cmd" in
   status)
     ensure_env >/dev/null
     compose ps
-    web_endpoint="$(published web 8000)"
-    academy_endpoint="$(published academy 8100)"
+    web_endpoint="$(published gateway 8480)"
+    academy_endpoint="$(published gateway 8490)"
     if [ -n "$web_endpoint" ] && [ -n "$academy_endpoint" ]; then
       print_urls "http://${web_endpoint}" "http://${academy_endpoint}"
       warn_if_exposed "${web_endpoint%:*}"
@@ -249,6 +249,12 @@ case "$cmd" in
       "${shared_templates[@]}" nexaops-osci-lab/academy:1.0 \
       sh -c 'cd /srv/academy && python -m pytest -q -rs -p no:cacheprovider tests'
     run_suite "End-to-end lab tests" iso --profile test run --rm e2e "$@"
+    # The solve-notification switch is kept by the academy: it must survive a restart of that service.
+    run_suite "Solve switch, before an academy restart" iso --profile test run --rm e2e \
+      python -m pytest -q -rs -p no:cacheprovider /opt/e2e/restart/test_1_before_restart.py
+    iso restart academy >/dev/null 2>&1 && iso up -d --wait --wait-timeout 180 academy gateway >/dev/null 2>&1 || true
+    run_suite "Solve switch, after an academy restart" iso --profile test run --rm e2e \
+      python -m pytest -q -rs -p no:cacheprovider /opt/e2e/restart/test_2_after_restart.py
     status=0
     python3 tools/suite_totals.py "$logs/index" || status=1
     if [ $status -eq 0 ]; then echo "ALL TEST SUITES PASSED"; else echo "NOT FULLY GREEN: see the summary above" >&2; fi

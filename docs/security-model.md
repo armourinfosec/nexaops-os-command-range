@@ -61,8 +61,8 @@ Delays used in blind labs are therefore always bounded.
 
 | Network | Members | Properties |
 |---|---|---|
-| `labnet` | web, scheduler, academy, fleet, all workers | `internal: true`, `com.docker.network.bridge.gateway_mode_ipv4: isolated`, pinned subnet |
-| `edge` | web, academy | ordinary bridge, used only to publish `<address>:8480` and `<address>:8490` (`127.0.0.1` by default) |
+| `labnet` | gateway, web, scheduler, academy, fleet, all workers | `internal: true`, `com.docker.network.bridge.gateway_mode_ipv4: isolated`, pinned subnet |
+| `edge` | gateway | ordinary bridge, used only to publish `<address>:8480` and `<address>:8490` (`127.0.0.1` by default) |
 
 Verified from a worker-equivalent container on a network configured like `labnet`, on the development
 host (Docker Engine 28.5):
@@ -90,6 +90,9 @@ The Academy's **Environment** page shows each worker's own view of these facts (
 
 ### Exposure
 
+* Only the `gateway` (nginx, uid 101, read-only, no capabilities) publishes ports, and they bind to `BIND_ADDRESS`,
+  default `127.0.0.1`. It adds the solve-notification script to NexaOps' HTML pages; `/__solve/` takes JSON-only
+  `POST`s (a cross-site form gets `415`) and changes nothing but those messages.
 * Published ports bind to `BIND_ADDRESS`, default `127.0.0.1`. `./nexaops up <address>` publishes them on one of this
   machine's IPv4 addresses for that run only (never `0.0.0.0`, never written to a file) and warns that every machine
   that can reach the address can reach the range; `./nexaops up` returns it to `127.0.0.1`.

@@ -397,16 +397,16 @@
   {
    "name": "Academy tests passing",
    "group": "tests",
-   "value": 27,
+   "value": 32,
    "unit": "tests",
    "source": "services/academy/tests"
   },
   {
    "name": "end-to-end tests passing",
    "group": "tests",
-   "value": 53,
+   "value": 64,
    "unit": "tests",
-   "source": "tests/e2e"
+   "source": "tests/e2e (62) + tests/e2e/restart (2)"
   },
   {
    "name": "launcher tests passing",
@@ -414,6 +414,39 @@
    "value": 18,
    "unit": "tests",
    "source": "tests/launcher (address switch + suite totals)"
+  },
+  {
+   "name": "solve check interval",
+   "group": "solve notification",
+   "value": 3,
+   "unit": "s",
+   "source": "services/academy/academy/solve.py (WATCH_SECONDS)"
+  },
+  {
+   "name": "solve stream keepalive",
+   "group": "solve notification",
+   "value": 15,
+   "unit": "s",
+   "source": "services/academy/academy/solve.py (KEEPALIVE_SECONDS)"
+  },
+  {
+   "name": "solve replay window",
+   "group": "solve notification",
+   "value": 10,
+   "unit": "minutes",
+   "source": "services/academy/academy/solve.py (REPLAY_SECONDS)"
+  },
+  {
+   "name": "in-app solve messages at start",
+   "group": "solve notification",
+   "value": "On",
+   "source": "services/academy/academy/solve.py (solve_settings)"
+  },
+  {
+   "name": "services publishing ports",
+   "group": "environment",
+   "value": "gateway",
+   "source": "docker-compose.yml (gateway)"
   }
  ]
 }

@@ -80,6 +80,26 @@ machine on a **trusted, isolated lab network**, pass one of this machine's IPv4 
   to NexaOps (and the walkthrough commands) follow the address; `reset`, `stop`, `logs` and `status` find
   it from the running containers. `./nexaops test` always uses its own copy on loopback.
 
+## Solve notification
+
+When a lab is solved you hear about it at once, in the Academy always and inside NexaOps behind an
+**On | Off** switch that starts On (the shared `templates/solve-notification.md` behaviour of every lab):
+
+* **Academy:** a toast ("✓ Lab solved: …"), a banner on that lab's page, a "✓ Solved – " tab title while the
+  tab is in the background, and a desktop notification once you allow it with **Desktop alerts** (browsers
+  allow that only on `http://127.0.0.1`).
+* **NexaOps (On by default):** the gateway adds the shared script to every NexaOps HTML page. It shows a
+  "✓ Solve messages On | Off" pill bottom left and, when On, the same toast and a "Congratulations, you solved
+  the lab!" banner at the very top. A solve while Off never pops up later.
+* **The switch:** flip it from the Academy (lab page, Progress page) or from the pill in NexaOps. It is kept in
+  the Academy's store: it survives `stop`, `up` and every reset, and `./nexaops down` returns it to On.
+
+How a solve is *decided* does not change. The Academy runs its existing completion check (each lab worker's
+status) every 3 s on a server-side timer, as well as when a lab page polls. A solve therefore reaches
+`/__solve/events` with no Academy page open. `/__solve/` is served on both ports: the Academy serves it itself,
+and the gateway proxies NexaOps' `/__solve/` to it. NexaOps' own code and headers are unchanged; it sends no
+Content-Security-Policy, and the script and its stylesheet are same-origin files.
+
 ## Configuration (`.env`)
 
 `./nexaops up` creates `.env` from `.env.example` the first time. Values you may want to change:
@@ -114,15 +134,15 @@ machine on a **trusted, isolated lab network**, pass one of this machine's IPv4 
    * the agents' regression tests (per lab: legitimate use works, the exploit completes the lab in
      vulnerable mode, the same exploit is blocked in secure mode): 99 in the Debian worker image and 18 in the
      Alpine (BusyBox) image, each image running its own labs;
-   * the launcher tests (18, on the host), the NexaOps application tests (48) and the Academy tests (27, with the
+   * the launcher tests (18, on the host), the NexaOps application tests (48) and the Academy tests (32, with the
      shared templates of the labs checkout mounted read-only);
-   * the end-to-end tests (53) that sign in to NexaOps, exploit each Linux lab through the real routes,
+   * the end-to-end tests (62, plus a switch-survives-a-restart check) that sign in to NexaOps, exploit each Linux lab through the real routes,
      wait for the Academy to record completion, replay the payload in secure mode, and check isolation
      (an injected command cannot reach the internet, cloud metadata, outside DNS or the host).
 
    It ends with `TOTAL: <n> passed, <n> failed, <n> skipped`, names every skipped test, and exits 0 only when
    nothing failed and nothing was skipped (a crashed suite counts as a failure). On Linux it currently ends
-   with `TOTAL: 263 passed, 0 failed, 0 skipped`.
+   with `TOTAL: 279 passed, 0 failed, 0 skipped`.
 
 ### Platform tests: the Windows probe test
 

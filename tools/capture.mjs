@@ -123,6 +123,7 @@ try {
       await loaded;
       await sleep(400);
     }
+    if (shot.wait) await sleep(shot.wait);
     for (const expression of shot.eval || []) {
       const { result } = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId);
       console.log(`eval ${shot.out}: ${JSON.stringify(result.value)}`);

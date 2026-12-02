@@ -33,8 +33,8 @@ if [ "$1" = compose ]; then
   for arg in "$@"; do
     if [ "$arg" = port ]; then
       case "$*" in
-        *" web 8000"*) [ -n "${STUB_WEB_ENDPOINT:-}" ] && echo "$STUB_WEB_ENDPOINT" ;;
-        *" academy 8100"*) [ -n "${STUB_ACADEMY_ENDPOINT:-}" ] && echo "$STUB_ACADEMY_ENDPOINT" ;;
+        *" gateway 8480"*) [ -n "${STUB_WEB_ENDPOINT:-}" ] && echo "$STUB_WEB_ENDPOINT" ;;
+        *" gateway 8490"*) [ -n "${STUB_ACADEMY_ENDPOINT:-}" ] && echo "$STUB_ACADEMY_ENDPOINT" ;;
       esac
       exit 0
     fi
@@ -191,16 +191,16 @@ class LauncherAddressTests(unittest.TestCase):
         self.assertTrue(iso_calls, self.calls())
         self.assertTrue(all("|BIND_ADDRESS=127.0.0.1|" in c and c.endswith("|APP_PORT=") for c in iso_calls), iso_calls)
         self.assertIn("ALL TEST SUITES PASSED", result.stdout)
-        self.assertIn("TOTAL: 6 passed, 0 failed, 0 skipped", result.stdout)
+        self.assertIn("TOTAL: 8 passed, 0 failed, 0 skipped", result.stdout)
 
     def test_help_shows_address(self):
         self.assertIn("up [address]", self.run_launcher("help").stdout)
 
 
 class ComposeDefaultTests(unittest.TestCase):
-    """The compose default stays loopback, and only web and academy publish ports."""
+    """The compose default stays loopback, and only the gateway publishes ports."""
 
-    def test_compose_publishes_only_web_and_academy_on_loopback(self):
+    def test_compose_publishes_only_the_gateway_on_loopback(self):
         if not shutil.which("docker"):
             self.skipTest("docker not installed")
         env = {k: v for k, v in os.environ.items() if k not in ("BIND_ADDRESS", "APP_PORT", "DASHBOARD_PORT")}
@@ -211,7 +211,8 @@ class ComposeDefaultTests(unittest.TestCase):
         config = json.loads(result.stdout)
         published = {name: [(p.get("host_ip"), str(p.get("published"))) for p in svc.get("ports", [])]
                      for name, svc in config["services"].items() if svc.get("ports")}
-        self.assertEqual(published, {"web": [("127.0.0.1", "8480")], "academy": [("127.0.0.1", "8490")]})
+        # The gateway alone publishes NexaOps (8480) and the Academy (8490).
+        self.assertEqual(published, {"gateway": [("127.0.0.1", "8480"), ("127.0.0.1", "8490")]})
         self.assertEqual(config["services"]["academy"]["environment"]["PUBLIC_APP_URL"], "http://127.0.0.1:8480")
         self.assertIn("${BIND_ADDRESS:-127.0.0.1}", (APP / "docker-compose.yml").read_text())
         self.assertIn("\nBIND_ADDRESS=127.0.0.1\n", (APP / ".env.example").read_text())

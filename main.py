@@ -129,7 +129,7 @@ def screenshot(out: Path) -> int:
     common["AGENT_WIN_URL"] = ""
     web_env = dict(common, NEXAOPS_PREVIEW="1", DATABASE_PATH=str(work / "nexaops.db"),
                    LIBRARY_DIR=str(work / "library"), WEB_SECRET_KEY=secrets.token_hex(16))
-    academy_env = dict(common, DATABASE_PATH=str(work / "academy.db"), SECRET_KEY=secrets.token_hex(16),
+    academy_env = dict(common, DATABASE_PATH=str(work / "academy.db"), SECRET_KEY=secrets.token_hex(16), SOLVE_WATCHER="0",
                        WEB_INTERNAL_URL=f"http://127.0.0.1:{web_port}", PUBLIC_APP_URL=f"http://127.0.0.1:{web_port}")
     servers = [
         subprocess.Popen([sys.executable, "-c", SERVER.format(module="nexaops"), str(web_port)],
@@ -250,7 +250,7 @@ def self_test(out: Path) -> int:
         services = [s for s in iso.compose("ps", "--services", "--status", "running", timeout=60).stdout.split() if s]
         record("start", True, f"{len(services)} containers running and healthy after {time.time() - started:.0f} s "
                               "(NexaOps, scheduler, Academy, simulated fleet, 12 lab agents)")
-        web, academy_url = Browser(iso.port("web", 8000)), iso.port("academy", 8100)
+        web, academy_url = Browser(iso.port("gateway", 8480)), iso.port("gateway", 8490)
         academy = Browser(academy_url)
         _run_steps(web, academy, iso.password, record)
     except Exception as exc:  # report, never crash without a result file

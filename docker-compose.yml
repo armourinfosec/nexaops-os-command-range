@@ -8,8 +8,9 @@
 #   ./nexaops down             stop and remove containers, networks, volumes and lab images
 #
 # Isolation model (see docs/security-model.md):
-#   * Only `web` and `academy` publish ports, and only on BIND_ADDRESS: 127.0.0.1 unless an address is
-#     passed to `./nexaops up` for that run (it is never written to .env or this file).
+#   * Only `gateway` publishes ports (8480 NexaOps, 8490 Academy), and only on BIND_ADDRESS: 127.0.0.1
+#     unless an address is passed to `./nexaops up` for that run (it is never written to .env or this file).
+#     It also adds the solve-notification script to NexaOps pages and serves /__solve/ from the Academy.
 #   * Injected commands run only in the agent-* containers: one container per lab,
 #     unprivileged (uid 10001), read-only root, tmpfs workspace, no capabilities,
 #     no-new-privileges, CPU / memory / process limits, no volumes, no Docker socket.
@@ -80,9 +81,7 @@ services:
       - web-data:/data
     tmpfs:
       - /tmp:size=32m,uid=10001,gid=10001,mode=1777
-    ports:
-      - "${BIND_ADDRESS:-127.0.0.1}:${APP_PORT-8480}:8000"
-    networks: [edge, labnet]
+    networks: [labnet]
     pids_limit: 128
     mem_limit: 384m
 
@@ -134,13 +133,31 @@ services:
       - academy-data:/data
     tmpfs:
       - /tmp:size=16m,uid=10001,gid=10001,mode=1777
-    ports:
-      - "${BIND_ADDRESS:-127.0.0.1}:${DASHBOARD_PORT-8490}:8100"
-    networks: [edge, labnet]
-    pids_limit: 64
+    networks: [labnet]
+    pids_limit: 128          # gunicorn threads: every open Academy or NexaOps page holds one event stream
     mem_limit: 256m
     depends_on:
       web: { condition: service_healthy }
+
+  # ------------------------------------------------------------------ gateway (the only published ports)
+  gateway:
+    <<: *hardening
+    build: { context: ., dockerfile: services/gateway/Dockerfile, network: "${BUILD_NETWORK:-host}" }
+    image: nexaops-osci-lab/gateway:1.0
+    hostname: nexaops-gateway
+    user: "101:101"
+    tmpfs:
+      - /tmp:size=16m,uid=101,gid=101,mode=1777
+      - /var/cache/nginx:size=8m,uid=101,gid=101
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${APP_PORT-8480}:8480"
+      - "${BIND_ADDRESS:-127.0.0.1}:${DASHBOARD_PORT-8490}:8490"
+    networks: [edge, labnet]
+    pids_limit: 32
+    mem_limit: 64m
+    depends_on:
+      web: { condition: service_healthy }
+      academy: { condition: service_healthy }
 
   # ------------------------------------------------------------------ simulated servers
   fleet:
@@ -293,7 +310,11 @@ services:
       <<: *tokens
       WEB_URL: http://web:8000
       ACADEMY_URL: http://academy:8100
+      GATEWAY_APP_URL: http://gateway:8480
+      GATEWAY_ACADEMY_URL: http://gateway:8490
       LAB_ACCOUNT_PASSWORD: ${LAB_ACCOUNT_PASSWORD:-NexaOps!2026}
+    # tests/e2e/restart runs separately, around a restart of the academy (./nexaops test).
+    command: ["python", "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", "/opt/e2e", "--ignore=/opt/e2e/restart"]
     networks: [labnet]
 
 networks:
@@ -308,7 +329,7 @@ networks:
     ipam:
       config:
         - subnet: ${LABNET_SUBNET:-172.30.40.0/24}
-  # Publishing network for the two browser-facing services only.
+  # Publishing network for the gateway only.
   edge:
     driver: bridge
     ipam:

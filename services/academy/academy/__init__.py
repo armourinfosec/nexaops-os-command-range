@@ -10,6 +10,8 @@ from flask import Flask, abort, request, session
 from .catalog import Catalog
 from .clients import AgentClient, WebClient
 from .config import Settings, load_settings
+from .solve import SolveFeed, start_watcher
+from .solve import bp as solve_bp
 from .store import ProgressStore
 
 __all__ = ["create_app"]
@@ -29,6 +31,7 @@ def create_app(settings: Settings | None = None, agent_factory=None, web_factory
     app.extensions["settings"] = settings
     app.extensions["catalog"] = Catalog(settings.labs_dir)
     app.extensions["store"] = ProgressStore(settings.database_path)
+    app.extensions["solve_feed"] = SolveFeed(settings.database_path)
 
     def default_agent_factory(agent_service: str) -> AgentClient:
         return AgentClient(settings.agent_url(agent_service), settings.control_token,
@@ -46,7 +49,8 @@ def create_app(settings: Settings | None = None, agent_factory=None, web_factory
 
     @app.before_request
     def _csrf_protect():
-        if request.method == "POST":
+        # /__solve/ takes JSON-only POSTs (a plain cross-site form gets 415); it changes nothing but messages.
+        if request.method == "POST" and not request.path.startswith("/__solve/"):
             expected = session.get("csrf_token", "")
             supplied = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token", "")
             if not expected or not hmac.compare_digest(expected, supplied):
@@ -72,4 +76,9 @@ def create_app(settings: Settings | None = None, agent_factory=None, web_factory
     from .views import bp
 
     app.register_blueprint(bp)
+    app.register_blueprint(solve_bp)
+    # The check a lab page triggers also runs on a 3 s server-side timer, so a solve is announced with no
+    # academy page open. Tests inject fake agents and call solve.check_once directly instead.
+    if settings.solve_watcher and agent_factory is None:
+        start_watcher(app)
     return app

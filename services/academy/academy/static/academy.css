@@ -347,3 +347,6 @@ ol.flow li { margin-bottom: 6px; }
   .labs { grid-template-columns: minmax(0, 1fr); }
   .filters-bar .controls > * { flex: 1 1 140px; min-width: 0; }
 }
+.solve-switch { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.solve-switch .btn { padding: 4px 12px; }
+.solve-switch .btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
