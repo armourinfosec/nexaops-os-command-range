@@ -334,6 +334,9 @@ services:
       GATEWAY_APP_URL: http://gateway:8480
       GATEWAY_ACADEMY_URL: http://gateway:8490
       LAB_ACCOUNT_PASSWORD: ${LAB_ACCOUNT_PASSWORD:-NexaOps!2026}
+      ACADEMY_DB: /academy-data/academy.db
+    volumes:
+      - academy-data:/academy-data:ro      # read-only: a failing test reports the academy's solve records
     networks: [labnet]
 
 networks:

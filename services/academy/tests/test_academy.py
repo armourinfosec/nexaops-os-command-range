@@ -607,6 +607,42 @@ def test_events_stream_replays_recent_solves_with_every_field(env):
                                        "academy_url": "http://192.168.1.7:8490/labs/basic-diagnostics-separators"})
 
 
+def _next_events(chunks, count):
+    """The next `count` events from an open /__solve/events response (each chunk is one whole event)."""
+    events = []
+    while len(events) < count:
+        chunk = next(chunks)
+        block = chunk.decode() if isinstance(chunk, bytes) else chunk
+        lines = dict(line.split(": ", 1) for line in block.splitlines() if ": " in line and not line.startswith(":"))
+        if "event" in lines:
+            events.append((lines["event"], json.loads(lines["data"])))
+    return events
+
+
+@pytest.mark.parametrize("switch_first", [True, False], ids=["switch-then-solve", "solve-then-switch"])
+def test_stream_sends_a_switch_change_and_a_solve_in_the_order_they_happened(env, switch_first):
+    """A page judges a solve by the switch as the stream last told it. When the switch changes and a lab is solved
+    between two polls of a stream, the stream must send them in the order they happened: a solve made after the
+    learner switched On is not filed as 'dealt with while Off', and a solve made while Off stays one."""
+    app, _, _ = env
+    app.config["SOLVE_POLL_SECONDS"] = 0.05
+    feed = app.extensions["solve_feed"]
+    feed.set_in_app(False)
+    response = app.test_client().get("/__solve/events", buffered=False)
+    chunks = iter(response.response)
+    assert _next_events(chunks, 1) == [("settings", {"in_app": False})]
+    # The stream runs only when read, so both changes land in its next poll.
+    switch = lambda: feed.set_in_app(True)                                          # noqa: E731
+    solve = lambda: feed.record("basic-diagnostics-separators", "Lab 1", "r1", "2026-12-02T08:00:00Z")  # noqa: E731
+    for step in ((switch, solve) if switch_first else (solve, switch)):
+        step()
+    received = _next_events(chunks, 2)
+    response.close()
+    expected = ["settings", "solved"] if switch_first else ["solved", "settings"]
+    assert [name for name, _ in received] == expected
+    assert dict(received)["settings"] == {"in_app": True}
+
+
 def test_server_side_check_announces_a_solve_with_no_page_open(env):
     app, agents, _ = env
     agent = FakeAgent()

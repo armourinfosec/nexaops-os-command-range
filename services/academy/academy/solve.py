@@ -88,10 +88,16 @@ class SolveFeed:
         return db
 
     # -- the switch ------------------------------------------------------------------------------
+    @staticmethod
+    def _settings_in(db: sqlite3.Connection) -> tuple[bool, int, float]:
+        """The switch, its version and when it last changed (0 if never, or before that was kept)."""
+        rows = {r["key"]: r["value"] for r in db.execute("SELECT key, value FROM solve_settings")}
+        return rows.get("in_app", "true") == "true", int(rows.get("version", "0")), float(rows.get("changed_at", "0"))
+
     def settings(self) -> tuple[bool, int]:
         with closing(self._connect()) as db:
-            rows = {r["key"]: r["value"] for r in db.execute("SELECT key, value FROM solve_settings")}
-        return rows.get("in_app", "true") == "true", int(rows.get("version", "0"))
+            in_app, version, _ = self._settings_in(db)
+        return in_app, version
 
     def set_in_app(self, value: bool) -> None:
         db = self._connect()
@@ -99,6 +105,8 @@ class SolveFeed:
             db.execute("BEGIN IMMEDIATE")
             db.execute("UPDATE solve_settings SET value = ? WHERE key = 'in_app'", ("true" if value else "false",))
             db.execute("UPDATE solve_settings SET value = CAST(value AS INTEGER) + 1 WHERE key = 'version'")
+            db.execute("INSERT INTO solve_settings (key, value) VALUES ('changed_at', ?) "
+                       "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (repr(time.time()),))
             db.execute("COMMIT")
         finally:
             db.close()
@@ -140,23 +148,62 @@ class SolveFeed:
             row = db.execute("SELECT * FROM solve_events WHERE id = ?", (event_id,)).fetchone()
         return dict(row) if row else None
 
+    @staticmethod
+    def _recent_in(db: sqlite3.Connection, seconds: float) -> tuple[list[dict], int]:
+        last = db.execute("SELECT COALESCE(MAX(id), 0) FROM solve_events").fetchone()[0]
+        rows = db.execute(
+            "SELECT e.* FROM solve_events e "
+            "WHERE e.id <= ? AND e.created >= ? "
+            "  AND e.id = (SELECT MAX(x.id) FROM solve_events x WHERE x.lab_id = e.lab_id AND x.id <= ?) "
+            "  AND NOT EXISTS (SELECT 1 FROM solve_labs l WHERE l.lab_id = e.lab_id "
+            "                  AND l.reset_marker <> e.reset_marker) "
+            "ORDER BY e.id", (last, time.time() - seconds, last)).fetchall()
+        return [dict(r) for r in rows], last
+
     def recent(self, seconds: float = REPLAY_SECONDS) -> tuple[list[dict], int]:
         """What a new stream replays: each lab's latest solve of the last `seconds`, oldest first, if the lab has
         not been reset since (its current generation); and the newest event id, to continue from."""
         with closing(self._connect()) as db:
-            last = db.execute("SELECT COALESCE(MAX(id), 0) FROM solve_events").fetchone()[0]
-            rows = db.execute(
-                "SELECT e.* FROM solve_events e "
-                "WHERE e.id <= ? AND e.created >= ? "
-                "  AND e.id = (SELECT MAX(x.id) FROM solve_events x WHERE x.lab_id = e.lab_id AND x.id <= ?) "
-                "  AND NOT EXISTS (SELECT 1 FROM solve_labs l WHERE l.lab_id = e.lab_id "
-                "                  AND l.reset_marker <> e.reset_marker) "
-                "ORDER BY e.id", (last, time.time() - seconds, last)).fetchall()
-        return [dict(r) for r in rows], last
+            return self._recent_in(db, seconds)
 
     def after(self, event_id: int) -> list[dict]:
         with closing(self._connect()) as db:
             return [dict(r) for r in db.execute("SELECT * FROM solve_events WHERE id > ? ORDER BY id", (event_id,))]
+
+    # -- what a stream sends ----------------------------------------------------------------------
+    # A page judges each solve by the switch as the stream last told it ("dealt with while Off" is never shown
+    # later), so a stream must never tell a page about a solve before a switch change that came first. Each read
+    # below is one snapshot of the store, and a poll's changes go out in the order they happened.
+    def opening(self, seconds: float = REPLAY_SECONDS) -> tuple[bool, int, list[dict], int]:
+        """What a new stream starts with, from one snapshot: the switch, its version, the replay and the newest
+        event id."""
+        with closing(self._connect()) as db:
+            db.execute("BEGIN")
+            try:
+                in_app, version, _ = self._settings_in(db)
+                recent, last = self._recent_in(db, seconds)
+            finally:
+                db.execute("COMMIT")
+        return in_app, version, recent, last
+
+    def changes(self, after_id: int, version: int) -> tuple[list[tuple[str, object]], int, int]:
+        """What happened since a stream's last poll, from one snapshot and in the order it happened: each new solve
+        ("solved", event) and the switch's latest change ("settings", in_app). Returns them, the newest event id
+        and the switch version."""
+        with closing(self._connect()) as db:
+            db.execute("BEGIN")
+            try:
+                events = [dict(r) for r in
+                          db.execute("SELECT * FROM solve_events WHERE id > ? ORDER BY id", (after_id,))]
+                in_app, now_version, changed_at = self._settings_in(db)
+            finally:
+                db.execute("COMMIT")
+        timed: list[tuple[float, int, str, object]] = [(e["created"], 1, "solved", e) for e in events]
+        if now_version != version:
+            timed.append((changed_at, 0, "settings", in_app))
+        timed.sort(key=lambda item: (item[0], item[1]))
+        last = events[-1]["id"] if events else after_id
+        return [(kind, value) for _, _, kind, value in timed], last, now_version
 
 
 # ---------------------------------------------------------------------------------------------- routes
@@ -225,24 +272,20 @@ def events():
 
     def stream():
         with app.app_context():
-            in_app, version = feed.settings()
+            in_app, version, recent, last_id = feed.opening()
             yield _sse("settings", {"in_app": in_app})
-            recent, last_id = feed.recent()
             for event in recent:
                 yield _sse("solved", public_event(event, host))
             quiet_since = time.monotonic()
             while True:
                 time.sleep(poll)
-                sent = False
-                for event in feed.after(last_id):
-                    last_id = event["id"]
-                    yield _sse("solved", public_event(event, host))
-                    sent = True
-                now_in_app, now_version = feed.settings()
-                if now_version != version:
-                    version = now_version
-                    yield _sse("settings", {"in_app": now_in_app})
-                    sent = True
+                changes, last_id, version = feed.changes(last_id, version)
+                for kind, value in changes:   # in the order they happened
+                    if kind == "solved":
+                        yield _sse("solved", public_event(value, host))
+                    else:
+                        yield _sse("settings", {"in_app": value})
+                sent = bool(changes)
                 if sent:
                     quiet_since = time.monotonic()
                 elif time.monotonic() - quiet_since >= keepalive:

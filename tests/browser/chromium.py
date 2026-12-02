@@ -73,6 +73,11 @@ class Browser:
             if "method" in message:
                 self.events.append(message)
 
+    def shared_workers(self) -> list[str]:
+        """The ids of the browser's running shared workers (notify.js keeps one per origin)."""
+        return sorted(t["targetId"] for t in self.call("Target.getTargets")["targetInfos"]
+                      if t.get("type") == "shared_worker")
+
     def new_tab(self) -> "Tab":
         target = self.call("Target.createTarget", {"url": "about:blank"})["targetId"]
         session = self.call("Target.attachToTarget", {"targetId": target, "flatten": True})["sessionId"]
@@ -96,6 +101,10 @@ class Tab:
         since = len(self.browser.events)
         self.browser.call(method, params, session=self.session)
         self.browser.wait_event("Page.loadEventFired", self.session, since)
+
+    def add_init_script(self, source: str):
+        """Run `source` in every page this tab loads from now on, before the page's own scripts."""
+        self.browser.call("Page.addScriptToEvaluateOnNewDocument", {"source": source}, session=self.session)
 
     def goto(self, url: str):
         self._load("Page.navigate", {"url": url})

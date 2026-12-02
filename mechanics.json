@@ -397,7 +397,7 @@
   {
    "name": "Academy tests passing",
    "group": "tests",
-   "value": 36,
+   "value": 38,
    "unit": "tests",
    "source": "services/academy/tests"
   },

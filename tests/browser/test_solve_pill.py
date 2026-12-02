@@ -46,6 +46,114 @@ SOLVED = f"""(() => {{ const s = {STATE}; return s.banner && s.banner.includes({
   && s.toasts.some(t => t.includes({TITLE!r})) ? s : null; }})()"""
 
 
+# ------------------------------------------------------------------ diagnostics for a failure report
+# Records, in the tab's sessionStorage (it survives reloads), every message the page gets from notify-worker.js
+# or its own stream and every settings POST it sends, each with the time it happened. It only listens: the
+# page's own handlers run exactly as without it.
+RECORDER = """(() => {
+  const KEY = 'test:solve-log';
+  const log = entry => {
+    entry.at = Date.now(); entry.page = location.pathname;
+    try {
+      const list = JSON.parse(sessionStorage.getItem(KEY) || '[]'); list.push(entry);
+      sessionStorage.setItem(KEY, JSON.stringify(list.slice(-200)));
+    } catch (e) { /* storage blocked */ }
+  };
+  log({what: 'page loaded'});
+  const RealWorker = window.SharedWorker;
+  if (RealWorker) {
+    window.SharedWorker = function (url, options) {
+      const worker = new RealWorker(url, options);
+      worker.port.addEventListener('message', m => log({what: 'from worker', type: m.data && m.data.type,
+                                                        data: m.data && m.data.data}));
+      return worker;
+    };
+    window.SharedWorker.prototype = RealWorker.prototype;
+  }
+  const RealSource = window.EventSource;
+  if (RealSource) {
+    window.EventSource = function (url, config) {
+      const source = new RealSource(url, config);
+      ['settings', 'solved'].forEach(t => source.addEventListener(t, e => log({what: 'own stream', type: t,
+                                                                                data: e.data})));
+      return source;
+    };
+    window.EventSource.prototype = RealSource.prototype;
+  }
+  const realFetch = window.fetch;
+  window.fetch = function (input, init) {
+    if (String(input).indexOf('/__solve/settings') !== -1 && init && init.method === 'POST') {
+      log({what: 'POST /__solve/settings', data: init.body});
+    }
+    return realFetch.apply(this, arguments);
+  };
+})()"""
+
+ACADEMY_DB = os.environ.get("ACADEMY_DB", "/academy-data/academy.db")
+
+
+class Timeline:
+    """The test's own steps, in wall-clock milliseconds (the same clock as the page's and the academy's)."""
+
+    def __init__(self):
+        self.start = time.time() * 1000
+        self.steps: list[tuple[float, str]] = []
+
+    def mark(self, what: str):
+        self.steps.append((time.time() * 1000, what))
+
+    def rel(self, ms: float) -> str:
+        return f"{(ms - self.start) / 1000:+8.3f}s"
+
+
+def _academy_rows() -> list[str]:
+    """The academy's solve records for the lab, read-only from its database."""
+    import sqlite3
+
+    try:
+        db = sqlite3.connect(f"file:{ACADEMY_DB}?mode=ro", uri=True, timeout=5)
+        db.row_factory = sqlite3.Row
+        out = ["solve_settings: " + str({r["key"]: r["value"] for r in db.execute("SELECT * FROM solve_settings")})]
+        out += ["solve_labs: " + str(dict(r)) for r in db.execute("SELECT * FROM solve_labs WHERE lab_id = ?", (LAB,))]
+        out += ["solve_events: " + str(dict(r)) for r in
+                db.execute("SELECT * FROM solve_events WHERE lab_id = ? ORDER BY id", (LAB,))]
+        db.close()
+        return out
+    except Exception as exc:  # the report must never hide the failure it reports
+        return [f"academy database not readable: {exc!r}"]
+
+
+def diagnose(tab, browser, timeline: Timeline) -> str:
+    lines = ["--- diagnostics (times relative to the start of the test)"]
+    try:
+        lines.append(f"GET /__solve/settings now: {requests.get(f'{APP}/__solve/settings', timeout=10).json()}")
+    except Exception as exc:
+        lines.append(f"GET /__solve/settings failed: {exc!r}")
+    lines.append("academy database:")
+    for row in _academy_rows():
+        lines.append("  " + row)
+        created = re.search(r"'created': ([0-9.]+)", row)
+        if created:
+            lines.append(f"    recorded at {timeline.rel(float(created.group(1)) * 1000)}")
+    lines.append("test steps:")
+    lines += [f"  {timeline.rel(at)}  {what}" for at, what in timeline.steps]
+    lines.append("what the page received (all pages of this tab):")
+    try:
+        for entry in tab.eval("JSON.parse(sessionStorage.getItem('test:solve-log') || '[]')") or []:
+            lines.append(f"  {timeline.rel(entry['at'])}  {entry['page']:<12} {entry['what']}"
+                         f" {entry.get('type') or ''} {entry.get('data') or ''}".rstrip())
+        lines.append(f"what the page shows now: {tab.eval(STATE)}")
+        lines.append(f"localStorage seen/closed: {tab.eval(SEEN_CLOSED)}")
+        lines.append(f"shared workers now: {browser.shared_workers()}")
+    except Exception as exc:
+        lines.append(f"page not readable: {exc!r}")
+    return "\n".join(lines)
+
+
+SEEN_CLOSED = ("({seen: localStorage.getItem('solve-notify:seen'), "
+               "closed: localStorage.getItem('solve-notify:closed')})")
+
+
 def pill_button(label: str) -> str:
     """JS for the pill's On or Off button, inside the script's shadow root."""
     return (f"[...(document.querySelector('solve-notify')?.shadowRoot?.querySelectorAll('.pill-btn') || [])]"
@@ -193,20 +301,33 @@ def test_off_in_the_pill_sets_the_switch_off_and_the_pill_goes(fresh_browser):
 
 
 def test_on_in_the_pill_sets_the_switch_on_the_pill_goes_and_a_solve_still_shows(fresh_browser):
+    steps = Timeline()
     _fresh_lab()                                                     # no earlier solve to replay
+    steps.mark("lab reset from the academy")
     set_in_app(False)                                                # so that On is a real change
+    steps.mark("switch set Off (POST /__solve/settings)")
     tab = fresh_browser.new_tab()
+    tab.add_init_script(RECORDER)
     sign_in(tab)                                                     # first launch: login, then dashboard
+    steps.mark("signed in, on /dashboard")
     state = drawn(tab)
     assert state["pill"] == 1 and state["buttons"] == ["On:false", "Off:true"]
     tab.click(pill_button("On"))
+    steps.mark("clicked On in the pill")
     tab.wait_for(f"({STATE}).pill === 0")
     assert wait_in_app(True) is True                                 # GET /__solve/settings: in_app true
+    steps.mark("GET /__solve/settings shows in_app true")
     assert tab.eval("sessionStorage.getItem('solve-notify:first-launch')") is None
+    workers = fresh_browser.shared_workers()
     tab.reload()
+    steps.mark(f"reloaded (shared workers before {workers}, after {fresh_browser.shared_workers()})")
     state = drawn(tab)
     assert state["pill"] == 0 and state["banner"] is None and state["toasts"] == []
     _solve_lab()
-    state = tab.wait_for(SOLVED, timeout=25)                        # toast and banner, no pill
+    steps.mark("lab solved in NexaOps (whoami ran)")
+    try:
+        state = tab.wait_for(SOLVED, timeout=25)                    # toast and banner, no pill
+    except AssertionError as exc:
+        raise AssertionError(f"{exc}\n{diagnose(tab, fresh_browser, steps)}") from None
     assert "Congratulations, you solved the lab!" in state["banner"]
     assert state["pill"] == 0
