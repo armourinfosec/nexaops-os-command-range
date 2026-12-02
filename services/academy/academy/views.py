@@ -239,11 +239,14 @@ def _record_if_solved(lab, status: dict) -> bool:
     """The academy's completion check: the agent reports solved -> record it. Run by the lab page, the status
     API and the solve watcher (solve.start_watcher). Each solve also becomes one solve-notification event per
     lab and reset (generation), which /__solve/events announces."""
+    feed = current_app.extensions["solve_feed"]
+    if status.get("online"):
+        # The lab's current generation: a reset since a solve drops that solve from replays.
+        feed.observe(lab.id, status.get("last_reset_at") or "initial")
     if status.get("online") and status.get("solved"):
         evidence = status.get("evidence") or []
         newly = _store().mark_solved(lab.id, evidence[-3:])
-        current_app.extensions["solve_feed"].record(lab.id, lab.title, status.get("last_reset_at") or "initial",
-                                                    status.get("solved_at"))
+        feed.record(lab.id, lab.title, status.get("last_reset_at") or "initial", status.get("solved_at"))
         return newly
     return False
 
@@ -323,7 +326,9 @@ def _reset_lab(lab) -> tuple[bool, str]:
         return False, "This lab is not deployed on this host (requires Windows containers)."
     problems = []
     try:
-        client.reset()
+        state = client.reset()
+        if isinstance(state, dict) and state.get("last_reset_at"):
+            current_app.extensions["solve_feed"].observe(lab.id, state["last_reset_at"])  # replays drop the old solve now
     except ServiceError as exc:
         problems.append(f"lab worker: {exc}")
     datasets = lab.reset.get("web_datasets") or []

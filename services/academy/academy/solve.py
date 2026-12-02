@@ -7,6 +7,9 @@
   solve reaches /__solve/events with no academy page open. Completion itself is decided by the agents, unchanged.
 * `generation` counts the solves of a lab across resets: an agent reset gives the lab a new `last_reset_at`, and
   a solve after it is a new event with a higher generation.
+* Replay on connect sends each lab's latest solve of the last 10 minutes, and only while the lab has not been
+  reset since (the check records every lab's current `last_reset_at`; the academy's own reset records it at
+  once). `solved_at` is stored once, so every replay of a solve carries the same value.
 """
 from __future__ import annotations
 
@@ -29,7 +32,9 @@ REPLAY_SECONDS = 600       # a page opened up to 10 minutes after a solve still 
 KEEPALIVE_SECONDS = 15     # a comment line this often keeps proxies from closing the stream
 POLL_SECONDS = 1.0         # how often an open stream looks for new solves and setting changes
 WATCH_SECONDS = 3.0        # how often the server-side check reads every deployed agent's status
-STATIC = {"notify.js": "text/javascript; charset=utf-8", "notify.css": "text/css; charset=utf-8"}
+STATIC = {"notify.js": "text/javascript; charset=utf-8", "notify-worker.js": "text/javascript; charset=utf-8",
+          "notify.css": "text/css; charset=utf-8"}
+STATIC_CACHE = "max-age=3600"   # one fetch an hour, not a revalidation per page load
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS solve_settings (
@@ -45,6 +50,11 @@ CREATE TABLE IF NOT EXISTS solve_events (
     solved_at    TEXT NOT NULL,
     created      REAL NOT NULL,
     UNIQUE (lab_id, reset_marker)
+);
+CREATE TABLE IF NOT EXISTS solve_labs (       -- each lab's current reset marker, as its agent last reported it
+    lab_id       TEXT PRIMARY KEY,
+    reset_marker TEXT NOT NULL,
+    updated      REAL NOT NULL
 );
 """
 
@@ -94,6 +104,14 @@ class SolveFeed:
             db.close()
 
     # -- solves ----------------------------------------------------------------------------------
+    def observe(self, lab_id: str, reset_marker: str) -> None:
+        """Remember the lab's current reset marker (written only when it changes)."""
+        with closing(self._connect()) as db:
+            db.execute(
+                "INSERT INTO solve_labs (lab_id, reset_marker, updated) VALUES (?, ?, ?) "
+                "ON CONFLICT(lab_id) DO UPDATE SET reset_marker = excluded.reset_marker, updated = excluded.updated "
+                "WHERE solve_labs.reset_marker <> excluded.reset_marker", (lab_id, reset_marker, time.time()))
+
     def record(self, lab_id: str, title: str, reset_marker: str, solved_at: str | None) -> dict | None:
         """Record a solve once per lab and reset; returns the new event, or None if already recorded."""
         db = self._connect()
@@ -108,6 +126,10 @@ class SolveFeed:
             cur = db.execute(
                 "INSERT INTO solve_events (lab_id, title, generation, reset_marker, solved_at, created) "
                 "VALUES (?, ?, ?, ?, ?, ?)", (lab_id, title, generation, reset_marker, _utc(solved_at), time.time()))
+            db.execute(
+                "INSERT INTO solve_labs (lab_id, reset_marker, updated) VALUES (?, ?, ?) "
+                "ON CONFLICT(lab_id) DO UPDATE SET reset_marker = excluded.reset_marker, updated = excluded.updated",
+                (lab_id, reset_marker, time.time()))
             db.execute("COMMIT")
             return self.event(cur.lastrowid)
         finally:
@@ -119,11 +141,17 @@ class SolveFeed:
         return dict(row) if row else None
 
     def recent(self, seconds: float = REPLAY_SECONDS) -> tuple[list[dict], int]:
-        """Solves of the last `seconds`, oldest first, and the newest event id (to continue from)."""
+        """What a new stream replays: each lab's latest solve of the last `seconds`, oldest first, if the lab has
+        not been reset since (its current generation); and the newest event id, to continue from."""
         with closing(self._connect()) as db:
             last = db.execute("SELECT COALESCE(MAX(id), 0) FROM solve_events").fetchone()[0]
-            rows = db.execute("SELECT * FROM solve_events WHERE created >= ? AND id <= ? ORDER BY id",
-                              (time.time() - seconds, last)).fetchall()
+            rows = db.execute(
+                "SELECT e.* FROM solve_events e "
+                "WHERE e.id <= ? AND e.created >= ? "
+                "  AND e.id = (SELECT MAX(x.id) FROM solve_events x WHERE x.lab_id = e.lab_id AND x.id <= ?) "
+                "  AND NOT EXISTS (SELECT 1 FROM solve_labs l WHERE l.lab_id = e.lab_id "
+                "                  AND l.reset_marker <> e.reset_marker) "
+                "ORDER BY e.id", (last, time.time() - seconds, last)).fetchall()
         return [dict(r) for r in rows], last
 
     def after(self, event_id: int) -> list[dict]:
@@ -160,12 +188,13 @@ def _sse(name: str, data: dict) -> str:
 
 
 @bp.get("/__solve/notify.js")
+@bp.get("/__solve/notify-worker.js")
 @bp.get("/__solve/notify.css")
 def shared_file():
     name = request.path.rsplit("/", 1)[1]
     response = Response((HERE / name).read_bytes(), mimetype=STATIC[name].split(";")[0])
     response.headers["Content-Type"] = STATIC[name]
-    response.headers["Cache-Control"] = "no-cache"
+    response.headers["Cache-Control"] = STATIC_CACHE
     return response
 
 

@@ -95,8 +95,11 @@ When a lab is solved you hear about it at once, in the Academy always and inside
   the Academy's store: it survives `stop`, `up` and every reset, and `./nexaops down` returns it to On.
 
 How a solve is *decided* does not change. The Academy runs its existing completion check (each lab worker's
-status) every 3 s on a server-side timer, as well as when a lab page polls. A solve therefore reaches
-`/__solve/events` with no Academy page open. `/__solve/` is served on both ports: the Academy serves it itself,
+status) every 3 s on a server-side timer, in exactly one process, as well as when a lab page polls. A solve
+therefore reaches `/__solve/events` with no Academy page open. The stream reads the Academy's shared store, so
+every worker process's streams hear it. A page opened later replays each lab's latest solve of the last
+10 minutes, unless the lab has been reset since. All tabs of a browser share one stream per origin through
+`notify-worker.js`; the shared files are cached for an hour. `/__solve/` is served on both ports: the Academy serves it itself,
 and the gateway proxies NexaOps' `/__solve/` to it. NexaOps' own code and headers are unchanged; it sends no
 Content-Security-Policy, and the script and its stylesheet are same-origin files.
 
@@ -134,15 +137,15 @@ Content-Security-Policy, and the script and its stylesheet are same-origin files
    * the agents' regression tests (per lab: legitimate use works, the exploit completes the lab in
      vulnerable mode, the same exploit is blocked in secure mode): 99 in the Debian worker image and 18 in the
      Alpine (BusyBox) image, each image running its own labs;
-   * the launcher tests (18, on the host), the NexaOps application tests (48) and the Academy tests (32, with the
+   * the launcher tests (18, on the host), the NexaOps application tests (48) and the Academy tests (36, with the
      shared templates of the labs checkout mounted read-only);
-   * the end-to-end tests (62, plus a switch-survives-a-restart check) that sign in to NexaOps, exploit each Linux lab through the real routes,
+   * the end-to-end tests (65, plus a switch-survives-a-restart check) that sign in to NexaOps, exploit each Linux lab through the real routes,
      wait for the Academy to record completion, replay the payload in secure mode, and check isolation
      (an injected command cannot reach the internet, cloud metadata, outside DNS or the host).
 
    It ends with `TOTAL: <n> passed, <n> failed, <n> skipped`, names every skipped test, and exits 0 only when
    nothing failed and nothing was skipped (a crashed suite counts as a failure). On Linux it currently ends
-   with `TOTAL: 279 passed, 0 failed, 0 skipped`.
+   with `TOTAL: 286 passed, 0 failed, 0 skipped`.
 
 ### Platform tests: the Windows probe test
 

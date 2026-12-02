@@ -4,11 +4,12 @@
      target app (added by the gateway):  <script src="/__solve/notify.js" data-surface="app" defer></script>
      academy (every page, in <head>):     <script src="/__solve/notify.js" data-surface="academy" [data-lab="<id>"] defer></script>
 
-   It listens to /__solve/events and shows a toast and a banner when a lab is solved. In the app it also shows the
+   It hears about solves from /__solve/events, through notify-worker.js so that all tabs of an origin share one
+   connection, and shows a toast and a banner when a lab is solved. In the app it also shows the
    "Solve messages On | Off" pill; in the academy it drives every [data-solve-switch] and [data-solve-desktop]
    control already on the page, changes the tab title while a solve is unseen, and raises a desktop
-   notification when the learner allowed it. Everything it draws lives in one shadow root; it never opens a
-   dialog and sets every lab title as text. */
+   notification when the learner allowed it. What it draws lives in two shadow roots (the banner at the top of
+   the page, the toasts and pill at the end); it never opens a dialog and sets every lab title as text. */
 (function () {
   "use strict";
 
@@ -25,6 +26,7 @@
   var bannerSolve = null;
   var ui = {};
   var memory = {};
+  var handledHere = {};
 
   /* ------------------------------------------------------------------ remembered solves */
 
@@ -50,7 +52,11 @@
 
   function has(key, id) { return readList(key).indexOf(id) !== -1; }
 
-  function solveId(solve) { return solve.lab + ":" + solve.generation; }
+  // solved_at is part of the key: generations start again after `down`, and a browser that remembers an
+  // earlier run's "lab:1" must still hear about this run's first solve.
+  function solveId(solve) { return solve.lab + ":" + solve.generation + ":" + solve.solved_at; }
+
+  var seenAtLoad = readList(KEY_SEEN);   // a solve not seen when this page loaded is news to this page
 
   /* ------------------------------------------------------------------ drawing */
 
@@ -65,17 +71,23 @@
     return typeof url === "string" && /^https?:\/\//i.test(url) ? url : "";
   }
 
-  function build() {
-    var host = el("div");
-    host.id = "solve-notify-root";
-    host.hidden = true;                                   // until the stylesheet is in
-    var root = host.attachShadow({ mode: "open" });
+  function host(tag) {
+    var node = document.createElement(tag);
+    node.hidden = true;                                   // until the stylesheet is in
+    var root = node.attachShadow({ mode: "open" });
     var css = el("link");
     css.rel = "stylesheet";
     css.href = "/__solve/notify.css";
-    css.addEventListener("load", function () { host.hidden = false; });
+    css.addEventListener("load", function () { node.hidden = false; });
     root.appendChild(css);
+    return { node: node, root: root };
+  }
 
+  function build() {
+    // The banner sits in the page flow at the very top, pushing the page down while it shows (as PortSwigger's
+    // lab header does), so it never covers the app's own top bar. Where the body lays its children out in a
+    // row, a grid or upwards, a banner in the flow would land in the wrong place, so there it floats instead.
+    var top = host("solve-notify-banner");
     ui.banner = el("div", "banner");
     ui.banner.setAttribute("role", "status");
     ui.banner.hidden = true;
@@ -92,12 +104,18 @@
       if (bannerSolve) remember(KEY_CLOSED, solveId(bannerSolve));
       ui.banner.hidden = true;
     });
-    root.appendChild(ui.banner);
+    var body = window.getComputedStyle(document.body);
+    var isFlex = body.display.indexOf("flex") !== -1;
+    var isGrid = body.display.indexOf("grid") !== -1;
+    if ((isFlex && body.flexDirection !== "column") || isGrid) ui.banner.classList.add("floating");
+    top.root.appendChild(ui.banner);
+    document.body.insertBefore(top.node, document.body.firstChild);
 
+    // Toasts and the pill float, and their host comes last so the pill is the page's last tab stop, not its first.
+    var end = host("solve-notify");
     ui.toasts = el("div", "toasts");
     ui.toasts.setAttribute("aria-live", "polite");
-    root.appendChild(ui.toasts);
-
+    end.root.appendChild(ui.toasts);
     if (SURFACE === "app") {
       ui.pill = el("div", "pill");
       ui.pill.setAttribute("role", "group");
@@ -110,16 +128,9 @@
         b.solveValue = value;
         return b;
       });
-      root.appendChild(ui.pill);
+      end.root.appendChild(ui.pill);
     }
-    // The banner sits in the page flow at the very top, pushing the page down while it shows (as PortSwigger's
-    // lab header does), so it never covers the app's own top bar. A body laid out as a flex or grid row would
-    // turn it into a column, so there it floats over the top instead.
-    var bodyStyle = window.getComputedStyle(document.body);
-    var flowsDown = (bodyStyle.display.indexOf("flex") === -1 && bodyStyle.display.indexOf("grid") === -1) ||
-      bodyStyle.flexDirection.indexOf("column") === 0;
-    if (!flowsDown) ui.banner.classList.add("floating");
-    document.body.insertBefore(host, document.body.firstChild);
+    document.body.appendChild(end.node);
   }
 
   function showToast(solve) {
@@ -127,7 +138,14 @@
     toast.setAttribute("role", "status");
     toast.appendChild(el("span", "tick", "✓"));
     toast.appendChild(el("span", "", "Lab solved: "));
-    toast.appendChild(el("strong", "", solve.title));
+    var url = safeUrl(solve.academy_url);
+    if (SURFACE === "academy" && url) {
+      var link = el("a", "", solve.title);
+      link.href = url;
+      toast.appendChild(link);
+    } else {
+      toast.appendChild(el("strong", "", solve.title));
+    }
     ui.toasts.appendChild(toast);
     while (ui.toasts.childNodes.length > MAX_TOASTS) ui.toasts.removeChild(ui.toasts.firstChild);
     window.setTimeout(function () { if (toast.parentNode) toast.parentNode.removeChild(toast); }, TOAST_MS);
@@ -235,7 +253,8 @@
   function onSolved(solve) {
     if (!solve || typeof solve.lab !== "string" || typeof solve.title !== "string") return;
     var id = solveId(solve);
-    var fresh = !has(KEY_SEEN, id);
+    var fresh = seenAtLoad.indexOf(id) === -1 && !handledHere[id];
+    handledHere[id] = true;
     remember(KEY_SEEN, id);
 
     if (SURFACE === "app") {
@@ -252,22 +271,70 @@
     if (PAGE_LAB && solve.lab === PAGE_LAB && !has(KEY_CLOSED, id)) showBanner(solve);
   }
 
-  function listen() {
-    if (!("EventSource" in window)) return;
-    var source = new EventSource("/__solve/events");
-    source.addEventListener("settings", function (e) {
-      try { var s = JSON.parse(e.data); if (typeof s.in_app === "boolean") applySetting(s.in_app); } catch (err) { /* ignore */ }
-    });
-    source.addEventListener("solved", function (e) {
-      try { onSolved(JSON.parse(e.data)); } catch (err) { /* ignore a malformed event */ }
-    });
+  function handle(type, data) {
+    var parsed;
+    try { parsed = JSON.parse(data); } catch (err) { return; }
+    if (type === "settings" && parsed && typeof parsed.in_app === "boolean") applySetting(parsed.in_app);
+    if (type === "solved") onSolved(parsed);
+  }
+
+  /* ------------------------------------------------------------------ the stream */
+
+  var direct = null;
+
+  // Without a shared worker: this tab's own stream. In the app it is closed while the tab is hidden, so a
+  // learner's background tabs never use up the browser's six connections to the app; the 10-minute replay
+  // brings anything missed when the tab is shown again.
+  function connectDirect() {
+    if (direct || !("EventSource" in window)) return;
+    direct = { source: null, retry: null, delay: 3000 };
+    function open() {
+      direct.retry = null;
+      if (SURFACE === "app" && document.hidden) return;
+      var source = direct.source = new EventSource("/__solve/events");
+      source.addEventListener("open", function () { direct.delay = 3000; });
+      source.addEventListener("settings", function (e) { handle("settings", e.data); });
+      source.addEventListener("solved", function (e) { handle("solved", e.data); });
+      source.addEventListener("error", function () {
+        if (source.readyState === 2 && direct.source === source) {   // ended for good (e.g. a 502): start again
+          direct.source = null;
+          direct.retry = window.setTimeout(open, direct.delay);
+          direct.delay = Math.min(direct.delay * 2, 60000);
+        }
+      });
+    }
+    if (SURFACE === "app") {
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden && direct.source) { direct.source.close(); direct.source = null; }
+        else if (!document.hidden && !direct.source && !direct.retry) open();
+      });
+    }
+    open();
+  }
+
+  function connect() {
+    if (!("SharedWorker" in window)) { connectDirect(); return; }
+    try {
+      var worker = new SharedWorker("/__solve/notify-worker.js", { name: "solve-notify" });
+      worker.addEventListener("error", connectDirect);     // the worker could not start (blocked, missing)
+      worker.port.onmessage = function (m) {
+        var msg = m.data || {};
+        if (msg.type === "unsupported") connectDirect();
+        else handle(msg.type, msg.data);
+      };
+      worker.port.start();
+      window.addEventListener("pagehide", function () { worker.port.postMessage("bye"); });
+    } catch (e) {
+      connectDirect();
+    }
   }
 
   function start() {
+    if (document.querySelector("solve-notify")) return;   // added twice to one page: the first copy runs
     build();
     if (SURFACE === "academy") wireAcademyControls();
     reflect();
-    listen();
+    connect();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);

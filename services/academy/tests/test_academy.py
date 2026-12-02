@@ -4,7 +4,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -558,17 +560,18 @@ def test_solve_settings_contract_and_restart(env, tmp_path):
 def test_shared_solve_files_are_served_unchanged(env):
     app, _, _ = env
     client = app.test_client()
-    for name, ctype in (("notify.js", "text/javascript"), ("notify.css", "text/css")):
+    for name, ctype in (("notify.js", "text/javascript"), ("notify-worker.js", "text/javascript"),
+                        ("notify.css", "text/css")):
         response = client.get(f"/__solve/{name}")
         assert response.status_code == 200 and response.headers["Content-Type"].startswith(ctype)
-        assert response.headers["Cache-Control"] == "no-cache"
+        assert response.headers["Cache-Control"] == "max-age=3600"
         assert response.get_data() == (ACADEMY_PKG / "solve" / name).read_bytes()
         response.close()
     candidates = [root / "solve-notification" for root in _shared_template_roots()]
     source = next((c for c in candidates if (c / "notify.js").is_file()), None)
     if source is None:
         pytest.skip("shared templates folder not available (set SHARED_TEMPLATES_DIR; ./nexaops test mounts it)")
-    for name in ("notify.js", "notify.css"):
+    for name in ("notify.js", "notify-worker.js", "notify.css"):
         assert (ACADEMY_PKG / "solve" / name).read_bytes() == (source / name).read_bytes(), name
 
 
@@ -622,5 +625,81 @@ def test_server_side_check_announces_a_solve_with_no_page_open(env):
     state = agent._state()
     agent._state = lambda: {**state, "last_reset_at": "2026-12-02T09:00:00Z", "solved": True}
     solve_module.check_once(app)
-    events, _ = feed.recent()
-    assert [e["generation"] for e in events] == [1, 2]
+    assert [e["generation"] for e in feed.after(0)] == [1, 2]       # both solves were announced
+    assert [e["generation"] for e in feed.recent()[0]] == [2]       # a replay sends the lab's latest only
+
+
+def test_replay_sends_each_labs_latest_current_solve_with_a_stable_time(env):
+    app, _, _ = env
+    feed = app.extensions["solve_feed"]
+    feed.record("basic-diagnostics-separators", "Lab 1", "r1", "2026-12-02T08:00:00+00:00")
+    feed.record("basic-dns-substitution", "Lab 2", "d1", "2026-12-02T08:01:00Z")
+    feed.record("basic-diagnostics-separators", "Lab 1", "r2", "2026-12-02T08:05:00Z")
+    first = [(e["lab_id"], e["generation"], e["solved_at"]) for e in feed.recent()[0]]
+    assert first == [("basic-dns-substitution", 1, "2026-12-02T08:01:00Z"),
+                     ("basic-diagnostics-separators", 2, "2026-12-02T08:05:00Z")]
+    assert [(e["lab_id"], e["generation"], e["solved_at"]) for e in feed.recent()[0]] == first   # same every time
+    feed.observe("basic-diagnostics-separators", "r3")             # the lab was reset since its solve
+    assert [e["lab_id"] for e in feed.recent()[0]] == ["basic-dns-substitution"]
+
+
+def test_academy_reset_drops_the_solve_from_replay(env):
+    app, agents, _ = env
+    agent = FakeAgent()
+    agents["agent-diag"] = agent
+    agent.solved = True
+    solve_module.check_once(app)
+    feed = app.extensions["solve_feed"]
+    assert [e["lab_id"] for e in feed.recent()[0]] == ["basic-diagnostics-separators"]
+    state = agent._state()
+    marker = {"value": state["last_reset_at"]}
+    agent._state = lambda: {**state, "solved": agent.solved, "last_reset_at": marker["value"]}
+    reset = agent.reset
+
+    def reset_with_new_marker():                                    # as a real worker: a reset is a new generation
+        marker["value"] = "2026-12-02T10:00:00Z"
+        return reset()
+    agent.reset = reset_with_new_marker
+    client = app.test_client()
+    token = _csrf(client, "/labs/basic-diagnostics-separators")
+    assert client.post("/labs/basic-diagnostics-separators/reset", data={"csrf_token": token}).status_code == 302
+    assert feed.recent()[0] == []                                   # a new page is not congratulated again
+    app.config["SOLVE_POLL_SECONDS"] = 0.05
+    response = app.test_client().get("/__solve/events", buffered=False)
+    assert _read_events(response, 1) == [("settings", {"in_app": True})]
+
+
+def test_solve_recorded_by_another_process_reaches_an_open_stream(env):
+    """The stream reads the shared store: a solve written by a separate OS process (as another gunicorn worker
+    or the watcher's process would) reaches a stream held by this one."""
+    app, _, _ = env
+    app.config.update(SOLVE_POLL_SECONDS=0.05, SOLVE_KEEPALIVE_SECONDS=0.2)
+    response = app.test_client().get("/__solve/events", headers={"Host": "127.0.0.1:8490"}, buffered=False)
+    chunks = iter(response.response)
+    first = next(chunks)
+    assert b"event: settings" in (first if isinstance(first, bytes) else first.encode())
+    db = str(app.extensions["settings"].database_path)
+    writer = subprocess.run(
+        [sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); from academy.solve import SolveFeed; "
+         "SolveFeed(sys.argv[2]).record('basic-dns-substitution', 'DNS lookup', 'other-process', '2026-12-02T09:30:00Z')",
+         str(ACADEMY_PKG.parent), db], capture_output=True, text=True, timeout=60)
+    assert writer.returncode == 0, writer.stderr
+    deadline, received = time.time() + 10, ""
+    while time.time() < deadline and "event: solved" not in received:
+        chunk = next(chunks)
+        received += chunk.decode() if isinstance(chunk, bytes) else chunk
+    response.close()
+    assert '"lab": "basic-dns-substitution"' in received and '"solved_at": "2026-12-02T09:30:00Z"' in received
+    assert '"academy_url": "http://127.0.0.1:8490/labs/basic-dns-substitution"' in received
+
+
+def test_solve_routes_set_no_cookie_and_no_cors(env):
+    app, _, _ = env
+    client = app.test_client()
+    responses = [client.get("/__solve/settings"), client.post("/__solve/settings", json={"in_app": True}),
+                 client.post("/__solve/settings", data={"in_app": "x"}), client.get("/__solve/notify.js"),
+                 client.get("/__solve/notify-worker.js"), client.get("/__solve/nope")]
+    for response in responses:
+        assert "Set-Cookie" not in response.headers, response.request.path
+        assert not [h for h in response.headers.keys() if h.lower().startswith("access-control-")]
+        response.close()

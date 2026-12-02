@@ -1,9 +1,11 @@
-/* Solve notification styles, shared by every lab. Copy this file unchanged. Loaded inside notify.js's shadow
-   root, so nothing here reaches the page and the page's own rules do not reach in. */
+/* Solve notification styles, shared by every lab. Copy this file unchanged. Loaded inside notify.js's two
+   shadow roots, so nothing here reaches the page and the page's own rules do not reach in. */
 
+/* The two host elements make no box of their own: with the banner hidden the page's layout is exactly what it
+   was (a grid or flex body included), and the toasts and pill are fixed. */
 :host {
   all: initial;
-  display: block;
+  display: contents;
 }
 
 .banner,
@@ -107,6 +109,15 @@
 
 .toast .tick {
   color: #198754;
+}
+
+.toast {
+  pointer-events: auto;
+}
+
+.toast a {
+  color: #146c43;
+  font-weight: 700;
 }
 
 /* ------------------------------------------------------------ the in-app On | Off pill, bottom left */

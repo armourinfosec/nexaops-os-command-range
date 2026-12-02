@@ -134,8 +134,11 @@ When a lab is solved you hear about it at once, in the Academy always and inside
   the Academy's store: it survives `stop`, `up` and every reset, and `./nexaops down` returns it to On.
 
 How a solve is *decided* does not change. The Academy runs its existing completion check (each lab worker's
-status) every 3 s on a server-side timer, as well as when a lab page polls. A solve therefore reaches
-`/__solve/events` with no Academy page open. `/__solve/` is served on both ports: the Academy serves it itself,
+status) every 3 s on a server-side timer, in exactly one process, as well as when a lab page polls. A solve
+therefore reaches `/__solve/events` with no Academy page open. The stream reads the Academy's shared store, so
+every worker process's streams hear it. A page opened later replays each lab's latest solve of the last
+10 minutes, unless the lab has been reset since. All tabs of a browser share one stream per origin through
+`notify-worker.js`; the shared files are cached for an hour. `/__solve/` is served on both ports: the Academy serves it itself,
 and the gateway proxies NexaOps' `/__solve/` to it. NexaOps' own code and headers are unchanged; it sends no
 Content-Security-Policy, and the script and its stylesheet are same-origin files.
 
@@ -149,15 +152,15 @@ This starts a throwaway copy of the range and runs every suite where it can run:
 - the launcher tests (18, on the host);
 - the agents' regression tests: 99 in the Debian worker image and 18 in the Alpine (BusyBox) image, each
   image running its own labs;
-- the NexaOps tests (48) and the Academy tests (32; the shared templates are mounted read-only);
-- 62 end-to-end tests (plus a check that the solve-notification switch survives an Academy restart).
+- the NexaOps tests (48) and the Academy tests (36; the shared templates are mounted read-only);
+- 65 end-to-end tests (plus a check that the solve-notification switch survives an Academy restart).
   They solve every Linux lab through the real NexaOps routes, replay each payload in
   secure mode, check roles and the absence of training wording in NexaOps, and verify that injected
   commands cannot leave the lab network.
 
 It ends with one line across all suites, `TOTAL: <n> passed, <n> failed, <n> skipped`, and exits 0 only when
 nothing failed and nothing was skipped (a crashed suite counts as a failure). On Linux it currently ends with
-`TOTAL: 279 passed, 0 failed, 0 skipped`.
+`TOTAL: 286 passed, 0 failed, 0 skipped`.
 
 Tests that belong to another platform are **selected out, not skipped**. Lab 13's
 `services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami` is marked `windows`. It needs a Windows

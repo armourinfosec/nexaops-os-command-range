@@ -134,7 +134,7 @@ services:
     tmpfs:
       - /tmp:size=16m,uid=10001,gid=10001,mode=1777
     networks: [labnet]
-    pids_limit: 128          # gunicorn threads: every open Academy or NexaOps page holds one event stream
+    pids_limit: 160          # 2 gunicorn workers x 32 threads: /__solve/events streams never starve pages
     mem_limit: 256m
     depends_on:
       web: { condition: service_healthy }

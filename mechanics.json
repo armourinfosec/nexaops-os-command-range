@@ -397,16 +397,16 @@
   {
    "name": "Academy tests passing",
    "group": "tests",
-   "value": 32,
+   "value": 36,
    "unit": "tests",
    "source": "services/academy/tests"
   },
   {
    "name": "end-to-end tests passing",
    "group": "tests",
-   "value": 64,
+   "value": 67,
    "unit": "tests",
-   "source": "tests/e2e (62) + tests/e2e/restart (2)"
+   "source": "tests/e2e (65) + tests/e2e/restart (2)"
   },
   {
    "name": "launcher tests passing",
@@ -447,6 +447,26 @@
    "group": "environment",
    "value": "gateway",
    "source": "docker-compose.yml (gateway)"
+  },
+  {
+   "name": "solve files cache",
+   "group": "solve notification",
+   "value": "max-age=3600",
+   "source": "services/academy/academy/solve.py (STATIC_CACHE)"
+  },
+  {
+   "name": "solve streams per client at the gateway",
+   "group": "solve notification",
+   "value": 20,
+   "unit": "streams",
+   "source": "services/gateway/nginx.conf (limit_conn solve_streams 20)"
+  },
+  {
+   "name": "academy threads",
+   "group": "solve notification",
+   "value": 64,
+   "unit": "threads",
+   "source": "services/academy/Dockerfile (2 workers x 32 threads)"
   }
  ]
 }

@@ -58,7 +58,9 @@ the file it comes from. None are estimated.
 |---|---|---|
 | Server-side solve check | every 3 s, every deployed lab (the check a lab page runs) | `services/academy/academy/solve.py` (`WATCH_SECONDS`) |
 | Stream poll / keepalive | 1 s / 15 s | `solve.py` (`POLL_SECONDS`, `KEEPALIVE_SECONDS`) |
-| Replay on connect | solves of the last 10 minutes | `solve.py` (`REPLAY_SECONDS`) |
+| Replay on connect | each lab's latest solve of the last 10 minutes, if the lab has not been reset since | `solve.py` (`REPLAY_SECONDS`, `solve_labs`) |
+| Shared files cache | `Cache-Control: max-age=3600` (notify.js, notify-worker.js, notify.css) | `solve.py` (`STATIC_CACHE`) |
+| Stream capacity | 2 workers × 32 threads (≥ 16 open streams leave pages free); gateway caps 20 streams per client | `services/academy/Dockerfile`, `services/gateway/nginx.conf` |
 | In-app switch at start | On (kept in the Academy store; `down` resets it) | `solve.py` (`solve_settings`) |
 | Published ports | gateway only: 8480 NexaOps, 8490 Academy | `docker-compose.yml`, `services/gateway/nginx.conf` |
 
@@ -68,6 +70,6 @@ the file it comes from. None are estimated.
 |---|---|---|
 | Agent regression (vulnerable works, exploit solves, secure blocks) | 99 Debian + 18 Alpine (the Windows-only test is deselected on Linux and runs on a Windows container host) | `services/agent/tests` |
 | NexaOps application | 48 | `services/web/tests` |
-| Academy (incl. shared layout, themes, brand, CSP-safe markup, published address, solve notification) | 32 | `services/academy/tests` |
-| End-to-end (every Linux lab through NexaOps, isolation, roles, academy-only branding, solve notification through the gateway) | 62 + 2 (switch survives an Academy restart) | `tests/e2e` |
+| Academy (incl. shared layout, themes, brand, CSP-safe markup, published address, solve notification) | 36 | `services/academy/tests` |
+| End-to-end (every Linux lab through NexaOps, isolation, roles, academy-only branding, solve notification through the gateway) | 65 + 2 (switch survives an Academy restart) | `tests/e2e` |
 | Launcher (address switch, refused addresses, .env untouched; suite totals, platform selection) | 18 | `tests/launcher` |
