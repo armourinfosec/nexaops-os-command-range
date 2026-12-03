@@ -31,8 +31,16 @@ CATEGORIES = {
     "argument-injection": ("Argument injection", "No shell involved: attacker-controlled options and argument boundaries."),
     "second-order": ("Second-order injection", "Input stored safely today, executed by a later operation."),
     "environment-specific": ("Environment-specific behaviour", "Bash, POSIX sh, Linux and Windows interpreters."),
+    # API labs (templates/api-labs.md): the payload arrives through an API; `technique` names the category above
+    # whose technique the lab uses.
+    "rest-api": ("REST API", "The NexaOps Automation API: paths, bodies, versions, cursors, batches."),
+    "soap-api": ("SOAP API", "The legacy monitoring-agent integration: WSDL, SOAPAction, WS-Security, faults."),
+    "graphql-api": ("GraphQL API", "The ops console GraphQL: introspection, variables, aliases, batches."),
 }
 CATEGORY_ORDER = list(CATEGORIES)
+API_CATEGORIES = {"rest-api": "rest", "soap-api": "soap", "graphql-api": "graphql"}
+TECHNIQUES = [key for key in CATEGORY_ORDER if key not in API_CATEGORIES]
+API_LABELS = {"rest": "REST", "soap": "SOAP", "graphql": "GraphQL"}
 DIFFICULTIES = ("beginner", "intermediate", "advanced")
 COMPLETION_TYPES = ("audit-command", "returned-value", "marker-file", "served-file", "job-state", "timing")
 ACCOUNTS = ("operator", "admin")
@@ -68,6 +76,19 @@ class Lab:
         return ACCOUNT_USERS.get(self.data["application"]["account"], "marcus.chen")
 
     @property
+    def is_api(self) -> bool:
+        return self.data["category"] in API_CATEGORIES
+
+    @property
+    def technique_title(self) -> str:
+        """For an API lab: the title of the category whose technique it uses ("" for the other labs)."""
+        return CATEGORIES[self.data["technique"]][0] if self.is_api else ""
+
+    @property
+    def api_label(self) -> str:
+        return API_LABELS.get(self.data.get("api", ""), "")
+
+    @property
     def requires_windows(self) -> bool:
         return self.data["availability"]["requires"] == "windows-containers"
 
@@ -100,6 +121,15 @@ def validate_manifest(data: dict, source: str = "manifest") -> None:
             raise ManifestError(f"{source}: {key} must be a non-empty list")
     if len(data["hints"]) < 3:
         raise ManifestError(f"{source}: at least three hints are required")
+    if data["category"] in API_CATEGORIES:
+        if data.get("api") != API_CATEGORIES[data["category"]]:
+            raise ManifestError(f"{source}: api must be {API_CATEGORIES[data['category']]!r} for {data['category']}")
+        if data.get("technique") not in TECHNIQUES:
+            raise ManifestError(f"{source}: technique must be one of {TECHNIQUES}")
+        if not str(data["application"].get("entry_point", "")).startswith("/"):
+            raise ManifestError(f"{source}: application.entry_point (base URL, WSDL or GraphQL endpoint) is required")
+    elif "api" in data or "technique" in data:
+        raise ManifestError(f"{source}: api and technique belong to API labs only")
 
 
 class Catalog:

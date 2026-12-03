@@ -24,6 +24,16 @@ AGENTS = {
     "jobs": "Network audit service",
     "maint": "Maintenance agent",
     "logsearch": "Log search service",
+    # Workers behind the Automation API (REST), the monitoring-agent SOAP services and the ops console GraphQL.
+    "apiping": "Automation API diagnostics probe",
+    "apireport": "Automation API report service",
+    "apifiles": "Automation API file intake",
+    "apitrace": "Automation API traceroute probe",
+    "apilogexport": "Automation API log export service",
+    "apilogs": "Automation API log archive",
+    "apiexport": "Automation API inventory export",
+    "apichecks": "Synthetic check runner",
+    "apibatch": "Automation API DNS lookup queue",
 }
 
 _DEFAULT_OFF = {"win"}

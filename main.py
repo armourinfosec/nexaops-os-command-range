@@ -317,7 +317,7 @@ def _run_steps(web: Browser, academy: Browser, password: str, record) -> None:
     _, catalog = academy.get("/")
     progress = re.search(r"<strong>(\d+) / (\d+)</strong>", catalog)
     cards = catalog.count('class="card lab-card"')
-    record("hud", len(tiles) == 4 and bool(progress) and progress.group(1) == "1" and cards == 13,
+    record("hud", len(tiles) == 4 and bool(progress) and progress.group(1) == "1" and cards == 22,
            f"dashboard tiles {tiles}; Academy shows {progress.group(1) + ' / ' + progress.group(2) if progress else 'no'} "
            f"labs solved and {cards} lab cards")
 

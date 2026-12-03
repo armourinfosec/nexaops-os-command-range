@@ -1,0 +1,84 @@
+id: rest-batch-dns-blind
+number: 22
+title: "Automation API: a lookup queued through the batch endpoint"
+category: rest-api
+api: rest
+technique: blind
+techniques: [blind, time-based, batch-requests, schema-validation-bypass, output-independent]
+difficulty: advanced
+summary: >-
+  `POST /api/v2/dns/lookups` asks a resolver worker to look a name up and answers only `202 accepted`. The
+  route checks the name against its OpenAPI schema, but `POST /api/v2/batch` runs the same lookup service
+  directly for each call in the batch, without the route's check. A name sent through the batch is pasted
+  into an `nslookup` command line for /bin/sh; nothing the shell prints comes back, so the only signal is how
+  long the request takes.
+objective: >-
+  Through the batch endpoint, make `batch-api-01` run an injected `sleep` of at least 4 seconds during a DNS
+  lookup, and observe the delay in the API response time.
+application:
+  feature: Automation API — DNS lookups and batch requests
+  entry_point: /api/v2
+  route: /api/v2/batch (sub-request POST /v2/dns/lookups)
+  method: POST
+  vulnerable_parameter: "requests[].body.name (JSON body)"
+  other_parameters: ["requests[].method", "requests[].path", "requests[].body.type", "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-apibatch
+  agent_hostname: batch-api-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-20]
+learning_objectives:
+  - "Find a batch endpoint in an OpenAPI document and wrap another operation's call in it."
+  - "Recognise that a check living on one route does not protect the service behind it."
+  - "Confirm blind command execution through response time when the API returns no output."
+  - "Explain why validating in the service (and running nslookup without a shell) closes every path to it."
+prerequisites:
+  - "curl or any HTTP client (Postman, Burp Suite), and a way to time a request (`time`, `curl -w`)."
+  - "Your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: timing
+  condition: >-
+    The audit wrapper on `batch-api-01` records `sleep` with a total duration of at least 4 seconds during a
+    `dns.lookup` operation, and that lookup took at least 4 seconds (the delay was observable in the API
+    response), while the worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it; the audit log is cleared."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/api_dns_batch.py::secure_lookup
+  summary: >-
+    The worker accepts the name only if it is an IP address or an RFC 1123 host name and the record type only
+    from A, AAAA, MX and TXT, and runs `["nslookup", "-type=<type>", name]` as an argument vector, so no shell
+    ever parses it, whichever route sent the lookup.
+code:
+  module: api_dns_batch
+  vulnerable: vulnerable_lookup
+  secure: secure_lookup
+source_to_sink:
+  - "The client sends `POST /api/v2/batch` with `{\"requests\": [{\"method\": \"POST\", \"path\": \"/v2/dns/lookups\", \"body\": {\"name\": \"db-01.nexaops.internal;sleep 5\"}}]}`."
+  - "The batch body is checked against the batch schema, in which `body` is any object; the lookup's own schema is not applied."
+  - "`batch_requests()` finds `queue_lookup()` in its table of batchable calls and calls it with the sub-request body."
+  - "`queue_lookup()` forwards the name to `batch-api-01`; `vulnerable_lookup()` formats `nslookup -type=A {name}` and runs it with `/bin/sh -c`."
+root_cause: >-
+  Input validation lives in the HTTP route instead of in the operation, and the batch endpoint reaches the
+  operation without going through that route. The worker trusts the name because "the API checks it", and
+  pastes it into a shell command line.
+remediation:
+  - "Validate in the service every route calls (or route batched calls through the same validation)."
+  - "Validate again in the worker: a host name or IP address, full match, and an allowlist for the record type."
+  - "Run nslookup with an argument list, never through a shell."
+hints:
+  - "Read /api/openapi.json: is there a way to send several API calls in one request?"
+  - "`POST /api/v2/dns/lookups` refuses `;` in the name with 422. Wrap the same call in `/api/v2/batch`."
+  - "The answer is always `202 accepted`. Put `;sleep 5` after the name and time the batch request."
+regression_test: services/agent/tests/test_api_dns_batch.py
+availability:
+  requires: linux-docker

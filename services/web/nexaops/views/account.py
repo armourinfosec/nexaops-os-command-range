@@ -4,6 +4,7 @@ from flask import Blueprint, flash, g, redirect, render_template, request, url_f
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .. import audit
+from ..apikeys import api_key_for
 from ..auth import login_required
 from ..db import execute, query
 from .auth import EMAIL_RE
@@ -15,7 +16,7 @@ bp = Blueprint("account", __name__, url_prefix="/account")
 @login_required
 def index():
     activity = query("SELECT * FROM audit_log WHERE actor = ? ORDER BY id DESC LIMIT 12", (g.user["username"],))
-    return render_template("account.html", activity=activity)
+    return render_template("account.html", activity=activity, api_key=api_key_for(g.user["username"]))
 
 
 @bp.post("/profile")

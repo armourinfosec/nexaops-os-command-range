@@ -1,0 +1,86 @@
+id: rest-report-nested-json
+number: 15
+title: "Automation API: report export from a nested JSON body"
+category: rest-api
+api: rest
+technique: output-redirection
+techniques: [nested-json-body, openapi-schema, double-quote-breakout, output-redirection, served-file]
+difficulty: beginner
+summary: >-
+  CI pipelines export operational reports with `POST /api/v2/reports`, whose body is a nested JSON object:
+  `type`, a `period` object and an `output` object. The schema checks the dates and the format, but
+  `output.title` is free text, and the report service pastes it between double quotes into a command line
+  whose output is redirected into the export folder. The export itself never shows command output, but the
+  API serves any file in that folder.
+objective: >-
+  Make the report service `report-api-01` write the output of `id` into a file in its export folder, and
+  download that file through the Automation API.
+application:
+  feature: Automation API — report exports
+  entry_point: /api/v2
+  route: /api/v2/reports
+  method: POST
+  vulnerable_parameter: output.title (JSON body)
+  other_parameters: [type, period.from, period.to, output.format, "GET /api/v2/reports/files/{name}",
+                     "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-apireport
+  agent_hostname: report-api-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-73]
+learning_objectives:
+  - "Read a nested request schema in an OpenAPI document and build a valid JSON body for it."
+  - "Find which field of a nested body has no pattern or enum and is therefore free text."
+  - "Break out of a double-quoted shell argument and redirect a command's output into a file the API serves."
+  - "Explain why server-chosen file names, an allowlist and a report library (no shell) remove the bug."
+prerequisites:
+  - "Lab 4 (output redirection) and lab 14 (API key, OpenAPI document)."
+  - "curl or any HTTP client that can send a JSON body."
+completion:
+  type: served-file
+  condition: >-
+    `reports.download` on `report-api-01` serves a file from the export folder whose content contains `id`
+    output (`uid=<number>(`), and the audit wrapper recorded `id` running inside a `reports.export` operation
+    in vulnerable mode. Typing `uid=...` into a title does not count.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent`: the export folder is re-seeded with three CI exports."
+    - "The audit log is cleared. Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/api_report_export.py::secure_export
+  summary: >-
+    Accepts `output.title` only if it matches an allowlist of letters, digits, spaces and plain punctuation,
+    builds the report with the report engine's Python library (no shell, no program), and writes it to a
+    temporary file that is moved into place under a name the service chooses.
+code:
+  module: api_report_export
+  vulnerable: vulnerable_export
+  secure: secure_export
+source_to_sink:
+  - "The client sends `POST /api/v2/reports` with `{\"output\": {\"title\": \"x\\\"; id > exports/proof.txt; echo \\\"\"}, ...}`."
+  - "NexaOps checks the body against the schema: `title` is any string of 1 to 200 characters, so it passes."
+  - "NexaOps flattens the body and forwards `title` unchanged to `report-api-01` as `reports.export`."
+  - "`vulnerable_export()` formats `nxo-report ... --title \"{title}\" ... > exports/EXP-....txt` and runs it with `/bin/sh -c`."
+  - "`GET /api/v2/reports/files/proof.txt` serves the file the injected command wrote."
+root_cause: >-
+  A value from deep inside a typed JSON body is treated as trusted because the body passed its schema, and is
+  concatenated into a shell command line. A schema without a pattern says nothing about shell metacharacters,
+  and double quotes do not stop a quote, `$( )` or a backtick.
+remediation:
+  - "Give every free-text field an explicit pattern in the schema and enforce the same allowlist in the service."
+  - "Generate the report in-process (the report library), never by pasting fields into a command line."
+  - "Let the service choose export file names, and serve only files it created."
+hints:
+  - "Read the request schema of `POST /v2/reports` in /api/openapi.json. Which field has no pattern and no enum?"
+  - "The title ends up between double quotes on a shell command line. What closes them?"
+  - "`>` sends a command's output into a file. Which folder does `GET /api/v2/reports/files` list?"
+regression_test: services/agent/tests/test_api_report_export.py
+availability:
+  requires: linux-docker

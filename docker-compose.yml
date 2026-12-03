@@ -43,6 +43,16 @@ x-agent-urls: &agent-urls
   AGENT_JOBS_URL: http://agent-jobs:8700
   AGENT_MAINT_URL: http://agent-maint:8700
   AGENT_LOGSEARCH_URL: http://agent-logsearch:8700
+  # API labs (REST 14-22, SOAP 23-30, GraphQL 31-38): one worker each
+  AGENT_APIPING_URL: http://agent-apiping:8700
+  AGENT_APIREPORT_URL: http://agent-apireport:8700
+  AGENT_APIFILES_URL: http://agent-apifiles:8700
+  AGENT_APITRACE_URL: http://agent-apitrace:8700
+  AGENT_APILOGEXPORT_URL: http://agent-apilogexport:8700
+  AGENT_APILOGS_URL: http://agent-apilogs:8700
+  AGENT_APIEXPORT_URL: http://agent-apiexport:8700
+  AGENT_APICHECKS_URL: http://agent-apichecks:8700
+  AGENT_APIBATCH_URL: http://agent-apibatch:8700
 
 # One isolated execution environment per lab.
 x-agent: &agent
@@ -268,6 +278,55 @@ services:
 
   # Lab 13 (env-windows-probe) needs a Windows container host: see deploy/windows/.
 
+  # ------------------------------------------------------------------ API lab agents (one per lab)
+  agent-apiping:      # lab 14 rest-ping-path-target           (Automation API, /bin/sh = dash)
+    <<: *agent
+    hostname: api-probe-01
+    environment: { <<: *tokens, LAB_MODULE: api_ping_path, AGENT_NAME: api-probe-01 }
+
+  agent-apireport:   # lab 15 rest-report-nested-json          (dash)
+    <<: *agent
+    hostname: report-api-01
+    environment: { <<: *tokens, LAB_MODULE: api_report_export, AGENT_NAME: report-api-01 }
+
+  agent-apifiles:    # lab 16 rest-upload-path-filename        (BusyBox ash)
+    <<: *agent
+    build: { context: ., dockerfile: services/agent/Dockerfile.alpine, network: "${BUILD_NETWORK:-host}" }
+    image: nexaops-osci-lab/agent-alpine:1.0
+    pull_policy: missing
+    hostname: files-api-01
+    environment: { <<: *tokens, LAB_MODULE: api_file_ingest, AGENT_NAME: files-api-01 }
+
+  agent-apitrace:    # lab 17 rest-traceroute-content-type     (dash)
+    <<: *agent
+    hostname: trace-api-01
+    environment: { <<: *tokens, LAB_MODULE: api_traceroute, AGENT_NAME: trace-api-01 }
+
+  agent-apilogexport: # lab 18 rest-v1-log-export-find          (argv: find)
+    <<: *agent
+    hostname: logexport-api-01
+    environment: { <<: *tokens, LAB_MODULE: api_log_export, AGENT_NAME: logexport-api-01 }
+
+  agent-apilogs:     # lab 19 rest-log-cursor-file             (dash)
+    <<: *agent
+    hostname: logs-api-01
+    environment: { <<: *tokens, LAB_MODULE: api_log_cursor, AGENT_NAME: logs-api-01 }
+
+  agent-apiexport:   # lab 20 rest-host-export-fields-bash     (bash -c)
+    <<: *agent
+    hostname: export-api-01
+    environment: { <<: *tokens, LAB_MODULE: api_host_export, AGENT_NAME: export-api-01 }
+
+  agent-apichecks:   # lab 21 rest-check-method-override       (dash)
+    <<: *agent
+    hostname: synthetic-check-01
+    environment: { <<: *tokens, LAB_MODULE: api_synthetic_checks, AGENT_NAME: synthetic-check-01 }
+
+  agent-apibatch:    # lab 22 rest-batch-dns-blind             (dash)
+    <<: *agent
+    hostname: batch-api-01
+    environment: { <<: *tokens, LAB_MODULE: api_dns_batch, AGENT_NAME: batch-api-01 }
+
   # ------------------------------------------------------------------ tests (profile "test")
   agent-tests:
     <<: *agent
@@ -279,7 +338,7 @@ services:
     memswap_limit: 384m
     # Every test except the BusyBox edge probe's, which runs in the Alpine image below.
     command: ["python", "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", "/opt/nexaops/tests",
-              "--ignore=/opt/nexaops/tests/test_lab_edge.py"]
+              "--ignore=/opt/nexaops/tests/test_lab_edge.py", "--ignore=/opt/nexaops/tests/test_api_file_ingest.py"]
     environment: { <<: *tokens, AGENT_NAME: agent-tests, FLEET_HOST: web-01.nexaops.internal }
 
   agent-tests-alpine:
@@ -293,7 +352,8 @@ services:
     memswap_limit: 384m
     # The edge probe's lab (BusyBox ash) and the framework tests (sandbox, BusyBox audit wrappers, API).
     command: ["python", "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider",
-              "/opt/nexaops/tests/test_framework.py", "/opt/nexaops/tests/test_lab_edge.py"]
+              "/opt/nexaops/tests/test_framework.py", "/opt/nexaops/tests/test_lab_edge.py",
+              "/opt/nexaops/tests/test_api_file_ingest.py"]
     environment: { <<: *tokens, AGENT_NAME: agent-tests-alpine, FLEET_HOST: web-01.nexaops.internal }
 
   e2e:

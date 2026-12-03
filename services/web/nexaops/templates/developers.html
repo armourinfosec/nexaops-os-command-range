@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "_page.html" import header %}
+{% block title %}Developers{% endblock %}
+{% block header %}
+{% call header("Developers", [], "Automate NexaOps from scripts, pipelines and partner tools") %}{% endcall %}
+{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="card-head"><h2>Your API key</h2></div>
+  <p class="muted">Every interface below accepts your personal key. It carries your role ({{ current_user.role }}); keep it
+    out of shared scripts and tickets. It is also shown on <a href="{{ url_for('account.index') }}">My account</a>.</p>
+  <pre class="console" id="api-key">{{ api_key }}</pre>
+</section>
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head"><h2>Automation API (REST)</h2></div>
+    <dl class="kv">
+      <dt>Base URL</dt><dd><code>{{ base }}/api/v2</code></dd>
+      <dt>Reference</dt><dd><a href="{{ base }}/api/openapi.json"><code>/api/openapi.json</code></a> (OpenAPI 3.0)</dd>
+      <dt>Authentication</dt><dd><code>Authorization: Bearer &lt;API key&gt;</code></dd>
+    </dl>
+    <pre class="console">curl -H "Authorization: Bearer $NEXAOPS_API_KEY" {{ base }}/api/v2/hosts</pre>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>Ops console GraphQL</h2></div>
+    <dl class="kv">
+      <dt>Endpoint</dt><dd><code>{{ base }}/graphql</code> (POST JSON, or GET for queries)</dd>
+      <dt>Schema</dt><dd>by introspection</dd>
+      <dt>Authentication</dt><dd><code>Authorization: Bearer &lt;API key&gt;</code></dd>
+    </dl>
+    <pre class="console">curl -H "Authorization: Bearer $NEXAOPS_API_KEY" -H "Content-Type: application/json" \
+  -d '{"query": "{ hosts(site: \"FRA1\") { hostname status } }"}' {{ base }}/graphql</pre>
+  </section>
+</div>
+<section class="card">
+  <div class="card-head"><h2>Monitoring-agent integration (SOAP)</h2></div>
+  <p class="muted">Kept for older monitoring agents and partner tools. Authenticate with a WS-Security
+    <code>UsernameToken</code>: your user name ({{ current_user.username }}) and your API key as the password.</p>
+  <table class="table">
+    <thead><tr><th>Service</th><th>Endpoint</th><th>WSDL</th></tr></thead>
+    <tbody>
+    {% for s in soap_services %}
+      <tr><td><b>{{ s.title }}</b><div class="muted small">{{ s.description }}</div></td>
+        <td><code>/soap/{{ s.name }}</code></td>
+        <td><a href="{{ base }}/soap/{{ s.name }}?wsdl"><code>?wsdl</code></a></td></tr>
+    {% else %}
+      <tr><td colspan="3" class="muted">No SOAP services are enabled.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

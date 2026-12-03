@@ -1,0 +1,84 @@
+id: rest-log-cursor-file
+number: 19
+title: "Automation API: a forged pagination cursor"
+category: rest-api
+api: rest
+technique: file-based
+techniques: [pagination-cursor, base64url, json-tampering, double-quote-breakout, error-disclosure]
+difficulty: intermediate
+summary: >-
+  `GET /api/v2/logs/{source}/entries` pages through the archived daily log files with an opaque cursor. The
+  cursor is only base64url-encoded JSON naming the archive file and the next line. NexaOps decodes it and the
+  worker pastes the file name between double quotes into a `tail | head` command line for /bin/sh, so a
+  cursor rewritten by the client chooses what the shell runs.
+objective: "Read the archive signing key of `logs-api-01` (`conf/archive-signing.key`) through the log entries endpoint."
+application:
+  feature: Automation API — log archive entries
+  entry_point: /api/v2
+  route: /api/v2/logs/{source}/entries
+  method: GET
+  vulnerable_parameter: "cursor (query) → its JSON field file"
+  other_parameters: [source (path), limit (query), "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-apilogs
+  agent_hostname: logs-api-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-472, CWE-209]
+learning_objectives:
+  - "Recognise an \"opaque\" pagination token as encoded client-side state, decode it and re-encode a modified one."
+  - "Use base64url correctly: `-` and `_` instead of `+` and `/`, padding stripped."
+  - "Break out of a double-quoted word in a shell command, and know that `$( )` runs even inside double quotes."
+  - "Use error messages as an oracle to learn the command line and the files around it."
+  - "Explain why server state handed to the client must be signed or kept on the server."
+prerequisites:
+  - "Lab 1 (command separators) and lab 4 (file names in shell commands) help."
+  - "curl, python3 or any base64url tool, and your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: returned-value
+  condition: >-
+    A `logs.entries` response from `logs-api-01` — a page of entries or its error message — contains the
+    current archive signing key (`ask-…`, rotated on every reset) while the worker uses its vulnerable
+    implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent`, re-seed the log archive and its index, and generate a new archive signing key."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/api_log_cursor.py::secure_entries
+  summary: >-
+    Accepts the cursor's file only if it is listed in the archive index for the requested source and reads
+    the lines in Python, so no file name ever reaches a shell or names a file outside the archive.
+code:
+  module: api_log_cursor
+  vulnerable: vulnerable_entries
+  secure: secure_entries
+source_to_sink:
+  - "`GET /api/v2/logs/application/entries?limit=5` answers with `next_cursor`, base64url of `{\"file\":\"application-2026-11-30.log\",\"offset\":6}`."
+  - "The client decodes it, replaces `file` with `x\";cd conf;cat archive-signing.key;\"` and re-encodes it."
+  - "`decode_cursor()` in NexaOps checks only that `file` is a string and `offset` an integer, and forwards both to `logs-api-01` as `logs.entries`."
+  - "`vulnerable_entries()` rejects `/` in the name, then formats `tail -n +{offset} \"archive/{file}\" | head -n {limit}`."
+  - "`ctx.shell()` runs it with `/bin/sh -c`: the quote closes the file name, `;` starts `cd conf` and `cat archive-signing.key`, and their output becomes the page's entries."
+root_cause: >-
+  The cursor carries server state — which file to read — to the client and back without any integrity
+  protection, and the worker trusts that file name enough to build a shell command line from it. Encoding is
+  not protection: anyone can decode base64url JSON. Quoting is not protection either: the value can contain
+  the closing quote.
+remediation:
+  - "Keep pagination state on the server (a random cursor id), or sign it (HMAC) and verify before use."
+  - "Treat a decoded cursor as untrusted input: the file must be one of the archive's files for that source."
+  - "Read files natively, or run programs with an argument vector (`[\"tail\", \"-n\", f\"+{n}\", \"--\", path]`), never through a shell."
+  - "Do not return raw tool errors to API clients; they describe the command line and the files around it."
+hints:
+  - "Fetch a page with `limit=5` and decode its `next_cursor` (base64url, padding removed). What does the server trust you to send back?"
+  - "Re-encode a cursor whose `file` is `nope.log`. The error tells you the program and the exact command-line shape."
+  - "The file name sits between double quotes. A cursor with `\"file\": \"x\\\";ls;\\\"\"` lists the worker's folder; `conf` is next to `archive`."
+regression_test: services/agent/tests/test_api_log_cursor.py
+availability:
+  requires: linux-docker

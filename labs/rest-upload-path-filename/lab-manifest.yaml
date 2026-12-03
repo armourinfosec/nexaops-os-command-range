@@ -1,0 +1,80 @@
+id: rest-upload-path-filename
+number: 16
+title: "Automation API: a raw upload named in the path"
+category: rest-api
+api: rest
+technique: file-based
+techniques: [put-raw-body, path-parameter, percent-encoding, file-name-injection, busybox-ash]
+difficulty: beginner
+summary: >-
+  Scripts drop files into the NexaOps intake inbox with `PUT /api/v2/files/{name}`: the raw request body is the
+  file and the last path segment is its name. The intake service on a minimal Alpine worker stores the file
+  under that name and runs its checksum and size checks with BusyBox tools, the name pasted between double
+  quotes into the command line. The checks' output comes back in the JSON answer.
+objective: "Make the intake service `files-api-01` execute `id` through the name of a file you upload."
+application:
+  feature: Automation API — file intake
+  entry_point: /api/v2
+  route: /api/v2/files/{name}
+  method: PUT
+  vulnerable_parameter: name (path)
+  other_parameters: ["raw body (Content-Type: application/octet-stream)", "GET /api/v2/files",
+                     "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-apifiles
+  agent_hostname: files-api-01
+  environment: "Linux container — Alpine Linux (python:3.12-alpine), BusyBox userland, no bash"
+  operating_system: linux
+  shell: "/bin/sh → BusyBox 1.37 ash"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-73]
+learning_objectives:
+  - "Send a raw file with `PUT` and `application/octet-stream` instead of a JSON or multipart body."
+  - "Recognise that a resource name in the URL path is user input like any form field."
+  - "Percent-encode a double quote (`%22`) and a semicolon (`%3B`) so the name survives the URL."
+  - "Explain why an allowlisted name and native checksum code remove the bug."
+prerequisites:
+  - "Lab 5 (file names reaching a shell) and lab 14 (API key, path parameters)."
+  - "curl (`--data-binary`) or any HTTP client that can send a raw body with PUT."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `files-api-01` records `id` running inside a `files.ingest` operation while the worker
+    uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent`: the inbox is re-seeded with three files; the audit log is cleared."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/api_file_ingest.py::secure_ingest
+  summary: >-
+    Accepts the name only if it is a plain file name (letters, digits, dots, dashes and underscores, not
+    starting with a dot or dash) and computes the SHA-256 checksum and size in Python, so the name is never
+    part of a command line.
+code:
+  module: api_file_ingest
+  vulnerable: vulnerable_ingest
+  secure: secure_ingest
+source_to_sink:
+  - "The client calls `PUT /api/v2/files/x%22%3Bid%3B%22` with the file as a raw `application/octet-stream` body."
+  - "Werkzeug percent-decodes the path; the route variable `name` is `x\";id;\"`."
+  - "NexaOps base64-encodes the body and forwards it with `name` to `files-api-01` as `files.ingest`."
+  - "`vulnerable_ingest()` stores the file, then formats `sha256sum \"inbox/{name}\" && wc -c \"inbox/{name}\"` and runs it with BusyBox `/bin/sh -c`."
+root_cause: >-
+  The name of a resource taken from the URL path is treated as a trusted file name and concatenated into a shell
+  command line. Double quotes keep spaces together but end at the next quote, and `$( )` works inside them.
+remediation:
+  - "Validate resource names against an allowlist and reject everything else (`400`), before storing anything."
+  - "Compute checksums and sizes with library code (`hashlib`, `len`) instead of command-line tools."
+  - "Store uploads under names the service controls, and keep the caller's name as metadata."
+hints:
+  - "Read /api/openapi.json: which operation takes a file name from the URL path and the file as the raw body?"
+  - "The answer lists the `checks` the intake ran on your file. Which shell tools print lines like those?"
+  - "`%22` is a double quote and `%3B` a semicolon. Try `PUT /api/v2/files/x%22%3Bid%3B%22`."
+regression_test: services/agent/tests/test_api_file_ingest.py
+availability:
+  requires: linux-docker

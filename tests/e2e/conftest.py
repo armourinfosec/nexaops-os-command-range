@@ -132,6 +132,78 @@ class Academy:
         raise AssertionError(f"{lab_id}: no new operation within {timeout}s: {state}")
 
 
+GATEWAY = os.environ.get("GATEWAY_APP_URL", "http://gateway:8480").rstrip("/")
+SOAP11 = "http://schemas.xmlsoap.org/soap/envelope/"
+SOAP12 = "http://www.w3.org/2003/05/soap-envelope"
+WSSE = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"
+WSU = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd"
+
+
+class Api:
+    """A NexaOps user's API key, used as a developer uses it: copied from My account, sent to the NexaOps port
+    (the gateway) — REST and GraphQL with a Bearer header, SOAP with a WS-Security UsernameToken."""
+
+    def __init__(self, nexaops: NexaOps):
+        match = re.search(r'id="api-key">(nxo_live_[0-9a-f]{32})<', nexaops.get("/account").text)
+        assert match, "no API key on the account page"
+        self.key = match.group(1)
+        self.username = nexaops.username
+        self.s = requests.Session()
+
+    def request(self, method: str, path: str, auth: bool = True, **kw):
+        kw.setdefault("timeout", 60)
+        headers = dict(kw.pop("headers", {}) or {})
+        if auth:
+            headers.setdefault("Authorization", f"Bearer {self.key}")
+        return self.s.request(method, GATEWAY + path, headers=headers, **kw)
+
+    def get(self, path: str, **kw):
+        return self.request("GET", path, **kw)
+
+    def post(self, path: str, **kw):
+        return self.request("POST", path, **kw)
+
+    def graphql(self, query: str, variables: dict | None = None, path: str = "/graphql", **kw):
+        return self.post(path, json={"query": query, "variables": variables or {}}, **kw)
+
+    def envelope(self, namespace: str, body: str, version: str = "1.1", created: str | None = None,
+                 username: str | None = None, password: str | None = None) -> str:
+        env = SOAP12 if version == "1.2" else SOAP11
+        stamp = f"<wsu:Created>{created}</wsu:Created>" if created is not None else ""
+        return (f'<soapenv:Envelope xmlns:soapenv="{env}" xmlns:t="{namespace}" xmlns:wsse="{WSSE}" '
+                f'xmlns:wsu="{WSU}"><soapenv:Header><wsse:Security><wsse:UsernameToken>'
+                f"<wsse:Username>{username or self.username}</wsse:Username>"
+                f'<wsse:Password Type="PasswordText">{password or self.key}</wsse:Password>{stamp}'
+                f"</wsse:UsernameToken></wsse:Security></soapenv:Header><soapenv:Body>{body}</soapenv:Body>"
+                f"</soapenv:Envelope>")
+
+    def soap(self, service: str, namespace: str, body: str, action: str = "", version: str = "1.1",
+             raw: str | None = None, **kw):
+        data = raw if raw is not None else self.envelope(namespace, body, version, **kw)
+        if version == "1.2":
+            headers = {"Content-Type": f'application/soap+xml; charset=utf-8; action="{action}"'}
+        else:
+            headers = {"Content-Type": "text/xml; charset=utf-8", "SOAPAction": f'"{action}"'}
+        return self.request("POST", f"/soap/{service}", auth=False, data=data.encode(), headers=headers)
+
+
+def secure_then_restore(academy, lab_id, replay, still_works=None, settle=None):
+    """Replay a lab's exploit against its secure build (it must not solve the lab, and the feature must still
+    work), then leave the lab reset in vulnerable mode."""
+    academy.fresh(lab_id, "secure")
+    try:
+        before = academy.status(lab_id).get("operations") or 0
+        replay()
+        if settle:
+            settle(before)
+        state = academy.status(lab_id)
+        assert not state["agent_solved"], f"{lab_id}: secure implementation was exploited: {state['evidence']}"
+        if still_works:
+            still_works()
+    finally:
+        academy.fresh(lab_id, "vulnerable")
+
+
 @pytest.fixture(scope="session")
 def operator() -> NexaOps:
     return NexaOps("marcus.chen")
@@ -145,3 +217,13 @@ def admin() -> NexaOps:
 @pytest.fixture(scope="session")
 def academy() -> Academy:
     return Academy()
+
+
+@pytest.fixture(scope="session")
+def api(operator) -> Api:
+    return Api(operator)
+
+
+@pytest.fixture(scope="session")
+def admin_api(admin) -> Api:
+    return Api(admin)

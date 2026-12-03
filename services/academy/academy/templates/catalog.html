@@ -75,6 +75,7 @@
       <p>{{ c.summary | inline }}</p>
       <div class="meta">
         <span class="badge b-cat">{{ lab.category_title }}</span>
+        {% if lab.is_api %}<span class="badge b-cat">{{ lab.technique_title }}</span>{% endif %}
         <span class="badge b-{{ lab.difficulty }}">{{ lab.difficulty | capitalize }}</span>
         <span class="badge b-cwe">{{ lab.cwe.primary }}</span>
         <span class="badge b-cat">{{ c.shell }}</span>

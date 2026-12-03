@@ -1,0 +1,78 @@
+id: rest-ping-path-target
+number: 14
+title: "Automation API: a ping target in the URL path"
+category: rest-api
+api: rest
+technique: basic
+techniques: [path-parameter, percent-encoding, command-separators, visible-output]
+difficulty: beginner
+summary: >-
+  The NexaOps Automation API lets scripts ping a host from the core datacenter with
+  `GET /api/v2/diagnostics/ping/{target}`. The web tier percent-decodes the path segment and the probe
+  pastes it into a ping command line for /bin/sh, so an encoded separator in the URL starts a second
+  command whose output comes back in the JSON response.
+objective: "Make the Automation API probe `api-probe-01` execute `whoami` through the ping endpoint."
+application:
+  feature: Automation API — diagnostics ping
+  entry_point: /api/v2
+  route: /api/v2/diagnostics/ping/{target}
+  method: GET
+  vulnerable_parameter: target (path)
+  other_parameters: [count (query), "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-apiping
+  agent_hostname: api-probe-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: []
+learning_objectives:
+  - "Find an API's operations and parameters in its OpenAPI document and authenticate with an API key."
+  - "Put a payload into a URL path segment, percent-encoding the characters a URL cannot carry raw."
+  - "Recognise that the server decodes `%3B`, `%7C`, `%26` and `%0A` before the value reaches a shell."
+  - "Explain why validating the path parameter and running ping with an argument vector removes the bug."
+prerequisites:
+  - "curl or any HTTP client (Postman, Burp Suite)."
+  - "Your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `api-probe-01` records `whoami` running inside an `api.ping` operation while the
+    worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it; the audit log is cleared."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/api_ping_path.py::secure_ping
+  summary: >-
+    Accepts the target only if it is an IP address or an RFC 1123 host name and runs
+    `["ping", "-c", n, "-W", "2", "--", target]` as an argument vector, so no shell ever parses it.
+code:
+  module: api_ping_path
+  vulnerable: vulnerable_ping
+  secure: secure_ping
+source_to_sink:
+  - "The client calls `GET /api/v2/diagnostics/ping/127.0.0.1%3Bwhoami` with its API key."
+  - "Werkzeug percent-decodes the path; the route variable `target` is `127.0.0.1;whoami`."
+  - "NexaOps forwards `target` unchanged to `api-probe-01` as an `api.ping` operation."
+  - "`vulnerable_ping()` formats `ping -c {count} -W 2 {target}` and `ctx.shell()` runs it with `/bin/sh -c`."
+root_cause: >-
+  A value taken from the URL path is treated as trusted text and concatenated into a shell command line.
+  Encoding in the URL does not protect anything: the web tier decodes it before the application sees it.
+remediation:
+  - "Validate path parameters as strictly as body fields: here, an IP address or host name, full match."
+  - "Run ping with an argument list (no shell) and put `--` before the target."
+  - "Describe the parameter's pattern in the OpenAPI document and enforce it server-side, not only in clients."
+hints:
+  - "Read /api/openapi.json: which endpoint takes a host name from the path?"
+  - "The server decodes the path before using it. `%3B` is `;` and `%0A` is a newline."
+  - "Call `/api/v2/diagnostics/ping/127.0.0.1%3Bwhoami?count=1` with your key and read the last output line."
+regression_test: services/agent/tests/test_api_ping_path.py
+availability:
+  requires: linux-docker

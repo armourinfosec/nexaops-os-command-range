@@ -1,0 +1,82 @@
+id: rest-v1-log-export-find
+number: 18
+title: "Automation API: the retired v1 log export"
+category: rest-api
+api: rest
+technique: argument-injection
+techniques: [api-versioning, retired-endpoint, openapi-discovery, find-exec, argument-vector]
+difficulty: intermediate
+summary: >-
+  The current Automation API selects log files for export with two typed settings. Its v1 predecessor was
+  retired in 2025, but `GET /api/v1/logs/export?filter=...` still answers: the worker splits the free-text
+  filter on spaces and passes every word to `find` as an argument. No shell is involved, yet find's own
+  expression language has actions, and `-exec` runs any program.
+objective: "Make the log export service `logexport-api-01` execute `id` through the retired v1 log export."
+application:
+  feature: Automation API — log export (v1, retired)
+  entry_point: /api/v2
+  route: /api/v1/logs/export
+  method: GET
+  vulnerable_parameter: filter (query, v1 only)
+  other_parameters: ["v2: pattern, older_than_days (query)", "X-API-Key or Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-apilogexport
+  agent_hostname: logexport-api-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "none — execve() with str.split() arguments (GNU findutils 4.10); find -exec execs the program directly"
+  invocation: argv-split
+cwe:
+  primary: CWE-78
+  related: [CWE-88, CWE-1059]
+learning_objectives:
+  - "Look for older API versions that are still served: version numbers in paths, retirement notes, a v1 reference."
+  - "Compare the same feature across versions and spot the one that accepts free text."
+  - "Inject find predicates and actions (`-exec`, `-execdir`) when a value is split into arguments — no shell needed."
+  - "Explain why retiring an API means removing the route, and why a grammar for filters beats pass-through."
+prerequisites:
+  - "Lab 6 or 7 (argument injection without a shell) helps."
+  - "curl or any HTTP client, and your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `logexport-api-01` records `id` running inside a `logs.export.v1` operation (the
+    retired v1 endpoint) while the worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed the service logs and their ages; the audit log is cleared."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/api_log_export.py::secure_export_v1
+  summary: >-
+    Parses the v1 filter against a small grammar — only the tests `-name`, `-iname`, `-mtime`, `-size` and
+    `-type f`, each followed by an operand of the expected shape — and rejects everything else, so no action,
+    operator or option ever reaches find.
+code:
+  module: api_log_export
+  vulnerable: vulnerable_export_v1
+  secure: secure_export_v1
+source_to_sink:
+  - "The v2 reference (`/api/openapi.json`) says v1 was retired and that its reference stays at `/api/v1/openapi.json`."
+  - "The client calls `GET /api/v1/logs/export?filter=-name%20api.log%20-exec%20id%20%3B` with its API key."
+  - "NexaOps still routes v1 and forwards `filter` unchanged to `logexport-api-01` as a `logs.export.v1` operation."
+  - "`vulnerable_export_v1()` runs `[\"find\", \"logs\", \"-type\", \"f\", *filter.split()]` with `ctx.run()` (execve, no shell)."
+  - "find evaluates `-exec id ;` for every file named api.log and starts `id`; its output becomes the `files` list."
+root_cause: >-
+  A retired API version was left running, and its filter is passed to find word by word. Avoiding the shell
+  removes shell metacharacters from the picture, but not the program's own options: find's expression can
+  execute programs, so whoever controls its arguments controls what it runs.
+remediation:
+  - "Retire old API versions for real: remove the routes (or answer 410 Gone), do not just drop them from the documentation."
+  - "Keep one implementation per feature so a fix in v2 reaches every version still served."
+  - "Never pass user text as a program's argument list; parse it into an allowlisted grammar (here: a few tests with checked operands)."
+  - "Where a value must follow an option, put it in the option's own operand and end options with `--`."
+hints:
+  - "Read the description in /api/openapi.json. Is v1 really gone? Where is its reference?"
+  - "Compare `/v2/logs/exports` with the v1 log export: which one takes free text, and which program understands `-name *.log -mtime -7`?"
+  - "find can run a program for each file it matches. Try the filter `-name api.log -exec id ;` on `/api/v1/logs/export`."
+regression_test: services/agent/tests/test_api_log_export.py
+availability:
+  requires: linux-docker

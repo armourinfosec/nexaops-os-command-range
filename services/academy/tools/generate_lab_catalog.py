@@ -29,6 +29,12 @@ def cell(text: str) -> str:
     return str(text).replace("|", "\\|").replace("\n", " ")
 
 
+def category(d: dict) -> str:
+    """The category title; an API lab adds the command injection category it teaches."""
+    title = CATEGORIES[d["category"]][0]
+    return f"{title} · {CATEGORIES[d['technique']][0]}" if d.get("technique") else title
+
+
 def render(catalog: Catalog) -> str:
     out = [
         "# Lab catalog",
@@ -46,7 +52,7 @@ def render(catalog: Catalog) -> str:
         d = lab.data
         cwe = ", ".join([d["cwe"]["primary"], *d["cwe"]["related"]])
         out.append(
-            f"| {d['number']} | [{cell(d['title'])}](#{d['id']}) | {CATEGORIES[d['category']][0]} | "
+            f"| {d['number']} | [{cell(d['title'])}](#{d['id']}) | {category(d)} | "
             f"{d['difficulty'].capitalize()} | `{d['application']['route']}` · {cell(d['application']['vulnerable_parameter'])} | "
             f"{cell(d['execution']['shell'])} · {d['execution']['operating_system']} | {cwe} | "
             f"{COMPLETION[d['completion']['type']]} |")
@@ -54,7 +60,9 @@ def render(catalog: Catalog) -> str:
     for key, (title, blurb) in CATEGORIES.items():
         members = [lab for lab in catalog.labs if lab.category == key]
         names = ", ".join(f"{lab.number}" for lab in members) or "—"
-        out.append(f"- **{title}** ({blurb.rstrip('.')}) — labs {names}")
+        taught = [lab for lab in catalog.labs if lab.data.get("technique") == key]
+        api = f"; through an API: labs {', '.join(str(lab.number) for lab in taught)}" if taught else ""
+        out.append(f"- **{title}** ({blurb.rstrip('.')}) — labs {names}{api}")
     out.append("")
     for lab in catalog.labs:
         d = lab.data
@@ -62,7 +70,7 @@ def render(catalog: Catalog) -> str:
             f'<a id="{d["id"]}"></a>',
             f"## {d['number']}. {d['title']}",
             "",
-            f"`{d['id']}` · {CATEGORIES[d['category']][0]} · **{d['difficulty'].capitalize()}** · "
+            f"`{d['id']}` · {category(d)} · **{d['difficulty'].capitalize()}** · "
             f"{d['cwe']['primary']}{''.join(', ' + r for r in d['cwe']['related'])}",
             "",
             d["summary"],
@@ -72,6 +80,7 @@ def render(catalog: Catalog) -> str:
             "| | |",
             "|---|---|",
             f"| Feature | {d['application']['feature']} (`{d['application']['method']} {d['application']['route']}`) |",
+            *([f"| API | {lab.api_label} · entry point `{d['application']['entry_point']}` |"] if lab.is_api else []),
             f"| Vulnerable parameter | {cell(d['application']['vulnerable_parameter'])} |",
             f"| Account | `{lab.account_user}` ({d['application']['account']}) |",
             f"| Worker | `{d['execution']['agent']}` ({d['execution']['agent_hostname']}) |",

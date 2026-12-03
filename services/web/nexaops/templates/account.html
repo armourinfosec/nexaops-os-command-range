@@ -29,6 +29,12 @@
   </section>
 </div>
 <section class="card">
+  <div class="card-head"><h2>API access</h2><a class="btn btn-secondary" href="{{ url_for('developers.index') }}">Developers</a></div>
+  <p class="muted">Your personal key for the Automation API, the ops console GraphQL and the monitoring-agent SOAP
+    services. It acts with your role.</p>
+  <pre class="console" id="api-key">{{ api_key }}</pre>
+</section>
+<section class="card">
   <div class="card-head"><h2>Your recent activity</h2></div>
   {% if activity %}
   <ul class="activity">{% for e in activity %}<li><span class="code-chip">{{ e.action }}</span><div>{{ e.target }}<div class="muted small">{{ e.ts|ago }}{% if e.ip %} · {{ e.ip }}{% endif %}</div></div></li>{% endfor %}</ul>

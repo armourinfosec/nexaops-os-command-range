@@ -1,0 +1,83 @@
+id: rest-traceroute-content-type
+number: 17
+title: "Automation API: traceroute through a legacy content type"
+category: rest-api
+api: rest
+technique: basic
+techniques: [content-type-switching, schema-validation-bypass, xml-body, form-body, command-separators]
+difficulty: intermediate
+summary: >-
+  `POST /api/v2/diagnostics/traceroute` traces the route to a host. NexaOps checks JSON bodies against the
+  operation's OpenAPI schema, whose `target` pattern allows only letters, digits, dots and dashes. The same
+  endpoint still accepts the form and XML bodies of older monitoring clients, and those are not checked. The
+  probe trusts the API layer and pastes `target` into a traceroute command line for /bin/sh.
+objective: >-
+  Make the traceroute probe `trace-api-01` execute `whoami` through the traceroute endpoint, past the
+  schema check.
+application:
+  feature: Automation API — diagnostics traceroute
+  entry_point: /api/v2
+  route: /api/v2/diagnostics/traceroute
+  method: POST
+  vulnerable_parameter: target (form field or XML element)
+  other_parameters: [max_hops, "Content-Type: application/json | application/x-www-form-urlencoded | application/xml",
+                     "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-apitrace
+  agent_hostname: trace-api-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-1287]
+learning_objectives:
+  - "Read the content types an operation accepts in its OpenAPI document."
+  - "Recognise that schema validation which keys on the content type only protects that content type."
+  - "Resend the same fields as a URL-encoded form and as XML to reach code the JSON check guards."
+  - "Explain why the service must validate its own input whatever the API layer did."
+prerequisites:
+  - "Lab 1 (command separators) and lab 14 (API key, OpenAPI document)."
+  - "curl or a proxy (Burp Suite, ZAP) that can change the Content-Type of a request."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `trace-api-01` records `whoami` running inside an `api.traceroute` operation while the
+    worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it; the audit log is cleared."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/api_traceroute.py::secure_traceroute
+  summary: >-
+    The probe validates `target` itself (an IP address or an RFC 1123 host name, full match) whatever the
+    content type was, and runs `["traceroute", "-n", "-m", n, "-w", "1", "-q", "1", "--", target]` as an
+    argument vector, so no shell ever parses it.
+code:
+  module: api_traceroute
+  vulnerable: vulnerable_traceroute
+  secure: secure_traceroute
+source_to_sink:
+  - "The client sends `POST /api/v2/diagnostics/traceroute` with `Content-Type: application/x-www-form-urlencoded` and `target=127.0.0.1%3Bwhoami`."
+  - "NexaOps validates bodies against the schema only when they are JSON; the form body is read as it is."
+  - "NexaOps forwards `target` (`127.0.0.1;whoami`) to `trace-api-01` as an `api.traceroute` operation."
+  - "`vulnerable_traceroute()` formats `traceroute -n -m {hops} -w 1 -q 1 {target}` and `ctx.shell()` runs it with `/bin/sh -c`."
+root_cause: >-
+  Input validation lives in one representation of the request (JSON) while the endpoint accepts others, and the
+  service behind it relies on that validation instead of checking its own input before building a shell
+  command line.
+remediation:
+  - "Validate the parsed values, after decoding, the same way for every accepted content type — or stop accepting the legacy ones."
+  - "Validate again in the service that uses the value: an IP address or host name, full match."
+  - "Run traceroute with an argument list (no shell) and put `--` before the target."
+hints:
+  - "In /api/openapi.json, look at every content type `POST /v2/diagnostics/traceroute` accepts, and at the description."
+  - "A JSON body with `127.0.0.1;whoami` answers `422`. Which content types are not described by a schema?"
+  - "Send the same `target` as a form: `curl --data-urlencode 'target=127.0.0.1;whoami'`."
+regression_test: services/agent/tests/test_api_traceroute.py
+availability:
+  requires: linux-docker

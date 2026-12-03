@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src=".github/banner.png" alt="NexaOps OS Command Injection Training Range — 13 hands-on OS command injection labs in a realistic IT operations platform, each backed by its own isolated worker container" width="100%">
+  <img src=".github/banner.png" alt="NexaOps OS Command Injection Training Range — 22 hands-on OS command injection labs in a realistic IT operations platform, each backed by its own isolated worker container" width="100%">
 </p>
 
 # NexaOps — OS Command Injection Training Range
@@ -62,6 +62,10 @@ hostnames and addresses that are not on this machine. The Academy's links follow
 
 ## Labs
 
+22 labs: 13 through NexaOps' pages and 9 through its REST API (see [API labs](#api-labs)).
+
+### Command injection labs
+
 | # | Lab | Category | Level | NexaOps feature |
 |---|---|---|---|---|
 | 1 | Network diagnostics: command separators | Basic | Beginner | Network diagnostics |
@@ -78,6 +82,22 @@ hostnames and addresses that are not on this machine. The Academy's links follow
 | 12 | Log search: Linux shell quoting tricks and leaked environment | Environment | Intermediate | Log search |
 | 13 | Windows site probe: cmd.exe separators a Linux filter misses | Environment | Advanced | Diagnostics from a Windows probe (Windows container host only) |
 
+### REST API labs
+
+Category **REST API**; the technique is the command injection category the lab teaches.
+
+| # | Lab | Technique | Level | Endpoint |
+|---|---|---|---|---|
+| 14 | Automation API: a ping target in the URL path | Basic | Beginner | `GET /api/v2/diagnostics/ping/{target}` |
+| 15 | Automation API: report export from a nested JSON body | Output redirection | Beginner | `POST /api/v2/reports` |
+| 16 | Automation API: a raw upload named in the path | File-based | Beginner | `PUT /api/v2/files/{name}` |
+| 17 | Automation API: traceroute through a legacy content type | Basic | Intermediate | `POST /api/v2/diagnostics/traceroute` |
+| 18 | Automation API: the retired v1 log export | Argument injection | Intermediate | `GET /api/v1/logs/export` |
+| 19 | Automation API: a forged pagination cursor | File-based | Intermediate | `GET /api/v2/logs/{source}/entries` |
+| 20 | Automation API: field selection in a bash export | Environment | Advanced | `GET /api/v2/hosts/export` |
+| 21 | Automation API: a synthetic check saved through a method override | Second-order | Advanced | `PATCH /api/v2/checks/{id}` + `POST /api/v2/checks/{id}/run` |
+| 22 | Automation API: a lookup queued through the batch endpoint | Blind | Advanced | `POST /api/v2/batch` |
+
 Each lab has:
 - a manifest (`labs/<id>/lab-manifest.yaml`) with its objective, prerequisites, completion condition, reset
   procedure and CWE;
@@ -93,13 +113,32 @@ Labs are validated by observed behaviour, never by matching payload strings. Evi
 
 Full catalog: [docs/lab-catalog.md](docs/lab-catalog.md).
 
+## API labs
+
+NexaOps has an API for scripts beside its pages, on the same port (8480, through the gateway). Every call
+needs an API key: sign in, then copy it from **Developers** or **My account → API access**, and send it as
+`Authorization: Bearer <key>` (or `X-API-Key: <key>`).
+
+| API | Base URL | Reference |
+|---|---|---|
+| REST (Automation API v2) | `http://localhost:8480/api/v2` | OpenAPI 3: `http://localhost:8480/api/openapi.json` |
+
+```bash
+export NEXAOPS_API_KEY=nxo_live_...     # from Developers
+curl -s -H "Authorization: Bearer $NEXAOPS_API_KEY" http://localhost:8480/api/v2/me
+```
+
+Each API lab runs its commands in its own worker container, hardened like the others, and is solved, reset and
+switched to Secure from the Academy in the same way. Its lab page names the API and its entry point.
+
 ## How it is built
 
 ```
 Browser ─127.0.0.1:8480─► gateway (nginx) ─► web (NexaOps, Flask) ──┐          ┌─► agent-diag, agent-dns, agent-monitor, agent-report,
 Browser ─127.0.0.1:8490─► gateway (nginx) ─► academy (Flask) ───────┤  labnet  ├─► agent-media, agent-convert, agent-backup, agent-logproc,
                                              scheduler ─────────────┘ internal ├─► agent-jobs, agent-maint, agent-logsearch (Debian: dash/bash)
-                                             fleet (simulated servers)         └─► agent-edge (Alpine: BusyBox ash)
+                                             fleet (simulated servers)         ├─► agent-edge (Alpine: BusyBox ash)
+                                                                               └─► agent-api* (one per API lab)
 ```
 
 - **One gateway publishes both ports.** nginx serves NexaOps on 8480 and the Academy on 8490, on
@@ -160,20 +199,20 @@ Content-Security-Policy, and the script and its stylesheet are same-origin files
 
 This starts a throwaway copy of the range and runs every suite where it can run:
 - the launcher tests (18, on the host);
-- the agents' regression tests: 99 in the Debian worker image and 18 in the Alpine (BusyBox) image, each
+- the agents' regression tests: 173 in the Debian worker image and 27 in the Alpine (BusyBox) image, each
   image running its own labs;
-- the NexaOps tests (48) and the Academy tests (38; the shared templates are mounted read-only);
-- 65 end-to-end tests (plus a check that the solve-notification switch survives an Academy restart) and
+- the NexaOps tests (89) and the Academy tests (39; the shared templates are mounted read-only);
+- 79 end-to-end tests (plus a check that the solve-notification switch survives an Academy restart) and
   5 browser tests in a real headless Chromium (the NexaOps pill on the first launch only; a later tab still
   gets the toast and banner; picking On or Off in the pill sets the switch and the pill goes, also after a
   reload, and after On a solve still shows the toast and banner).
-  They solve every Linux lab through the real NexaOps routes, replay each payload in
+  They solve every Linux lab through the real NexaOps routes and API, replay each payload in
   secure mode, check roles and the absence of training wording in NexaOps, and verify that injected
   commands cannot leave the lab network.
 
 It ends with one line across all suites, `TOTAL: <n> passed, <n> failed, <n> skipped`, and exits 0 only when
 nothing failed and nothing was skipped (a crashed suite counts as a failure). On Linux it currently ends with
-`TOTAL: 293 passed, 0 failed, 0 skipped`.
+`TOTAL: 432 passed, 0 failed, 0 skipped`.
 
 Tests that belong to another platform are **selected out, not skipped**. Lab 13's
 `services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami` is marked `windows`. It needs a Windows

@@ -1,0 +1,83 @@
+id: rest-check-method-override
+number: 21
+title: "Automation API: a synthetic check saved through a method override"
+category: rest-api
+api: rest
+technique: second-order
+techniques: [second-order, stored-input, x-http-method-override, schema-validation-bypass, visible-output]
+difficulty: advanced
+summary: >-
+  The Automation API keeps synthetic TCP checks that `POST /api/v2/checks/{id}/run` runs on demand.
+  `PATCH /api/v2/checks/{id}` checks the new host against the OpenAPI schema, but the API also accepts the
+  same update as `POST` with `X-HTTP-Method-Override: PATCH` for clients behind restrictive proxies, and the
+  schema check only runs when the method on the wire is the documented one. A host saved that way is stored
+  as sent and pasted into an `nc` command line for /bin/sh the next time the check runs.
+objective: >-
+  Store a synthetic check whose host makes `synthetic-check-01` execute `whoami` when the check is run later.
+application:
+  feature: Automation API — synthetic checks
+  entry_point: /api/v2
+  route: /api/v2/checks/{id} (stored) → /api/v2/checks/{id}/run (executed)
+  method: "POST + X-HTTP-Method-Override: PATCH, then POST"
+  vulnerable_parameter: host (JSON body)
+  other_parameters: [id (path), port, name, enabled, "X-HTTP-Method-Override", "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-apichecks
+  agent_hostname: synthetic-check-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-20, CWE-650]
+learning_objectives:
+  - "Read an OpenAPI document for the validation an endpoint promises (pattern, type, additionalProperties)."
+  - "Use `X-HTTP-Method-Override` to send a documented PATCH as POST, and notice which checks follow the method."
+  - "Store a payload with one request and trigger it with another (second-order injection)."
+  - "Explain why a worker must validate stored data where it uses it, not trust an earlier layer."
+prerequisites:
+  - "curl or any HTTP client (Postman, Burp Suite)."
+  - "Your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `synthetic-check-01` records `whoami` running inside a `checks.run` operation (the
+    later run of a stored check, not the update that stored it) while the worker uses its vulnerable
+    implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed the four synthetic checks (101-104); the audit log is cleared."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/api_synthetic_checks.py::secure_run
+  summary: >-
+    The runner accepts a host only if it is an IP address or an RFC 1123 host name, both when a check is
+    stored and again when it runs, and runs `["nc", "-z", "-w", "2", "--", host, port]` as an argument vector.
+code:
+  module: api_synthetic_checks
+  vulnerable: vulnerable_run
+  secure: secure_run
+source_to_sink:
+  - "The client sends `POST /api/v2/checks/102` with `X-HTTP-Method-Override: PATCH` and `{\"host\": \"127.0.0.1 22;whoami #\"}`."
+  - "The override middleware routes it as PATCH but keeps the wire method POST; the schema check runs only when the wire method is PATCH, so it is skipped."
+  - "`update_synthetic_check()` forwards the host to `synthetic-check-01`; `vulnerable_update()` stores it in `checks/checks.json`."
+  - "Later, `POST /api/v2/checks/102/run` calls `vulnerable_run()`, which formats `nc -z -w 2 {host} {port}` and runs it with `/bin/sh -c`."
+root_cause: >-
+  Validation is tied to one way of reaching the operation (the documented method) instead of to the data,
+  and the runner trusts what it stored because "the API already validated it". Any second path to the same
+  update — a method override, an import, an older API version — then stores unchecked input that a later
+  operation executes.
+remediation:
+  - "Validate the request body in the operation itself, whatever method or route delivered it."
+  - "Validate stored values again where they are used; stored data is still user input."
+  - "Run nc (or a native socket connect) with an argument list and `--`, never through a shell."
+hints:
+  - "Read /api/openapi.json: what does PATCH /v2/checks/{id} accept, and how can clients that cannot send PATCH call it?"
+  - "A PATCH with `;` in the host gets 422. Does the same body get 422 when sent as POST with `X-HTTP-Method-Override: PATCH`?"
+  - "Nothing happens when the check is saved. Run it with `POST /api/v2/checks/{id}/run` and read `output`."
+regression_test: services/agent/tests/test_api_synthetic_checks.py
+availability:
+  requires: linux-docker

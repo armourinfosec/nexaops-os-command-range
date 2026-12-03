@@ -1,0 +1,82 @@
+id: rest-host-export-fields-bash
+number: 20
+title: "Automation API: field selection in a bash export"
+category: rest-api
+api: rest
+technique: environment-specific
+techniques: [field-selection, bash-brace-expansion, backquote-substitution, character-filter-bypass, error-disclosure]
+difficulty: advanced
+summary: >-
+  `GET /api/v2/hosts/export?fields=hostname,address` exports chosen inventory columns as signed CSV. The worker
+  turns known field names into `cut` column numbers and leaves anything else for cut to judge, after removing
+  whitespace, `$`, `;`, `|`, `&`, `<` and `>`. The pipeline runs in bash, where backquotes still substitute
+  commands and `{cat,FILE}` expands into two words — a command with an argument and no space.
+objective: "Read the inventory export key of `export-api-01` (`conf/export.key`) through the export endpoint."
+application:
+  feature: Automation API — inventory export
+  entry_point: /api/v2
+  route: /api/v2/hosts/export
+  method: GET
+  vulnerable_parameter: fields (query)
+  other_parameters: [sort (query), format (query), "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-apiexport
+  agent_hostname: export-api-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/bash (GNU bash 5.2) via bash -c"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-184, CWE-209]
+learning_objectives:
+  - "Probe a field-selection parameter (`fields=`, `select=`, `columns=`) for values the server passes on instead of rejecting."
+  - "Read tool errors returned by an API to work out the program and command line behind it."
+  - "Use backquote command substitution when `$( )` is filtered."
+  - "Use bash brace expansion `{cmd,arg}` to pass arguments without whitespace, and explain why it does nothing in dash."
+  - "Explain why a character denylist fails and an allowlist of field names does not."
+prerequisites:
+  - "Lab 10 (bash brace expansion) helps."
+  - "curl or any HTTP client, and your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: returned-value
+  condition: >-
+    A `hosts.export` response from `export-api-01` — the CSV or its error message — contains the current export
+    key (`exk-…`, rotated on every reset) while the worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent`, re-seed the inventory file and generate a new export key."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/api_host_export.py::secure_export
+  summary: >-
+    Accepts only the nine documented field names and builds the CSV in Python with the csv module, so no
+    field value ever reaches a shell, cut or sort.
+code:
+  module: api_host_export
+  vulnerable: vulnerable_export
+  secure: secure_export
+source_to_sink:
+  - "The client calls `GET /api/v2/hosts/export?fields=hostname,%60%7Bcat,conf/export.key%7D%60` with its API key."
+  - "NexaOps forwards `fields` (`hostname,` then `{cat,conf/export.key}` between backquotes) and `sort` unchanged to `export-api-01` as `hosts.export`."
+  - "`vulnerable_export()` replaces the known word `hostname` with `1`, leaves the other words, and deletes whitespace, `$ ; | & < >` — backquotes, braces and commas survive."
+  - "It formats `set -o pipefail; tail -n +2 inventory/hosts.csv | cut -d, -f{spec} | sort -t, -k1,1`, where spec is `1,` followed by the backquoted `{cat,conf/export.key}`, and `ctx.shell()` runs it with `bash -c`."
+  - "bash expands `{cat,conf/export.key}` to `cat conf/export.key`, the backquotes substitute its output, and cut rejects `-f1,exk-…`; its error, with the key, becomes the API's 400 message."
+root_cause: >-
+  A list of field names is treated as a fragment of a command line and protected by a denylist written for
+  POSIX sh. bash has more syntax than the denylist knows — brace expansion builds a multi-word command from a
+  single word — and the tool's error output is returned to the client verbatim.
+remediation:
+  - "Validate field lists against the documented names (allowlist) and reject anything else with a fixed message."
+  - "Do the selection in the application (csv module) or run tools with an argument vector — never a shell."
+  - "Do not rely on character denylists; the shell that runs the command decides what is special (bash ≠ dash)."
+  - "Return fixed error messages to API clients and log tool output on the server."
+hints:
+  - "Ask for a field that does not exist, such as `fields=hostname,ip`. Which program answers?"
+  - "Spaces, `$`, `;`, `|`, `&`, `<` and `>` are removed, but `fields=hostname,%60ls%60` (backquotes) changes the error. What is in `conf`?"
+  - "The pipeline runs in bash. `{cat,conf/export.key}` is the same as `cat conf/export.key` there — put it between backquotes after `hostname,`."
+regression_test: services/agent/tests/test_api_host_export.py
+availability:
+  requires: linux-docker

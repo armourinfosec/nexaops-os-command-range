@@ -176,6 +176,8 @@ def _search_blob(lab) -> str:
     parts = [lab.title, lab.summary, lab.application["route"], lab.application["feature"],
              lab.category_title, lab.cwe["primary"], *lab.cwe["related"], *lab.techniques, shell_label(lab),
              f"lab {lab.number:02d}"]
+    if lab.is_api:
+        parts += [lab.technique_title, lab.api_label, "api", lab.application["entry_point"]]
     return " ".join(str(p) for p in parts).lower()
 
 
@@ -294,7 +296,7 @@ def lab_detail(lab_id: str):
         "lab.html", lab=lab, status=status, progress=progress, code=code, revealed_hints=revealed,
         display_status=_display_status(lab, progress), status_labels=STATUS_LABELS,
         completion_label=COMPLETION_LABELS.get(lab.completion["type"], lab.completion["type"]),
-        lab_url=_settings().public_app_url + lab.application["route"],
+        lab_url=_settings().public_app_url + (lab.application["entry_point"] if lab.is_api else lab.application["route"]),
         activity=store.activity(limit=8, lab_id=lab.id), accounts=accounts, shell=shell_label(lab),
         walkthrough=_with_public_app_url(lab.walkthrough_md),
         prev_lab=labs[index - 1] if index > 0 else None,
@@ -309,7 +311,8 @@ def lab_open(lab_id: str):
         return redirect(url_for("academy.lab_detail", lab_id=lab.id))
     _store().mark_started(lab.id)
     _store().log(lab.id, "opened", f"Opened {lab.application['route']} in NexaOps")
-    return redirect(_settings().public_app_url + lab.application["route"])
+    # An API lab starts where a developer starts: the Developers page (API key, base URLs, WSDLs, GraphQL).
+    return redirect(_settings().public_app_url + ("/developers" if lab.is_api else lab.application["route"]))
 
 
 @bp.post("/labs/<lab_id>/reset")

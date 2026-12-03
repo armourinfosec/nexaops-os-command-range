@@ -17,6 +17,7 @@
       <span class="badge b-{{ display_status }}" id="progress-badge">{{ status_labels[display_status] }}</span>
     {% endif %}
     <span class="badge b-cat">{{ lab.category_title }}</span>
+    {% if lab.is_api %}<span class="badge b-cat">{{ lab.technique_title }}</span>{% endif %}
     <span class="badge b-{{ lab.difficulty }}">{{ lab.difficulty | capitalize }}</span>
     <span class="badge b-cwe">{{ lab.cwe.primary }}</span>
     {% for r in lab.cwe.related %}<span class="badge b-cwe">{{ r }}</span>{% endfor %}
@@ -35,7 +36,12 @@
     <section class="card card-pad">
       <h2>Lab details</h2>
       <dl class="facts">
+        {% if lab.is_api %}
+        <dt>API</dt><dd>{{ lab.api_label }} · <code>{{ lab.application.entry_point }}</code></dd>
+        <dt>{{ 'Operation' if lab.api != 'rest' else 'Endpoint' }}</dt><dd><code>{{ lab.application.method }} {{ lab.application.route }}</code></dd>
+        {% else %}
         <dt>Application route</dt><dd><code>{{ lab.application.method }} {{ lab.application.route }}</code></dd>
+        {% endif %}
         <dt>Feature</dt><dd>{{ lab.application.feature }}</dd>
         <dt>Vulnerable input</dt><dd><code>{{ lab.application.vulnerable_parameter }}</code>{% if lab.application.other_parameters %} <span class="muted">(also sent: {% for p in lab.application.other_parameters %}<code>{{ p }}</code>{{ ', ' if not loop.last }}{% endfor %})</span>{% endif %}</dd>
         <dt>Completion condition</dt><dd>{{ lab.completion.condition | inline }}</dd>
@@ -134,7 +140,7 @@
           <dl class="facts">
             <dt>Lab identifier</dt><dd><code>{{ lab.id }}</code></dd>
             <dt>Manifest</dt><dd><code>labs/{{ lab.id }}/lab-manifest.yaml</code></dd>
-            <dt>Category</dt><dd>{{ lab.category_title }} · {% for t in lab.techniques %}<code>{{ t }}</code>{{ ', ' if not loop.last }}{% endfor %}</dd>
+            <dt>Category</dt><dd>{{ lab.category_title }}{% if lab.is_api %} · technique: {{ lab.technique_title }}{% endif %} · {% for t in lab.techniques %}<code>{{ t }}</code>{{ ', ' if not loop.last }}{% endfor %}</dd>
             <dt>Operating system</dt><dd>{{ lab.execution.operating_system }}</dd>
             <dt>CWE</dt><dd>{{ lab.cwe.primary }}{% for r in lab.cwe.related %}, {{ r }}{% endfor %}</dd>
             <dt>NexaOps data restored</dt><dd>{% for d in lab.reset.web_datasets %}<code>{{ d }}</code>{{ ', ' if not loop.last }}{% else %}—{% endfor %}</dd>
