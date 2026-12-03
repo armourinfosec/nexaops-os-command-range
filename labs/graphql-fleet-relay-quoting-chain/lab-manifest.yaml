@@ -1,0 +1,84 @@
+id: graphql-fleet-relay-quoting-chain
+number: 61
+title: "Fleet GraphQL: a relay task quoted for the wrong shell"
+category: graphql-api
+api: graphql
+technique: environment-specific
+techniques: [graphql-field-suggestions, introspection-disabled, stored-value, backslash-escapes, bash-printf-q, ansi-c-quoting, dash-vs-bash, chained-apis]
+difficulty: insane
+summary: >-
+  Edge sites reach the core datacenter through relays. The Automation API lists the relays and what waits in their
+  queues; fleet tooling queues tasks and flushes the queues through the fleet gateway's GraphQL endpoint, which
+  answers no introspection. Each task is a command line the relay runs. Its text is refused if it contains a
+  separator, and the queue quotes it carefully — with bash. Find the gateway's relay operations, find out which
+  shell runs the queue, and make the relay show you its signing key.
+objective: "Read the relay signing key of `relay-gql-01` (rotated on every reset) through the fleet GraphQL endpoint."
+application:
+  feature: Fleet GraphQL — relay queue (with the Automation API's relay list)
+  entry_point: /graphql/fleet
+  route: /api/v2/fleet/relay
+  method: GET
+  vulnerable_parameter: "label (argument of the fleet mutation queueRelayTask), run when flushRelayQueue flushes the queue"
+  other_parameters: ["relayId (from GET /api/v2/fleet/relay)", "flushRelayQueue(relayId)",
+                     "Authorization: Bearer <API key>", "variables (JSON)"]
+  account: operator
+execution:
+  agent: agent-gqlrelay
+  agent_hostname: relay-gql-01
+  environment: "Linux container — Debian 13 (python:3.12-slim): the queue is quoted by bash 5.2, the relay's /bin/sh is dash 0.5.12"
+  operating_system: linux
+  shell: "bash 5.2 (printf %b and %q when a task is queued) → /bin/sh = dash 0.5.12 (when the queue is flushed)"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-77, CWE-116, CWE-436]
+learning_objectives:
+  - "Make a GraphQL endpoint without introspection name its mutations through field suggestions, starting from the words another API uses."
+  - "Read how bash's `printf %q` quotes a string: backslashes for printable text, ANSI-C `$'…'` quoting as soon as a control character appears."
+  - "Fingerprint the shell that runs a command line from what it does to `$'…'`: bash decodes it, dash forwards `$` and the backslashes literally."
+  - "Recognise quoting written for one shell and run by another as an injection, and turn decoded escapes (`\\001`, `\\047`, `\\073`) into a breakout that the typed-text filter never sees."
+  - "Chain a REST lookup and two GraphQL mutations (store, then run) into one exploit and script it end to end."
+prerequisites:
+  - "Lab 37 (field suggestions on the fleet gateway) and lab 49 or 44 (shell differences on Linux)."
+  - "curl or any HTTP client, and your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: returned-value
+  condition: >-
+    A relay queue flush reply from `relay-gql-01` contains the current relay signing key (`rsk-…`, rotated on every
+    reset), while the worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it: two relays with new relay ids and empty queues, `nxo-relay`, the relay configuration and a new relay signing key."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/gql_fleet_relay.py::secure_flush
+  summary: >-
+    The flush runs `nxo-relay` with an argument vector and passes the decoded label as one argument, so no shell
+    reads the label and its quoting no longer matters.
+code:
+  module: gql_fleet_relay
+  vulnerable: vulnerable_flush
+  secure: secure_flush
+source_to_sink:
+  - "`GET /api/v2/fleet/relay` lists the relays (`rly-ams1-…`, rotated on every reset), each task's `nxo-relay` command line and the last flush, and says that tasks are queued and flushed through the fleet gateway (GraphQL, /graphql/fleet)."
+  - "`/graphql/fleet` refuses introspection, but `mutation { queueRelay }` answers \"Did you mean 'queueRelayTask'?\" and `mutation { flushQueue }` \"Did you mean 'flushRelayQueue'?\"; argument and field names come the same way."
+  - "`queueRelayTask(relayId, label)` sends `relay.queue`: `queue_task()` refuses a label containing `;`, `|`, `&`, `$`, backticks or control characters as typed, decodes its escapes with bash `printf '%b'`, quotes the result with bash `printf '%q'` and stores `nxo-relay --relay … --label <quoted>`."
+  - "A tab (`probe\\tA`) is stored as `$'probe\\tA'`, and the flush forwards `$probe\\tA`: the relay's shell does not know ANSI-C quoting — it is dash."
+  - "`flushRelayQueue(relayId)` sends `relay.flush`; `vulnerable_flush()` runs each stored line with /bin/sh. The label `\\001\\047\\073cat conf/relay-signing.key\\073#` is stored as `$'\\001\\';cat conf/relay-signing.key;#'`; dash reads `$` and the single-quoted `\\001\\`, then `;cat conf/relay-signing.key;` and a comment, and the key is in the flush's `output`."
+root_cause: >-
+  The queue quotes each label correctly — for bash. `printf %q` may use `$'…'`, which only bash, ksh and zsh
+  understand, and the line is run by /bin/sh, which on Debian is dash. The filter only looks at the label as typed,
+  before the escapes it allows are decoded, so it never sees the quote and separators it was written to stop.
+remediation:
+  - "Do not build command lines at all: run `nxo-relay` with an argument vector (`[\"sh\", \"bin/nxo-relay\", \"--relay\", relay, \"--label\", label]`)."
+  - "If a command line must be stored, quote it for the shell that will run it — POSIX single quotes (`shlex.quote`) work in every sh — and run it with that shell explicitly."
+  - "Validate data after decoding it, not before: check the decoded label, and refuse control characters."
+  - "Keep the relay signing key away from the process that runs queued tasks."
+hints:
+  - "The Automation API tells you who queues and flushes relay tasks, and which ids the relays have. The fleet gateway hides its schema, but not from someone who guesses close enough."
+  - "Queue a label with a tab (`\\t`) and look at the command line the queue stores, then at what the relay forwards. Which shell wrote that quoting, and which one ran it?"
+  - "Labels may not contain `;` or `$` as typed, but the queue decodes octal escapes before quoting. A control character makes bash choose `$'…'`; for dash, a `\\047` inside it ends the quote. Look in `conf/`."
+regression_test: tests/e2e/test_api_lab61.py
+availability:
+  requires: linux-docker

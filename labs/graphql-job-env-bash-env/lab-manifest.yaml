@@ -1,0 +1,84 @@
+id: graphql-job-env-bash-env
+number: 57
+title: "Ops console GraphQL: job environment overrides and bash"
+category: graphql-api
+api: graphql
+technique: environment-specific
+techniques: [environment-specific, environment-variables, bash-startup-files, denylist-bypass, layered-defences, shell-fingerprinting, visible-output]
+difficulty: very-hard
+summary: >-
+  The ops console runs maintenance jobs on a job runner, and an operator may override a job's settings for one run.
+  The jobs read their settings from environment variables, so an override is a variable name and a value. After a
+  2025 review the runner checks both: a strict name format, a denylist of the variables that change how programs
+  are found or how the shell behaves, and a character set for values with no spaces, quotes or shell
+  metacharacters. Operators may also keep free-form notes with each job. Nothing you send is ever pasted into a
+  command line.
+objective: "Make the job runner `jobs-gql-01` execute `whoami` while it runs a job."
+application:
+  feature: Ops console GraphQL — job runs with setting overrides, and job notes
+  entry_point: /graphql
+  route: "/graphql (Query.jobs, Mutation.saveJobNotes, Mutation.runJob)"
+  method: POST
+  vulnerable_parameter: "env override names of runJob (JobRunInput.env), with a file written by saveJobNotes"
+  other_parameters: ["input.job", "env values", "saveJobNotes(job, notes)", "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-gqljobs
+  agent_hostname: jobs-gql-01
+  environment: "Linux container — Debian 13 (python:3.12-slim) with GNU bash 5.2, dedicated worker for this lab"
+  operating_system: linux
+  shell: "bash 5.2 — bash bin/nxo-job JOB from an argument vector, with the overrides in its environment"
+  invocation: argv
+cwe:
+  primary: CWE-78
+  related: [CWE-15, CWE-184, CWE-454]
+learning_objectives:
+  - "Map an input policy rule by rule from its refusals (name format, denylist, value character set) before attacking it."
+  - "Fingerprint the interpreter from an error message: `FILE: line N: …` is bash; dash says `FILE: N: …`."
+  - "Know the variables a shell acts on at startup: a non-interactive bash runs the file named by BASH_ENV before the script."
+  - "Combine two harmless features — a file you can write (job notes) and a variable you can set — into execution."
+  - "Replace an environment denylist with an allowlist of the settings a job documents."
+prerequisites:
+  - "Lab 10 (behaviour only bash has) and lab 41 (a layered denylist)."
+  - "curl or any HTTP client, and your NexaOps API key from My account → API access."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `jobs-gql-01` records `whoami` running inside a `jobs.run` operation (a job run) while the
+    worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it: the job runner script, the three jobs, their notes and data, and an empty audit log."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/gql_job_env.py::secure_run
+  summary: >-
+    Only the settings the jobs document may be overridden — NXO_JOB_DEPTH, NXO_JOB_FORMAT, NXO_JOB_DAYS and
+    NXO_JOB_SOURCE, each with a strict value — so BASH_ENV, ENV and every other variable bash acts on can never
+    reach the job.
+code:
+  module: gql_job_env
+  vulnerable: vulnerable_run
+  secure: secure_run
+source_to_sink:
+  - "The client saves the notes `whoami` with `saveJobNotes(job: \"disk-report\", notes: \"whoami\")`; the runner writes them to `jobs/disk-report/notes.txt`."
+  - "The client sends `runJob(input: {job: \"disk-report\", env: [{name: \"BASH_ENV\", value: \"jobs/disk-report/notes.txt\"}]})`; NexaOps forwards the input to `jobs-gql-01` as `jobs.run`."
+  - "`vulnerable_run()` applies the override policy: `BASH_ENV` has a valid name, is not on the denylist (PATH, LD_*, IFS, ENV, PS4, SHELLOPTS, BASHOPTS, PROMPT_COMMAND) and its value uses allowed characters."
+  - "The runner executes `[\"bash\", \"bin/nxo-job\", \"disk-report\"]` with `BASH_ENV=jobs/disk-report/notes.txt` in its environment; a non-interactive bash sources that file before the script, so `whoami` runs and its output is the first line of the job's output."
+root_cause: >-
+  The runner lets callers set environment variables for a shell and decides which ones are dangerous with a
+  denylist. bash acts on more variables than the list names — BASH_ENV makes every non-interactive bash run a file
+  first — and another feature lets the same caller write that file.
+remediation:
+  - "Allowlist the settings a job documents (names and strict values); never denylist environment variables."
+  - "Start jobs with a clean environment (`env -i` plus the allowed settings), or pass settings as arguments or a file the runner writes."
+  - "Keep user-writable files (notes, uploads) out of the paths a shell or interpreter may load code from."
+  - "Prefer `bash --norc --noprofile` and `sh` for non-interactive runners only as defence in depth, not as the fix."
+hints:
+  - "Read every refusal: what may an override name look like, which names are refused, and what may a value contain?"
+  - "Make a job fail (a setting that names a missing file). The error line's format tells you which shell runs the job."
+  - "A non-interactive bash reads one variable before it runs anything. Which file could you make it read — and what can you write with `saveJobNotes`?"
+regression_test: tests/e2e/test_api_lab57.py
+availability:
+  requires: linux-docker

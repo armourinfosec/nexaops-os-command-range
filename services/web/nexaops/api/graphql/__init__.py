@@ -8,7 +8,9 @@ Two endpoints, each with its own schema, assembled from the modules of this pack
 A feature module adds fields to a :class:`Registry` at import time: ``query``/``mutation`` fields, extra fields on
 ``Host`` and request policies (checks that run once per HTTP request before any operation executes).
 Requests: ``POST`` with a JSON object ``{query, variables, operationName}`` or a JSON array of them (a batch, up to
-10), or ``GET ?query=…&variables=…`` for queries. Authentication: ``Authorization: Bearer <API key>``.
+10), ``POST`` multipart/form-data for file uploads (the GraphQL multipart request specification: ``operations``,
+``map`` and the file parts, which fill ``Upload`` variables), or ``GET ?query=…&variables=…`` for queries.
+Authentication: ``Authorization: Bearer <API key>``.
 """
 from __future__ import annotations
 
@@ -17,7 +19,7 @@ from typing import Any, Callable
 
 from flask import Blueprint, Flask, g, jsonify, request
 from graphql import (GraphQLArgument, GraphQLBoolean, GraphQLError, GraphQLField, GraphQLInt, GraphQLList, GraphQLNonNull,
-                     GraphQLObjectType, GraphQLSchema, GraphQLString, OperationDefinitionNode, OperationType,
+                     GraphQLObjectType, GraphQLScalarType, GraphQLSchema, GraphQLString, OperationDefinitionNode, OperationType,
                      execute, parse, specified_rules, validate)
 from graphql.validation import NoSchemaIntrospectionCustomRule
 
@@ -28,6 +30,7 @@ from ...db import query
 bp = Blueprint("graphql", __name__)
 
 MAX_BATCH = 10
+MAX_UPLOAD = 1024 * 1024        # bytes per file part of a multipart request
 
 Policy = Callable[[list[dict]], "str | None"]   # [{"document", "variables", "operation_name"}] -> refusal
 
@@ -174,6 +177,16 @@ FLEET.query["fleetAgents"] = GraphQLField(GraphQLList(GraphQLNonNull(FleetAgent)
                                           description="Worker agents and whether they are enrolled.")
 
 
+def _no_upload_literal(*_):
+    raise GraphQLError("An Upload value comes from a file part of a multipart request, not from the query text.")
+
+
+Upload = GraphQLScalarType(
+    "Upload", description="A file sent as a part of a multipart request (GraphQL multipart request specification).",
+    serialize=lambda value: (value or {}).get("filename") if isinstance(value, dict) else None,
+    parse_value=lambda value: value, parse_literal=_no_upload_literal)
+
+
 # ------------------------------------------------------------------------------------------------ requests
 def _error(message: str, status: int = 400):
     response = jsonify({"errors": [{"message": message}]})
@@ -181,6 +194,43 @@ def _error(message: str, status: int = 400):
     if status == 401:
         response.headers["WWW-Authenticate"] = 'Bearer realm="NexaOps GraphQL"'
     return response
+
+
+def _set_path(document, path: str, value) -> None:
+    """Put a file into `operations` at a multipart `map` path such as ``variables.file`` or ``1.variables.files.0``."""
+    keys = path.split(".")
+    target = document
+    try:
+        for key in keys[:-1]:
+            target = target[int(key)] if isinstance(target, list) else target[key]
+        if isinstance(target, list):
+            target[int(keys[-1])] = value
+        else:
+            target[keys[-1]] = value
+    except (KeyError, IndexError, ValueError, TypeError):
+        raise ValueError(f"The map path '{path[:80]}' does not name a variable in operations.") from None
+
+
+def _multipart_operations():
+    """`operations` with the file parts put where `map` says (GraphQL multipart request specification)."""
+    try:
+        operations = json.loads(request.form.get("operations") or "")
+        mapping = json.loads(request.form.get("map") or "{}")
+    except ValueError:
+        raise ValueError("A multipart request needs the JSON fields operations and map.") from None
+    if not isinstance(mapping, dict):
+        raise ValueError("map must be a JSON object of file part names and variable paths.")
+    for part, paths in mapping.items():
+        upload = request.files.get(part)
+        if upload is None:
+            raise ValueError(f"The map names the file part '{str(part)[:40]}', which the request does not contain.")
+        content = upload.read(MAX_UPLOAD + 1)
+        if len(content) > MAX_UPLOAD:
+            raise ValueError("A file part is larger than 1 MB.")
+        value = {"filename": upload.filename or "", "content_type": upload.mimetype or "", "content": content}
+        for path in paths if isinstance(paths, list) else []:
+            _set_path(operations, str(path), value)
+    return operations
 
 
 def _operations() -> tuple[list[dict], bool]:
@@ -193,7 +243,7 @@ def _operations() -> tuple[list[dict], bool]:
             raise ValueError("variables must be a JSON object") from None
         return [{"query": request.args.get("query", ""), "variables": variables,
                  "operationName": request.args.get("operationName")}], False
-    body = request.get_json(silent=True)
+    body = _multipart_operations() if request.mimetype == "multipart/form-data" else request.get_json(silent=True)
     if isinstance(body, list):
         if not body or len(body) > MAX_BATCH or not all(isinstance(op, dict) for op in body):
             raise ValueError(f"A batch is a JSON array of 1 to {MAX_BATCH} operations.")

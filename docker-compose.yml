@@ -85,6 +85,14 @@ x-agent-urls: &agent-urls
   AGENT_SOAPPKG_URL: http://agent-soappkg:8700
   AGENT_SOAPSYNC_URL: http://agent-soapsync:8700
   AGENT_SOAPCATALOG_URL: http://agent-soapcatalog:8700
+  AGENT_GQLSMTP_URL: http://agent-gqlsmtp:8700
+  AGENT_GQLCERTS_URL: http://agent-gqlcerts:8700
+  AGENT_GQLJOBS_URL: http://agent-gqljobs:8700
+  AGENT_GQLRESOLVE_URL: http://agent-gqlresolve:8700
+  AGENT_GQLFACTS_URL: http://agent-gqlfacts:8700
+  AGENT_GQLEXPORTS_URL: http://agent-gqlexports:8700
+  AGENT_GQLRELAY_URL: http://agent-gqlrelay:8700
+  AGENT_GQLTEMPLATES_URL: http://agent-gqltemplates:8700
 
 # One isolated execution environment per lab.
 x-agent: &agent
@@ -539,6 +547,53 @@ services:
     hostname: catalog-agent-01
     environment: { <<: *tokens, LAB_MODULE: soap_backup_catalog, AGENT_NAME: catalog-agent-01 }
 
+  # Very Hard and Insane API labs: GraphQL
+  agent-gqlsmtp:    # lab 55 graphql-smtp-probe-alias-oracle    (dash)
+    <<: *agent
+    hostname: smtp-gql-01
+    environment: { <<: *tokens, LAB_MODULE: gql_smtp_probe, AGENT_NAME: smtp-gql-01 }
+
+  agent-gqlcerts:   # lab 56 graphql-cert-upload-multipart-name (bash)
+    <<: *agent
+    hostname: certs-gql-01
+    environment: { <<: *tokens, LAB_MODULE: gql_cert_upload, AGENT_NAME: certs-gql-01 }
+
+  agent-gqljobs:    # lab 57 graphql-job-env-bash-env           (bash)
+    <<: *agent
+    hostname: jobs-gql-01
+    environment: { <<: *tokens, LAB_MODULE: gql_job_env, AGENT_NAME: jobs-gql-01 }
+
+  agent-gqlresolve: # lab 58 graphql-resolver-test-dig-options  (argv: dig)
+    <<: *agent
+    hostname: resolve-gql-01
+    environment: { <<: *tokens, LAB_MODULE: gql_resolver_test, AGENT_NAME: resolve-gql-01 }
+
+  agent-gqlfacts:   # lab 59 graphql-deprecated-facts-chain     (dash)
+    <<: *agent
+    hostname: facts-gql-01
+    environment: { <<: *tokens, LAB_MODULE: gql_host_facts, AGENT_NAME: facts-gql-01 }
+
+  agent-gqlexports: # lab 60 graphql-admin-export-redirect-chain (BusyBox ash)
+    <<: *agent
+    build: { context: ., dockerfile: services/agent/Dockerfile.alpine, network: "${BUILD_NETWORK:-host}" }
+    image: nexaops-osci-lab/agent-alpine:1.0
+    pull_policy: missing
+    hostname: exportjobs-gql-01
+    environment: { <<: *tokens, LAB_MODULE: gql_export_jobs, AGENT_NAME: exportjobs-gql-01 }
+
+  agent-gqlrelay:   # lab 61 graphql-fleet-relay-quoting-chain  (bash printf %q, dash)
+    <<: *agent
+    hostname: relay-gql-01
+    environment: { <<: *tokens, LAB_MODULE: gql_fleet_relay, AGENT_NAME: relay-gql-01 }
+
+  agent-gqltemplates: # lab 62 graphql-config-template-upload-chain (BusyBox ash)
+    <<: *agent
+    build: { context: ., dockerfile: services/agent/Dockerfile.alpine, network: "${BUILD_NETWORK:-host}" }
+    image: nexaops-osci-lab/agent-alpine:1.0
+    pull_policy: missing
+    hostname: templates-gql-01
+    environment: { <<: *tokens, LAB_MODULE: gql_config_templates, AGENT_NAME: templates-gql-01 }
+
   # ------------------------------------------------------------------ tests (profile "test")
   agent-tests:
     <<: *agent
@@ -555,7 +610,8 @@ services:
               "--ignore=/opt/nexaops/tests/test_lab_edge.py", "--ignore=/opt/nexaops/tests/test_api_file_ingest.py",
               "--ignore=/opt/nexaops/tests/test_api_soap_history.py", "--ignore=/opt/nexaops/tests/test_api_gql_export.py",
               "--ignore=/opt/nexaops/tests/test_api_metrics_push.py", "--ignore=/opt/nexaops/tests/test_api_zone_import.py",
-              "--ignore=/opt/nexaops/tests/test_api_soap_snmp_reach.py", "--ignore=/opt/nexaops/tests/test_api_soap_backup_catalog.py"]
+              "--ignore=/opt/nexaops/tests/test_api_soap_snmp_reach.py", "--ignore=/opt/nexaops/tests/test_api_soap_backup_catalog.py",
+              "--ignore=/opt/nexaops/tests/test_api_gql_export_jobs.py", "--ignore=/opt/nexaops/tests/test_api_gql_config_templates.py"]
     environment: { <<: *tokens, AGENT_NAME: agent-tests, FLEET_HOST: web-01.nexaops.internal }
 
   agent-tests-alpine:
@@ -573,7 +629,8 @@ services:
               "/opt/nexaops/tests/test_api_file_ingest.py", "/opt/nexaops/tests/test_api_soap_history.py",
               "/opt/nexaops/tests/test_api_gql_export.py",
               "/opt/nexaops/tests/test_api_metrics_push.py", "/opt/nexaops/tests/test_api_zone_import.py",
-              "/opt/nexaops/tests/test_api_soap_snmp_reach.py", "/opt/nexaops/tests/test_api_soap_backup_catalog.py"]
+              "/opt/nexaops/tests/test_api_soap_snmp_reach.py", "/opt/nexaops/tests/test_api_soap_backup_catalog.py",
+              "/opt/nexaops/tests/test_api_gql_export_jobs.py", "/opt/nexaops/tests/test_api_gql_config_templates.py"]
     environment: { <<: *tokens, AGENT_NAME: agent-tests-alpine, FLEET_HOST: web-01.nexaops.internal }
 
   e2e:

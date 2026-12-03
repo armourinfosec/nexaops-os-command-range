@@ -1,0 +1,88 @@
+id: graphql-admin-export-redirect-chain
+number: 60
+title: "Ops console GraphQL: an administrator's export job"
+category: graphql-api
+api: graphql
+technique: output-redirection
+techniques: [output-redirection, blind-command-injection, role-switch, graphql-input-objects, chained-apis, busybox-ash]
+difficulty: insane
+summary: >-
+  Administrators export the access audit trail for auditors and the SIEM with the ops console's export jobs, and
+  the console's GraphQL schema shows them to everyone who asks — but they refuse an operator. A job answers with
+  nothing more than an id and a status, and the file it wrote is collected later from the Automation API. The
+  export tool runs on a BusyBox node that only checks the end of what it is given. Find the role that may run the
+  jobs, then make one job leave behind a file nobody asked for, and collect it.
+objective: >-
+  Read the export signing key of `exportjobs-gql-01` (rotated on every reset) through the Automation API.
+application:
+  feature: Ops console GraphQL — audit trail export jobs, and the Automation API's export downloads
+  entry_point: /graphql
+  route: /graphql (Query.exportJobs, Mutation.createExportJob)
+  method: POST
+  vulnerable_parameter: "fileName (ExportJobInput field of createExportJob)"
+  other_parameters: ["format (CSV or JSON)", "GET /api/v2/exports and /api/v2/exports/{file} (administrators)",
+                     "an administrator's API key (My account)", "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-gqlexports
+  agent_hostname: exportjobs-gql-01
+  environment: "Linux container — Alpine Linux (python:3.12-alpine), BusyBox userland, no bash; dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → BusyBox 1.37 ash (sh scripts/nxo-export.sh FORMAT > exports/FILE)"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-73, CWE-184]
+learning_objectives:
+  - "Read a GraphQL schema for features the current role cannot use, and recognise a role check as a barrier, not a fix."
+  - "Use a second account's role, taken from the application's own pages, as one step of a chain."
+  - "Exploit a blind command injection by redirecting a second command's output into a folder another API serves."
+  - "Explain why checking a file name's suffix, a leading `/` and `..` says nothing about the shell syntax it holds."
+  - "Script a multi-role, multi-API chain end to end."
+prerequisites:
+  - "Lab 32 (a GraphQL export written into a served folder), lab 44 and lab 54 (an administrator's key as one step of a chain)."
+  - "curl or any HTTP client (Altair, Insomnia, Burp Suite) and the API keys of `marcus.chen` and `dana.whitfield` from Account → API access."
+completion:
+  type: returned-value
+  condition: >-
+    A download from the export folder of `exportjobs-gql-01` (`GET /api/v2/exports/{file}`) returns the current
+    export signing key (`exs-…`, rotated on every reset), while the worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it: the audit trail, the export tool, three export jobs and their files, the export configuration and a new signing key."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/gql_export_jobs.py::secure_create
+  summary: >-
+    The export tool runs from an argument vector (`sh scripts/nxo-export.sh csv`) and the agent writes its output
+    into the export folder itself, so the file name is only a name. File names are accepted only as letters,
+    digits, dots, dashes and underscores with the format's suffix (up to 80 characters).
+code:
+  module: gql_export_jobs
+  vulnerable: vulnerable_create
+  secure: secure_create
+source_to_sink:
+  - "`{ exportJobs { id } }` with the operator's key answers `Export jobs are an administrator feature.`; the key of `dana.whitfield` (from that account's My account page) lists the jobs, each with a `download` path under `/api/v2/exports/`."
+  - "`createExportJob(input: {format: CSV, fileName: \"a.csv;cat conf/export-signing.key>exports/k.csv\"})` reaches `exportjobs-gql-01` as `exports.create` with `fileName` unchanged."
+  - "`vulnerable_create()` checks the `.csv` suffix, the length, a leading `/` and `..` — the name passes all four — and runs `sh scripts/nxo-export.sh csv > exports/a.csv;cat conf/export-signing.key>exports/k.csv` with `/bin/sh -c`. BusyBox ash runs both commands; only `{\"id\": \"EXJ-…\", \"status\": \"completed\"}` comes back."
+  - "`GET /api/v2/exports/k.csv` with the administrator's key sends `exports.fetch`; `fetch_file()` returns the file the second command wrote — the signing key."
+root_cause: >-
+  A client-supplied file name is pasted into a shell command line after a `>` redirection. The checks look at
+  what a file name should end with and where it may point, not at what the shell does with it, so a `;` ends the
+  export and starts any other command, whose own redirection writes into a folder another API serves. The
+  administrator role and the missing output are barriers, not fixes: the schema shows the jobs to everyone, an
+  administrator's key is one sign-in away for anyone with the account, and the download API gives every blind
+  command a way to talk.
+remediation:
+  - "Never build a shell command line to write a file: run the tool from an argument vector and write its output from the application."
+  - "Accept file names from an allowlist (letters, digits, `._-`, the expected suffix) and keep them inside the export folder."
+  - "Do not hand export folders to clients wholesale; serve the files the jobs created, by job id."
+  - "Hide administrator-only fields from other roles' schemas, and treat role checks as access control, not input validation."
+hints:
+  - "The console's schema lists more than the console uses. What happens when you call the export jobs — and whose key would they accept?"
+  - "A job only says completed or failed, but its file name ends up after a `>` in a shell command line. What else could that line do, and where could a second command put its output?"
+  - "The export folder is served by the Automation API. Try a file name like `a.csv;ls conf>exports/l.csv`, then `GET /api/v2/exports/l.csv` with the administrator's key."
+regression_test: tests/e2e/test_api_lab60.py
+availability:
+  requires: linux-docker

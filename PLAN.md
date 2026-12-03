@@ -354,20 +354,21 @@ Rules: **L** layered defences · **O** weak oracle · **Q** a quirk to identify 
   worker refuses spaces, tabs and the command words `whoami`, `id`, `sh`, …; 48 characters. A different prefix (or a
   default namespace) for the same element passes the rule set; `who''ami` passes the word list. Evidence: `whoami` in
   `snmp.reach`.
-- **55** (O, L) `query { probeSmtp(host) { open } }` → dash `nc -z -w 1 {host} 8000 && …`: one bit, errors
-  suppressed. Layered limits: 5 requests a minute per key, 16 aliases per operation, batches of up to 5. The
-  8-hex relay password is read with aliases (one alias per candidate character) in one batched request per
-  character. `mutation verifyRelayCredential(secret)` solves the lab.
+- **55** (O, L) `query { probeSmtp(host) { open } }` → dash `nc -z -w 1 {host} 25 >/dev/null 2>&1`: one bit (the
+  exit status), output suppressed. Layered limits, only for requests that select `probeSmtp`: 5 requests a minute
+  per key (counted in the audit log, so both web processes share it), 16 aliases per operation, batches of up to 5.
+  The 8-hex relay password is read with aliases (one alias per candidate character, one operation per character),
+  so two batched requests read all 8. `mutation verifyRelayCredential(secret)` solves the lab.
 - **56** (W, L) GraphQL multipart upload (`operations`, `map`, file parts) for `uploadCertificate(file: Upload!)`.
   The console's screening policy checks every string argument and variable of this field for shell characters,
   but the file name comes from the multipart part, not from the document; the resolver checks only the suffix
   (`.crt`/`.pem`) and length. bash `file -b 'certs/{name}'` → `a'$(whoami)'.crt`. Evidence: `whoami` in `certs.upload`.
-- **57** (L, Q) `mutation runJob(input: {job, env: [{name, value}]})` → `bash -c 'nxo-job {job}'` with the
-  overrides in its environment. Names must match `[A-Z_][A-Z0-9_]*`, and a denylist refuses `PATH`, `LD_*`,
+- **57** (L, Q) `mutation runJob(input: {job, env: [{name, value}]})` → `bash bin/nxo-job {job}` (argument
+  vector) with the overrides in its environment. Names must match `[A-Z_][A-Z0-9_]*`, and a denylist refuses `PATH`, `LD_*`,
   `IFS`, `ENV`, `PS4`, `SHELLOPTS`, `BASHOPTS`, `PROMPT_COMMAND`; values have a character set (no spaces, quotes or
   `;|&$`). Missing: `BASH_ENV`, which non-interactive bash sources first. The job's notes (`saveJobNotes`) are a file
-  on the worker: `BASH_ENV=jobs/<id>/notes.txt`. Fingerprint: error lines start with `bash: line 1:`. Evidence:
-  `whoami` in `jobs.run`.
+  on the worker: `BASH_ENV=jobs/<id>/notes.txt`. Names starting with `LAB_` are refused too. Fingerprint: error
+  lines read `bin/nxo-job: line N: …`, bash's format. Evidence: `whoami` in `jobs.run`.
 - **58** (L, Q) `query { resolverTest(input: {name, server, options: [String!]}) { output } }` → `dig {options}
   @{server} {name}` (argument vector). Options must start with `+` or be one of `-4 -6 -t -c -p -b`; the denylist
   refuses `-f`, `-k`, `-y` as whole arguments. dig accepts attached values: `-fconf/resolver.tsig` reads queries from
@@ -438,21 +439,24 @@ that only the last step reveals, and the walkthrough ends with the solution scri
 - **60** output-redirection + blind · way in: `exportJobs` / `createExportJob` refuse operators ("an administrator
   feature"); the admin key comes from the admin's My account page.
   1. Normal pages: sign in as `dana.whitfield`, copy the key. 2. GraphQL `createExportJob(input: {format,
-  fileName})` → BusyBox ash `nxo-export {format} > exports/{fileName}`; only a job id comes back. 3. The file name
-  redirects `cat conf/export-signing.key` into a second export file. 4. REST (other API) `GET
-  /api/v2/exports/{file}` → the signing key.
+  fileName})` → BusyBox ash `sh scripts/nxo-export.sh {format} > exports/{fileName}`; only a job id and status come
+  back. 3. The file name redirects `cat conf/export-signing.key` into a second export file. 4. REST (other API,
+  administrators only) `GET /api/v2/exports/{file}` → the signing key.
 - **61** environment-specific + second-order · way in: `/graphql/fleet` has introspection off; field suggestions
   name `queueRelayTask` and `flushRelayQueue`.
   1. REST (other API) `GET /api/v2/fleet/relay` → the relay id the task needs. 2. GraphQL fleet
-  `queueRelayTask(relayId, label)` — stored; the label may not contain `;|&$` or backticks *as printed*, and is
-  quoted with bash `printf %q` before it goes to the remote shell. 3. `flushRelayQueue` runs `sh -c "nxo-relay
-  --label {quoted}"` on the relay, whose `sh` is dash: a control character makes `%q` use `$'…'` quoting, which dash
-  does not know; `\u0001';cat conf/relay-signing.key;#` breaks out. 4. The flush output holds the key.
-- **62** second-order + file-based · way in: `renderConfigTemplate(documentId, host)` is in the schema (introspection)
-  but the console never calls it; its description says templates come from the file library.
+  `queueRelayTask(relayId, label)` — stored; the label as typed may not contain `;|&$`, backticks or control
+  characters, and is decoded with bash `printf %b` (escapes such as `\t` and octal `\NNN`, decoded after the check)
+  and quoted with bash `printf %q`. 3. `flushRelayQueue` runs each stored `nxo-relay --relay … --label {quoted}` line with dash: a
+  control character makes `%q` use `$'…'` quoting, which dash does not know; the label
+  `\001\047\073cat conf/relay-signing.key\073#` becomes `$'\001\';cat conf/relay-signing.key;#'` and breaks out.
+  4. The flush output holds the key.
+- **62** second-order + file-based · way in: the Query field `renderConfigTemplate(documentId, host)` is in the
+  schema (introspection) but the console never calls it; its description says templates come from the file library.
   1. Normal pages: upload a template to Files (Operations folder) — the browser's file name is kept. 2. Files page →
   the document id. 3. GraphQL `renderConfigTemplate(documentId, host)` → BusyBox ash `sed … "templates/{name}"`
-  with the stored file name: `$(cat conf…)` in the name runs. 4. The rendering output holds the template key.
+  with the stored file name: `$(…)` in the name runs (no `/`, the library drops directory parts:
+  `t$(cd conf&&cat template-signing.key).tmpl`). 4. sed's error in the rendering output holds the template key.
 
 ## Build order (one commit per API type)
 

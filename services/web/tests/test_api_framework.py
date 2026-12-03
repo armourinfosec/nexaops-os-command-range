@@ -178,3 +178,41 @@ def test_graphql_fleet_endpoint_has_introspection_off(app):
     assert "introspection" in blocked["errors"][0]["message"].lower()
     agents = gql(app, "{ fleetAgents { name enrolled } }", path="/graphql/fleet").get_json()
     assert {"name": "diag", "enrolled": True} in agents["data"]["fleetAgents"]
+
+
+def test_graphql_multipart_requests_put_file_parts_into_variables(app):
+    """GraphQL multipart request specification: `operations` (JSON), `map` (JSON: file part → variable paths)
+    and the file parts. A mapped variable becomes {filename, content_type, content}; JSON requests are unchanged."""
+    import io
+    import json
+
+    from graphql import GraphQLError
+
+    from nexaops.api.graphql import Upload, _operations
+
+    def multipart(operations, mapping, files):
+        data = {"operations": json.dumps(operations), "map": json.dumps(mapping)}
+        data.update({key: (io.BytesIO(content), name, "application/x-pem-file") for key, (name, content) in files.items()})
+        return app.test_request_context("/graphql", method="POST", data=data, content_type="multipart/form-data")
+
+    single = {"query": "mutation ($f: Upload!) { x(file: $f) }", "variables": {"f": None}}
+    with multipart(single, {"0": ["variables.f"]}, {"0": ("edge cert's copy.pem", b"-----BEGIN")}):
+        operations, batch = _operations()
+    assert batch is False
+    assert operations[0]["variables"]["f"] == {"filename": "edge cert's copy.pem", "content_type": "application/x-pem-file",
+                                               "content": b"-----BEGIN"}
+    batched = [{"query": "{ me { username } }"}, {"query": single["query"], "variables": {"files": [None, None]}}]
+    with multipart(batched, {"a": ["1.variables.files.0"], "b": ["1.variables.files.1"]},
+                   {"a": ("a.pem", b"A"), "b": ("b.pem", b"B")}):
+        operations, batch = _operations()
+    assert batch is True and [f["content"] for f in operations[1]["variables"]["files"]] == [b"A", b"B"]
+    with multipart(single, {"0": ["variables.f"]}, {}):
+        with pytest.raises(ValueError, match="file part"):
+            _operations()
+    with app.test_request_context("/graphql", method="POST", data={"operations": "{", "map": "{}"},
+                                  content_type="multipart/form-data"):
+        with pytest.raises(ValueError, match="operations"):
+            _operations()
+    assert Upload.parse_value({"filename": "a.pem", "content": b""})["filename"] == "a.pem"
+    with pytest.raises(GraphQLError):
+        Upload.parse_literal(None)

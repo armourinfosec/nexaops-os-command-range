@@ -67,6 +67,14 @@ AGENTS = {
     "soappkg": "Monitoring agent service (package verification)",
     "soapsync": "Monitoring agent service (inventory sync)",
     "soapcatalog": "Monitoring agent service (backup catalog)",
+    "gqlsmtp": "Ops console SMTP relay probe",
+    "gqlcerts": "Ops console certificate store",
+    "gqljobs": "Ops console job runner",
+    "gqlresolve": "Ops console resolver test",
+    "gqlfacts": "Ops console host facts import",
+    "gqlexports": "Ops console export jobs",
+    "gqlrelay": "Fleet relay queue",
+    "gqltemplates": "Ops console configuration templates",
 }
 
 _DEFAULT_OFF = {"win"}

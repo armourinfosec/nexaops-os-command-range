@@ -1,0 +1,88 @@
+id: graphql-resolver-test-dig-options
+number: 58
+title: "Ops console GraphQL: resolver test options past a denylist"
+category: graphql-api
+api: graphql
+technique: argument-injection
+techniques: [graphql-input-object, dig-options, attached-option-values, denylist-bypass, layered-defences, no-shell, batch-file-read, visible-output]
+difficulty: very-hard
+summary: >-
+  Engineers debug DNS from the ops console: the GraphQL query `resolverTest` asks one of the data centre
+  resolvers a question with dig and returns dig's whole answer, and engineers may add a few dig settings of their
+  own. dig runs from an argument vector, without a shell. After a review, a resolver test policy was put in front
+  of it: a shape for every setting, at most six of them, a character set for values and a list of the dig options
+  that read files or keys. Signed tests use the node's own TSIG key, which NexaOps never shows.
+objective: >-
+  Make `resolverTest` on `resolve-gql-01` return the node's TSIG secret (the `secret` of the key `resolver-test`,
+  44 base64 characters).
+application:
+  feature: Ops console GraphQL — resolver tests
+  entry_point: /graphql
+  route: /graphql (Query.resolverTest)
+  method: POST
+  vulnerable_parameter: "options (ResolverTestInput field)"
+  other_parameters: ["name, server and signed (ResolverTestInput fields)", "Query.resolvers",
+                     "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-gqlresolve
+  agent_hostname: resolve-gql-01
+  environment: "Linux container — Debian 13 (python:3.12-slim) with BIND dig 9.20, dedicated worker for this lab"
+  operating_system: linux
+  shell: "none — execve() argument vector (dig +time=1 +tries=1 SETTINGS… @SERVER NAME)"
+  invocation: argv
+cwe:
+  primary: CWE-78
+  related: [CWE-88, CWE-184]
+learning_objectives:
+  - "Use a GraphQL input object type found by introspection, and read every refusal of a policy before attacking it."
+  - "Recognise an argument vector that stops shell injection but still hands the caller's settings to a program as options."
+  - "Fingerprint the program behind a feature from its output (dig's `; <<>> DiG 9.20 <<>>` header echoes its command line) and read its manual for options that read files."
+  - "Explain why comparing whole arguments against a denylist misses options written with their value attached (`-fFILE`)."
+  - "Replace the denylist with an exact allowlist of settings and typed values."
+prerequisites:
+  - "Lab 41 or 52 (options inside an argument vector) and lab 31 (GraphQL with curl and introspection)."
+  - "curl or any GraphQL client, and your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: returned-value
+  condition: >-
+    A `resolverTest` reply from `resolve-gql-01` carries the current TSIG secret of the key `resolver-test` — a
+    value rotated on every reset and never returned by NexaOps otherwise — while the worker uses its vulnerable
+    implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it: the resolver test settings, a new TSIG key and an empty audit log."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/gql_resolver_test.py::secure_test
+  summary: >-
+    Accepts only exact spellings from an allowlist (`+short`, `+tcp`, `+dnssec`, `-4`, `-6`, …) and `-t`/`-c`
+    followed by a known record type or class, so nothing can be attached to an option letter and no other dig
+    option ever reaches the argument vector.
+code:
+  module: gql_resolver_test
+  vulnerable: vulnerable_test
+  secure: secure_test
+source_to_sink:
+  - "`resolvers` names the resolver `core-fra1` and the key file signed tests use: `conf/resolver.tsig`."
+  - "The client sends `resolverTest(input: {name: \"web-01.nexaops.internal\", server: \"core-fra1\", options: [\"-fconf/resolver.tsig\"]})`; NexaOps forwards the input to `resolve-gql-01` as `resolver.test`."
+  - "`vulnerable_test()` applies the resolver test policy: the setting starts with `-`, has no spaces and is not `-f`, `-k` or `-y` — the denylist compares whole arguments."
+  - "The node runs `[\"dig\", \"+time=1\", \"+tries=1\", \"-fconf/resolver.tsig\", \"@127.0.0.11\", \"web-01.nexaops.internal\"]`: dig reads the value attached to `-f` as a batch file and runs each of its lines as a query, printing every line in its `; <<>> DiG 9.20 <<>>` header."
+  - "One of those lines is `secret \"…\";` — the reply's `output` carries the TSIG secret."
+root_cause: >-
+  The policy decides what a setting is by comparing it, whole, against a list of option names, while dig decides
+  by its own parser, which accepts an option's value attached to its letter. An argument vector keeps the shell
+  out but still hands the caller's settings to dig as options, and dig has an option that reads any file the node
+  can read and repeats it line by line.
+remediation:
+  - "Allowlist exact settings and typed values; never denylist option names."
+  - "Better: expose typed fields (`type: MX`, `tcp: true`) and build the argument vector yourself."
+  - "Keep keys the feature does not need out of its worker's reach, and do not return a tool's raw output to the caller."
+hints:
+  - "Read the resolver test policy's refusals one by one. Which settings does it name, and how does it compare them with what you send?"
+  - "dig's header line echoes the command it ran. Which dig options read a file — and how else can a short option take its value?"
+  - "`resolvers` tells you where the node keeps its key. What does dig print when it runs a file line by line?"
+regression_test: tests/e2e/test_api_lab58.py
+availability:
+  requires: linux-docker

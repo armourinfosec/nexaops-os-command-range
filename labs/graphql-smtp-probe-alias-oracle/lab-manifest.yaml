@@ -1,0 +1,83 @@
+id: graphql-smtp-probe-alias-oracle
+number: 55
+title: "Ops console GraphQL: one bit per alias against a rate limit"
+category: graphql-api
+api: graphql
+technique: blind
+techniques: [blind, boolean-oracle, graphql-aliases, graphql-batching, rate-limit, data-extraction, scripted-oracle, layered-defences]
+difficulty: very-hard
+summary: >-
+  Before a site's outbound mail moves to another relay, engineers ask the mail gateway whether the relay's SMTP
+  port answers. The ops console GraphQL gives them exactly one bit back — open or not — with no output and no
+  errors. Probes leave the data centre, so they are fenced three ways: a cap per operation, a cap per batch and a
+  per-key rate counted across every web process. The gateway also holds the credential it uses for the upstream
+  relay; NexaOps never shows it, but it will tell you whether a credential you found is the right one.
+objective: >-
+  Recover the 8-character SMTP relay credential of `smtp-gql-01` (rotated on every reset, never returned by any
+  operation) and prove it with `verifyRelayCredential`.
+application:
+  feature: Ops console GraphQL — mail relay probes and the relay credential
+  entry_point: /graphql
+  route: "/graphql (Query.probeSmtp, Query.mailRelay, Mutation.verifyRelayCredential)"
+  method: POST
+  vulnerable_parameter: host (probeSmtp argument)
+  other_parameters: ["secret (verifyRelayCredential)", "aliases and batched operations", "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-gqlsmtp
+  agent_hostname: smtp-gql-01
+  environment: "Linux container — Debian 13 (python:3.12-slim) with OpenBSD netcat, dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12 (nc -z -w 1 HOST 25 >/dev/null 2>&1)"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-20, CWE-799, CWE-203]
+learning_objectives:
+  - "Map layered limits from their refusals: what each one counts (fields, operations, HTTP requests) and per what (operation, batch, API key)."
+  - "Confirm a shell behind a one-bit answer with a calibration pair (a command that succeeds, one that fails) when output and errors are discarded."
+  - "Budget an extraction: 16 candidates per character as 16 aliases in one operation, 5 operations in one batch, so two HTTP requests read 8 characters."
+  - "Explain why counting requests does not limit work when one request can carry many aliases and operations, and why the real fix is in the worker."
+prerequisites:
+  - "Lab 34 (aliases against a request-counting rate limit) and lab 38 (batched GraphQL operations)."
+  - "Python 3 (or any scripting language) to build the requests, and your NexaOps API key from My account → API access."
+completion:
+  type: returned-value
+  condition: >-
+    `verifyRelayCredential` is called with the correct SMTP relay credential of `smtp-gql-01` — a value rotated on
+    every reset and never returned by any operation — while the worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it: a new relay credential, the relay list and an empty audit log."
+    - "Trigger from the Academy (Reset lab environment). The per-key probe counter lives in NexaOps' audit log and simply ages out after a minute."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/gql_smtp_probe.py::secure_probe
+  summary: >-
+    The gateway accepts only an IP address or an RFC 1123 host name and runs `nc -z -w 1 -- HOST 25` from an
+    argument vector, so no shell ever parses the value and the one-bit answer only ever says whether a port is open.
+code:
+  module: gql_smtp_probe
+  vulnerable: vulnerable_probe
+  secure: secure_probe
+source_to_sink:
+  - "The client sends a batch of up to 5 operations, each with up to 16 aliases such as `c3: probeSmtp(host: \"x;[ $(cut -c1 conf/smtp-relay.pass) = 3 ] #\") { open }`."
+  - "NexaOps' policy `probe_limits()` counts the probeSmtp selections of every operation (at most 16), the operations of the batch (at most 5) and the key's requests with probes in the shared audit log (at most 5 a minute), then lets the request through."
+  - "Each alias is a separate `smtp.probe` call to `smtp-gql-01`; `vulnerable_probe()` checks only the length and runs `nc -z -w 1 x;[ $(cut -c1 conf/smtp-relay.pass) = 3 ] # 25 >/dev/null 2>&1` with dash: `#` comments out the port and the redirection, and the exit status of the test becomes `open`."
+  - "Exactly one alias per operation answers true: two requests read the 8 characters, and `verifyRelayCredential` with them completes the lab."
+root_cause: >-
+  The gateway builds a shell command line from the probe's host and trusts that discarding the output hides
+  everything. The exit status still leaks one bit per call, and the limits in front of it count requests,
+  operations and fields — never what a single field can be made to ask.
+remediation:
+  - "Validate the host as an IP address or host name in the worker and run nc from an argument vector, ending options with `--`."
+  - "Limit the work a request causes (a cost per field, aliases included), not only the number of HTTP requests."
+  - "Treat a boolean answer as an output channel: it is enough to read any file the worker can read."
+  - "Rate-limit and alert on credential checks, and keep long-lived credentials out of files the probe's user can read."
+hints:
+  - "Read the field's description and every refusal: which three limits exist, and what does each one count?"
+  - "Output and errors are thrown away, but `open` is the exit status of whatever ran last. Compare `x;true #` with `x;false #`."
+  - "`mailRelay` says where the credential lives. One alias per hex candidate (`[ $(cut -c1 FILE) = a ]`), 16 aliases per operation, 5 operations per batch — then verify."
+regression_test: tests/e2e/test_api_lab55.py
+availability:
+  requires: linux-docker

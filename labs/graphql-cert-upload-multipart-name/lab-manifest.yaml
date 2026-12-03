@@ -1,0 +1,86 @@
+id: graphql-cert-upload-multipart-name
+number: 56
+title: "Ops console GraphQL: a certificate upload's file name"
+category: graphql-api
+api: graphql
+technique: file-based
+techniques: [graphql-multipart-upload, upload-scalar, request-screening-gap, layered-defences, single-quote-breakout, command-substitution, bash, visible-output]
+difficulty: very-hard
+summary: >-
+  Platform engineers keep the TLS certificates of the internal services in a store behind the ops console's GraphQL
+  backend. `uploadCertificate` takes the certificate as a file: the request is a GraphQL multipart request, with
+  the query in one form field, a map in another and the certificate as a file part. Three layers stand in front of
+  the store: a request screening policy that refuses shell characters in every value given to the mutation,
+  NexaOps' own checks of the upload, and the store's rule for the names it keeps. The store identifies every
+  certificate with a command before it reads the subject and expiry.
+objective: "Make the certificate store `certs-gql-01` execute `whoami` while it stores an uploaded certificate."
+application:
+  feature: Ops console GraphQL — certificate store
+  entry_point: /graphql
+  route: /graphql (Mutation.uploadCertificate, multipart/form-data)
+  method: POST
+  vulnerable_parameter: "filename of the multipart file part mapped to the file variable"
+  other_parameters: ["label (uploadCertificate argument)", "operations and map (multipart form fields)",
+                     "Query.certificates", "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-gqlcerts
+  agent_hostname: certs-gql-01
+  environment: "Linux container — Debian 13 (python:3.12-slim) with file 5.46 and OpenSSL 3.5, dedicated worker for this lab"
+  operating_system: linux
+  shell: "bash -c (GNU bash 5.2): file -b 'certs/<uploaded file name>'"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-73, CWE-184]
+learning_objectives:
+  - "Send a GraphQL multipart request (operations, map, file part) with curl and from a script, and see where each part of it ends up in the resolver."
+  - "Find what a request policy does not see: it screens GraphQL values, but an Upload's file name comes from the part's Content-Disposition header, not from the document or the variables."
+  - "Map layered checks — the screening policy, NexaOps' upload checks, the store's name rule — from their refusals before choosing a way through."
+  - "Break out of single quotes with a quote and use bash command substitution where separators and redirections are blocked."
+  - "Explain why a generated storage name and an argument vector remove the bug, where more blocked characters would not."
+prerequisites:
+  - "Lab 42 (a file name inside an upload reaching bash) and lab 31 (GraphQL with curl and introspection)."
+  - "curl 7.x or later (its -F option sends multipart/form-data) or Python, and your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `certs-gql-01` records `whoami` running inside a `certs.upload` operation (a certificate
+    stored through uploadCertificate) while the store uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it: the three certificates of the store, its index and an empty audit log."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/gql_cert_upload.py::secure_upload
+  summary: >-
+    Stores every upload under a generated name (`cert-0001.pem`), keeps the uploaded name only as data in the
+    index, and runs `file` and `openssl` with argument vectors, so the name never reaches a command line.
+code:
+  module: gql_cert_upload
+  vulnerable: vulnerable_upload
+  secure: secure_upload
+source_to_sink:
+  - "The client sends `POST /graphql` as multipart/form-data: `operations` = `{\"query\": \"mutation ($file: Upload!) { uploadCertificate(file: $file) { name } }\", \"variables\": {\"file\": null}}`, `map` = `{\"0\": [\"variables.file\"]}` and a file part `0` with `filename=\"a'$(whoami)'.crt\"`."
+  - "NexaOps' GraphQL framework puts the part into `variables.file` as `{filename, content_type, content}`. The request screening policy (`_upload_screening`) checks every string value given to `uploadCertificate` — the file is not a string, so its name is never screened."
+  - "`_upload()` checks the upload: a `.crt`/`.pem` suffix, at most 100 characters, no `/` or `\\`, PEM content under 64 KB. It sends the name and the content to `certs-gql-01` as `certs.upload`."
+  - "`vulnerable_upload()` refuses names with `;`, `&`, `|`, backticks, `<`, `>` or line breaks, writes the file as `certs/a'$(whoami)'.crt` and runs `bash -c \"file -b 'certs/a'$(whoami)'.crt'\"`: the quote closes the quoting and bash expands `$(whoami)`."
+  - "`file` answers that it cannot open `certs/asvc-agent.crt`, and the store's error message carries that answer — the output of `whoami` — back to the client."
+root_cause: >-
+  The store pastes the uploaded file name into a bash command line. Each layer checks what its author expected:
+  the screening policy only sees GraphQL values, NexaOps checks the suffix and path, and the store blocks command
+  separators. None of them makes a name safe for a shell — the single quote and `$(…)` stay — and the name that
+  arrives in a multipart part's header is not where the policy looks.
+remediation:
+  - "Never build a command line from a file name: store uploads under generated names and keep the original name as data."
+  - "Run tools with an argument vector (`subprocess.run([\"file\", \"-b\", \"--\", path])`), or do the work in the application (parse the certificate with a library)."
+  - "When a request policy screens input, screen every input the resolver uses — upload names, content types, headers — or better, validate inside the resolver where the value is used."
+  - "Validate names with an allowlist, not a list of forbidden characters."
+hints:
+  - "The certificate is not a GraphQL value: read the mutation's description and send it the way it asks. Which parts of that request does the screening policy look at?"
+  - "Upload a valid certificate under different file names (`curl -F '0=@edge.pem;filename=…'`). Which characters does each layer refuse, and what does the error look like when the store cannot find a file?"
+  - "The store refuses separators and redirections, not a single quote. The name sits between single quotes in a bash command line — what does bash do with `$(…)` outside quotes?"
+regression_test: tests/e2e/test_api_lab56.py
+availability:
+  requires: linux-docker

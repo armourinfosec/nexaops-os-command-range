@@ -4,14 +4,14 @@
   {
    "name": "labs total",
    "group": "labs",
-   "value": 54,
+   "value": 62,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml"
   },
   {
    "name": "labs runnable on a Linux Docker host",
    "group": "labs",
-   "value": 53,
+   "value": 61,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (availability.requires)"
   },
@@ -81,56 +81,56 @@
   {
    "name": "GraphQL API labs",
    "group": "labs",
-   "value": 8,
+   "value": 16,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (category, api)"
   },
   {
    "name": "API labs teaching basic",
    "group": "labs",
-   "value": 6,
+   "value": 7,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching blind",
    "group": "labs",
-   "value": 7,
+   "value": 8,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching output redirection",
    "group": "labs",
-   "value": 4,
+   "value": 5,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching file-based",
    "group": "labs",
-   "value": 6,
+   "value": 7,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching argument injection",
    "group": "labs",
-   "value": 6,
+   "value": 7,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching second-order",
    "group": "labs",
-   "value": 7,
+   "value": 8,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching environment-specific",
    "group": "labs",
-   "value": 5,
+   "value": 7,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
@@ -158,14 +158,14 @@
   {
    "name": "very hard labs",
    "group": "labs",
-   "value": 8,
+   "value": 12,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (difficulty)"
   },
   {
    "name": "insane labs",
    "group": "labs",
-   "value": 8,
+   "value": 12,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (difficulty)"
   },
@@ -649,14 +649,14 @@
   {
    "name": "agent regression tests passing",
    "group": "tests",
-   "value": 521,
+   "value": 589,
    "unit": "tests",
    "source": "services/agent/tests (99 Debian + 18 Alpine runs; the Windows-only test is deselected on Linux, not skipped)"
   },
   {
    "name": "NexaOps application tests passing",
    "group": "tests",
-   "value": 276,
+   "value": 314,
    "unit": "tests",
    "source": "services/web/tests"
   },
@@ -670,7 +670,7 @@
   {
    "name": "end-to-end tests passing",
    "group": "tests",
-   "value": 116,
+   "value": 124,
    "unit": "tests",
    "source": "tests/e2e (65) + tests/e2e/restart (2)"
   },
@@ -833,7 +833,7 @@
   {
    "name": "Very Hard / Insane solution scripts",
    "group": "very hard and insane labs",
-   "value": "Python standard library only, run end to end by tests/e2e/test_api_lab39-54.py",
+   "value": "Python standard library only, run end to end by tests/e2e/test_api_lab39-62.py",
    "source": "labs/<id>/solve.py"
   },
   {
@@ -909,6 +909,147 @@
    "value": 120,
    "unit": "characters",
    "source": "services/agent/nexaops_agent/labs/soap_backup_catalog.py (MAX_LABEL)"
+  },
+  {
+   "name": "lab 55 SMTP probes per operation / operations per batch / requests a minute per key",
+   "group": "very hard and insane labs",
+   "value": "16 / 5 / 5",
+   "source": "services/web/nexaops/api/graphql/smtp_probe.py (MAX_PROBES, MAX_OPERATIONS, RATE_LIMIT)"
+  },
+  {
+   "name": "lab 55 probe host length",
+   "group": "very hard and insane labs",
+   "value": 64,
+   "unit": "characters",
+   "source": "services/agent/nexaops_agent/labs/gql_smtp_probe.py (MAX_HOST)"
+  },
+  {
+   "name": "lab 56 certificate file size / file name length",
+   "group": "very hard and insane labs",
+   "value": "64 KB / 100 characters",
+   "source": "services/web/nexaops/api/graphql/certificates.py (MAX_CERT, MAX_NAME)"
+  },
+  {
+   "name": "lab 56 certificate label length",
+   "group": "very hard and insane labs",
+   "value": 80,
+   "unit": "characters",
+   "source": "services/agent/nexaops_agent/labs/gql_cert_upload.py (MAX_LABEL)"
+  },
+  {
+   "name": "lab 56 certificates kept in the store index",
+   "group": "very hard and insane labs",
+   "value": 40,
+   "unit": "certificates",
+   "source": "services/agent/nexaops_agent/labs/gql_cert_upload.py (KEEP)"
+  },
+  {
+   "name": "lab 57 overrides per run / override value length",
+   "group": "very hard and insane labs",
+   "value": "8 / 128 characters",
+   "source": "services/agent/nexaops_agent/labs/gql_job_env.py (MAX_OVERRIDES, MAX_VALUE)"
+  },
+  {
+   "name": "lab 57 job notes length",
+   "group": "very hard and insane labs",
+   "value": 2000,
+   "unit": "characters",
+   "source": "services/agent/nexaops_agent/labs/gql_job_env.py (MAX_NOTES)"
+  },
+  {
+   "name": "lab 57 job run timeout",
+   "group": "very hard and insane labs",
+   "value": 20,
+   "unit": "seconds",
+   "source": "services/agent/nexaops_agent/labs/gql_job_env.py (RUN_TIMEOUT_S)"
+  },
+  {
+   "name": "lab 58 dig settings per resolver test / setting length",
+   "group": "very hard and insane labs",
+   "value": "6 / 64 characters",
+   "source": "services/agent/nexaops_agent/labs/gql_resolver_test.py (MAX_OPTIONS, MAX_OPTION)"
+  },
+  {
+   "name": "lab 58 dig defaults per query",
+   "group": "very hard and insane labs",
+   "value": "+time=1 +tries=1",
+   "source": "services/agent/nexaops_agent/labs/gql_resolver_test.py (DEFAULTS)"
+  },
+  {
+   "name": "lab 58 resolver test timeout",
+   "group": "very hard and insane labs",
+   "value": 15,
+   "unit": "seconds",
+   "source": "services/agent/nexaops_agent/labs/gql_resolver_test.py"
+  },
+  {
+   "name": "lab 59 facts file size / facts per file",
+   "group": "very hard and insane labs",
+   "value": "4 KB / 40 facts",
+   "source": "services/agent/nexaops_agent/labs/gql_host_facts.py (MAX_UPLOAD, MAX_LINES)"
+  },
+  {
+   "name": "lab 59 fact value length",
+   "group": "very hard and insane labs",
+   "value": 200,
+   "unit": "characters",
+   "source": "services/agent/nexaops_agent/labs/gql_host_facts.py (MAX_VALUE)"
+  },
+  {
+   "name": "lab 59 facts uploads kept",
+   "group": "very hard and insane labs",
+   "value": 30,
+   "unit": "uploads",
+   "source": "services/agent/nexaops_agent/labs/gql_host_facts.py (MAX_UPLOADS)"
+  },
+  {
+   "name": "lab 60 export job file name length",
+   "group": "very hard and insane labs",
+   "value": 80,
+   "unit": "characters",
+   "source": "services/agent/nexaops_agent/labs/gql_export_jobs.py (MAX_NAME)"
+  },
+  {
+   "name": "lab 60 export jobs kept",
+   "group": "very hard and insane labs",
+   "value": 40,
+   "unit": "jobs",
+   "source": "services/agent/nexaops_agent/labs/gql_export_jobs.py (MAX_JOBS)"
+  },
+  {
+   "name": "lab 60 export download size",
+   "group": "very hard and insane labs",
+   "value": 256,
+   "unit": "KB",
+   "source": "services/agent/nexaops_agent/labs/gql_export_jobs.py (MAX_READ)"
+  },
+  {
+   "name": "lab 61 relay task label length",
+   "group": "very hard and insane labs",
+   "value": 120,
+   "unit": "characters",
+   "source": "services/agent/nexaops_agent/labs/gql_fleet_relay.py (MAX_LABEL)"
+  },
+  {
+   "name": "lab 61 queued tasks per relay",
+   "group": "very hard and insane labs",
+   "value": 20,
+   "unit": "tasks",
+   "source": "services/agent/nexaops_agent/labs/gql_fleet_relay.py (MAX_PENDING)"
+  },
+  {
+   "name": "lab 62 configuration template size",
+   "group": "very hard and insane labs",
+   "value": 64,
+   "unit": "KB",
+   "source": "services/agent/nexaops_agent/labs/gql_config_templates.py (MAX_TEMPLATE)"
+  },
+  {
+   "name": "lab 62 template file name length",
+   "group": "very hard and insane labs",
+   "value": 120,
+   "unit": "characters",
+   "source": "services/agent/nexaops_agent/labs/gql_config_templates.py (MAX_NAME)"
   }
  ]
 }

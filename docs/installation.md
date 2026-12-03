@@ -145,21 +145,21 @@ Content-Security-Policy, and the script and its stylesheet are same-origin files
    cgroup limits, *Internet: blocked* and *Host / default route: blocked*.
 2. `./nexaops test` starts a throwaway copy of the range and runs, inside containers:
    * the agents' regression tests (per lab: legitimate use works, the exploit completes the lab in
-     vulnerable mode, the same exploit is blocked in secure mode): 443 in the Debian worker image and 78 in the
+     vulnerable mode, the same exploit is blocked in secure mode): 494 in the Debian worker image and 95 in the
      Alpine (BusyBox) image, each image running its own labs;
-   * the launcher tests (18, on the host), the NexaOps application tests (276) and the Academy tests (43, with the
+   * the launcher tests (18, on the host), the NexaOps application tests (314) and the Academy tests (43, with the
      shared templates of the labs checkout mounted read-only);
    * 5 browser tests in a real headless Chromium through the gateway: the NexaOps pill shows on every page of the
      first tab only, a later tab shows none, and a solve still shows the toast and banner there; a mouse click
      on Off or On in the pill sets the switch (`GET /__solve/settings`) and the pill goes, also after a reload
      and on the tab's other pages, and after On a solve still shows the toast and banner;
-   * the end-to-end tests (114, plus a switch-survives-a-restart check) that sign in to NexaOps, exploit each Linux lab through the real routes,
+   * the end-to-end tests (122, plus a switch-survives-a-restart check) that sign in to NexaOps, exploit each Linux lab through the real routes,
      wait for the Academy to record completion, replay the payload in secure mode, and check isolation
      (an injected command cannot reach the internet, cloud metadata, outside DNS or the host).
 
    It ends with `TOTAL: <n> passed, <n> failed, <n> skipped`, names every skipped test, and exits 0 only when
    nothing failed and nothing was skipped (a crashed suite counts as a failure). On Linux it currently ends
-   with `TOTAL: 979 passed, 0 failed, 0 skipped`.
+   with `TOTAL: 1093 passed, 0 failed, 0 skipped`.
 
 ### Platform tests: the Windows probe test
 

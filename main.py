@@ -121,7 +121,8 @@ AGENT_NAMES = ("DIAG", "EDGE", "DNS", "MONITOR", "REPORT", "MEDIA", "CONVERT", "
                # Very Hard and Insane API labs
                "APITLS", "APIMETRICS", "APIRESTORE", "APIIMPORT", "APISCHED", "APIBANNER", "APIZONE", "APIBUNDLE",
                "SOAPROTATE", "SOAPALERTS", "SOAPCRON", "SOAPSNMP", "SOAPFW", "SOAPPKG", "SOAPSYNC",
-               "SOAPCATALOG")
+               "SOAPCATALOG", "GQLSMTP", "GQLCERTS", "GQLJOBS", "GQLRESOLVE", "GQLFACTS", "GQLEXPORTS",
+               "GQLRELAY", "GQLTEMPLATES")
 
 
 def screenshot(out: Path) -> int:
@@ -326,9 +327,10 @@ def _run_steps(web: Browser, academy: Browser, password: str, record) -> None:
     _, catalog = academy.get("/")
     progress = re.search(r"<strong>(\d+) / (\d+)</strong>", catalog)
     cards = catalog.count('class="card lab-card"')
-    record("hud", len(tiles) == 4 and bool(progress) and progress.group(1) == "1" and cards == 38,
+    labs = len(list((HERE / "labs").glob("*/lab-manifest.yaml")))       # every lab gets a card, lab 13 included
+    record("hud", len(tiles) == 4 and bool(progress) and progress.group(1) == "1" and cards == labs,
            f"dashboard tiles {tiles}; Academy shows {progress.group(1) + ' / ' + progress.group(2) if progress else 'no'} "
-           f"labs solved and {cards} lab cards")
+           f"labs solved and {cards} of {labs} lab cards")
 
     # secure: the same payload against the remediated implementation
     _academy_post(academy, f"/labs/{LAB}/mode", {"mode": "secure"})

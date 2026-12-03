@@ -1,0 +1,86 @@
+id: graphql-deprecated-facts-chain
+number: 59
+title: "Ops console GraphQL: a deprecated facts import"
+category: graphql-api
+api: graphql
+technique: basic
+techniques: [graphql-introspection, deprecated-field, include-deprecated, text-upload, stored-value, command-separators, chained-apis]
+difficulty: insane
+summary: >-
+  Provisioning scripts describe a new host in a small facts file, upload it through the Automation API and import
+  it into the fleet inventory with the ops console GraphQL. The import checks that the host answers a ping from
+  the facts gateway, and the current importer is strict about what it pings. But schemas keep their history: an
+  older importer is still there for old scripts, and the schema no longer lists it by default. Find it, find out
+  what it does with the file you uploaded, and make the facts gateway show you its signing key.
+objective: "Read the fleet enrolment key of `facts-gql-01` (rotated on every reset) through the ops console GraphQL."
+application:
+  feature: Ops console GraphQL — host facts import (with the Automation API's facts uploads)
+  entry_point: /graphql
+  route: /graphql (mutation importFacts)
+  method: POST
+  vulnerable_parameter: "the hostname= line of an uploaded facts file (imported by the deprecated mutation importHostFacts)"
+  other_parameters: ["POST /api/v2/facts/uploads (text/plain)", "uploadId (GraphQL ID)",
+                     "__type(name: \"Mutation\") { fields(includeDeprecated: true) }",
+                     "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-gqlfacts
+  agent_hostname: facts-gql-01
+  environment: "Linux container — Debian 13 (python:3.12-slim) with iputils ping, dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-77, CWE-20, CWE-477]
+learning_objectives:
+  - "Know that GraphQL introspection hides deprecated fields by default, and list them with `fields(includeDeprecated: true)`."
+  - "Treat a deprecated field as live code: it answers, and it may be older than the checks its replacement has."
+  - "Recognise second-order injection across APIs: a value accepted as free text by a REST upload is run later by a GraphQL mutation."
+  - "Use command separators in a stored value and read the command's output in the mutation's reply."
+  - "Chain a REST upload and a GraphQL mutation into one exploit and script it end to end."
+prerequisites:
+  - "Labs 31 (GraphQL introspection) and 21 (a stored value run later)."
+  - "curl or any HTTP client, and your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: returned-value
+  condition: >-
+    A host facts import reply from `facts-gql-01` contains the current fleet enrolment key (`fek-…`, rotated on
+    every reset), while the worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it: the sample facts upload, the import history, the importer configuration and a new fleet enrolment key."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/gql_host_facts.py::secure_import_legacy
+  summary: >-
+    The deprecated importer validates the host name exactly like `importFacts`: an IP address or an RFC 1123 host
+    name, nothing else. Both run ping with an argument vector and `--` before the host, so no shell ever reads a
+    stored fact.
+code:
+  module: gql_host_facts
+  vulnerable: vulnerable_import_legacy
+  secure: secure_import_legacy
+source_to_sink:
+  - "`POST /api/v2/facts/uploads` (text/plain) stores the facts file on `facts-gql-01` (`facts.upload`): keys must be lower-case words and a `hostname=` line must exist, but values are free text. The reply names the import mutation, `importFacts(uploadId)`."
+  - "`mutation { importFacts(uploadId: \"FU-…\") { … } }` refuses a host name that is not one: `hostname must be a host name or IP address`."
+  - "`__type(name: \"Mutation\") { fields(includeDeprecated: true) { name isDeprecated deprecationReason } }` shows `importHostFacts`, deprecated with \"Use importFacts.\" — default introspection leaves it out."
+  - "`mutation { importHostFacts(uploadId: \"FU-…\") { output } }` sends `facts.import.legacy`; `vulnerable_import_legacy()` reads the stored `hostname=` value and runs `ping -c 1 -W 1 {hostname}` through /bin/sh."
+  - "With `hostname=127.0.0.1;ls conf` and then `hostname=127.0.0.1;cat conf/fleet-enrolment.key`, the reply's `output` holds the ping and then the key."
+root_cause: >-
+  The fix that made host names safe was written into the new importer only. The old one was deprecated — hidden
+  from default introspection, not removed — and still pastes a stored value into a shell command line. The upload
+  accepts any text as a value because it cannot know which importer will read it.
+remediation:
+  - "Remove deprecated fields once their callers are gone; until then, give them the same checks as their replacement (share one code path)."
+  - "Validate a stored value where it is used, not only where it is accepted: `require_host(hostname)` before every import."
+  - "Never build command lines from data: `[\"ping\", \"-c\", \"1\", \"-W\", \"1\", \"--\", host]`."
+  - "Include deprecated fields in security reviews and tests; they are part of the API surface."
+hints:
+  - "The upload's reply names an import mutation, and that mutation is careful. The schema keeps more than it shows by default — what does introspection leave out unless you ask?"
+  - "A deprecated importer still answers. Upload a facts file, import it with the old mutation and compare the replies: what does it do with the hostname line?"
+  - "The old importer pings the stored host name through /bin/sh and returns the output. Put a separator and a second command after the host in the `hostname=` line; the importer's configuration and key live in `conf/`."
+regression_test: tests/e2e/test_api_lab59.py
+availability:
+  requires: linux-docker

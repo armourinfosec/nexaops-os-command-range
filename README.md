@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src=".github/banner.png" alt="NexaOps OS Command Injection Training Range — 54 hands-on OS command injection labs in a realistic IT operations platform, each backed by its own isolated worker container" width="100%">
+  <img src=".github/banner.png" alt="NexaOps OS Command Injection Training Range — 62 hands-on OS command injection labs in a realistic IT operations platform, each backed by its own isolated worker container" width="100%">
 </p>
 
 # NexaOps — OS Command Injection Training Range
@@ -62,8 +62,8 @@ hostnames and addresses that are not on this machine. The Academy's links follow
 
 ## Labs
 
-54 labs: 13 through NexaOps' pages and 41 through its APIs — 17 REST, 16 SOAP and 8 GraphQL (see
-[API labs](#api-labs)). Labs 39–54 are the [Very Hard and Insane](#very-hard-and-insane-labs) API labs.
+62 labs: 13 through NexaOps' pages and 49 through its APIs — 17 REST, 16 SOAP and 16 GraphQL (see
+[API labs](#api-labs)). Labs 39–62 are the [Very Hard and Insane](#very-hard-and-insane-labs) API labs.
 
 ### Command injection labs
 
@@ -165,6 +165,14 @@ Two levels above Advanced, for learners who have finished the Advanced labs. All
 | 52 | Legacy agent service: a package manifest verified option by option | SOAP | Argument injection | Insane | `/soap/PackageVerify` · `VerifyManifest` |
 | 53 | Legacy agent service: an inventory sync that only says in sync | SOAP | Blind | Insane | `/soap/InventorySync` · `SyncInventory` |
 | 54 | Legacy agent service: a backup label the catalog rebuild runs | SOAP | Second-order | Insane | `/soap/BackupCatalog` · `ListBackupSets` |
+| 55 | Ops console GraphQL: one bit per alias against a rate limit | GraphQL | Blind | Very Hard | `POST /graphql` · `probeSmtp`, `verifyRelayCredential` |
+| 56 | Ops console GraphQL: a certificate upload's file name | GraphQL | File-based | Very Hard | `POST /graphql` · `uploadCertificate` (multipart) |
+| 57 | Ops console GraphQL: job environment overrides and bash | GraphQL | Environment | Very Hard | `POST /graphql` · `jobs`, `saveJobNotes`, `runJob` |
+| 58 | Ops console GraphQL: resolver test options past a denylist | GraphQL | Argument injection | Very Hard | `POST /graphql` · `resolverTest` |
+| 59 | Ops console GraphQL: a deprecated facts import | GraphQL | Basic | Insane | `POST /graphql` · `importFacts` |
+| 60 | Ops console GraphQL: an administrator's export job | GraphQL | Output redirection | Insane | `POST /graphql` · `exportJobs`, `createExportJob` |
+| 61 | Fleet GraphQL: a relay task quoted for the wrong shell | GraphQL | Environment | Insane | `GET /api/v2/fleet/relay` |
+| 62 | Ops console GraphQL: a configuration template from the file library | GraphQL | Second-order | Insane | `POST /graphql` · introspection |
 
 Each lab has:
 - a manifest (`labs/<id>/lab-manifest.yaml`) with its objective, prerequisites, completion condition, reset
@@ -198,7 +206,8 @@ export NEXAOPS_API_KEY=nxo_live_...     # from Developers
 curl -s -H "Authorization: Bearer $NEXAOPS_API_KEY" http://localhost:8480/api/v2/me
 ```
 
-GraphQL takes the same header, with `POST {"query": …, "variables": …}` (or a JSON array of up to 10 operations).
+GraphQL takes the same header, with `POST {"query": …, "variables": …}` (or a JSON array of up to 10 operations,
+or a multipart/form-data request for file uploads).
 SOAP calls authenticate in the envelope instead: a WS-Security `UsernameToken` with your NexaOps user name and
 the API key as its password.
 
@@ -273,10 +282,10 @@ Content-Security-Policy, and the script and its stylesheet are same-origin files
 
 This starts a throwaway copy of the range and runs every suite where it can run:
 - the launcher tests (18, on the host);
-- the agents' regression tests: 443 in the Debian worker image and 78 in the Alpine (BusyBox) image, each
+- the agents' regression tests: 494 in the Debian worker image and 95 in the Alpine (BusyBox) image, each
   image running its own labs;
-- the NexaOps tests (276) and the Academy tests (43; the shared templates are mounted read-only);
-- 114 end-to-end tests (plus a check that the solve-notification switch survives an Academy restart) and
+- the NexaOps tests (314) and the Academy tests (43; the shared templates are mounted read-only);
+- 122 end-to-end tests (plus a check that the solve-notification switch survives an Academy restart) and
   5 browser tests in a real headless Chromium (the NexaOps pill on the first launch only; a later tab still
   gets the toast and banner; picking On or Off in the pill sets the switch and the pill goes, also after a
   reload, and after On a solve still shows the toast and banner).
@@ -286,7 +295,7 @@ This starts a throwaway copy of the range and runs every suite where it can run:
 
 It ends with one line across all suites, `TOTAL: <n> passed, <n> failed, <n> skipped`, and exits 0 only when
 nothing failed and nothing was skipped (a crashed suite counts as a failure). On Linux it currently ends with
-`TOTAL: 979 passed, 0 failed, 0 skipped`.
+`TOTAL: 1093 passed, 0 failed, 0 skipped`.
 
 Tests that belong to another platform are **selected out, not skipped**. Lab 13's
 `services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami` is marked `windows`. It needs a Windows

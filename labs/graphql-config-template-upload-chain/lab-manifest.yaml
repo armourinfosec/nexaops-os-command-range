@@ -1,0 +1,88 @@
+id: graphql-config-template-upload-chain
+number: 62
+title: "Ops console GraphQL: a configuration template from the file library"
+category: graphql-api
+api: graphql
+technique: second-order
+techniques: [second-order, file-based, graphql-introspection, uploaded-file-name, command-substitution, double-quoted-strings, chained-apis, busybox-ash]
+difficulty: insane
+summary: >-
+  The configuration agents render templates for each managed host through the ops console's GraphQL backend
+  before they roll a file out. The console's own pages never ask for a rendering, so nothing on screen says the
+  field exists — only the schema does, and it says the templates come from the file library on the Files page.
+  The library keeps what the uploader's browser called the file, and the renderer, on a BusyBox node, uses
+  whatever the library kept. Find the field, store the right template, and render it.
+objective: >-
+  Read the configuration template signing key of `templates-gql-01` (rotated on every reset) through the ops
+  console GraphQL backend.
+application:
+  feature: Ops console GraphQL — configuration templates, and the Files page (document library)
+  entry_point: /graphql
+  route: /graphql (introspection, the schema's Query type)
+  method: POST
+  vulnerable_parameter: "the uploaded template's file name (Files page upload, filename of the multipart part), used later by renderConfigTemplate"
+  other_parameters: ["documentId (renderConfigTemplate argument)", "host (renderConfigTemplate argument)",
+                     "the Files page's Operations folder and its download links (document ids)",
+                     "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-gqltemplates
+  agent_hostname: templates-gql-01
+  environment: "Linux container — Alpine Linux (python:3.12-alpine), BusyBox userland, no bash; dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → BusyBox 1.37 ash (sed -e \"s/{{host}}/HOST/g\" … \"templates/NAME\")"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-73, CWE-116]
+learning_objectives:
+  - "Use GraphQL introspection to find a field the application's pages never call, and read its description as a map."
+  - "Follow a stored value — an uploaded file's name — from the page that stores it to a later API call that uses it."
+  - "Explain which expansions a POSIX shell performs inside double quotes (`$( )`, `$VAR`) and why a file name is untrusted input."
+  - "Work within a constraint (no `/` in a file name) by changing directory inside the command."
+  - "Script a chain across the normal pages and an API end to end."
+prerequisites:
+  - "Lab 5 (a file name reaches a command line), lab 8 (second-order injection) and lab 31 (GraphQL introspection)."
+  - "curl or any HTTP client and a browser signed in as `marcus.chen`; the API key from Account → API access."
+completion:
+  type: returned-value
+  condition: >-
+    A `renderConfigTemplate` reply from `templates-gql-01` contains the current template signing key (`tpk-…`,
+    rotated on every reset), while the worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it: an empty template folder, the renderer configuration and a new signing key."
+    - "Trigger from the Academy (Reset lab environment). Templates uploaded to the file library stay there; delete them on the Files page."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/gql_config_templates.py::secure_render
+  summary: >-
+    The agent stores the template under a name it generates (`templates/doc-<id>.tmpl`) and runs sed from an
+    argument vector. The library's file name is shown back but never reaches a command line.
+code:
+  module: gql_config_templates
+  vulnerable: vulnerable_render
+  secure: secure_render
+source_to_sink:
+  - "`{ __type(name: \"Query\") { fields { name description } } }` lists `renderConfigTemplate(documentId, host)`: \"Templates come from the file library (Files → Operations or Network) …\". No console page calls it."
+  - "Files → Operations → Upload with the file name `t$(cd conf&&cat template-signing.key).tmpl`: `library.client_filename()` drops only a directory part, so the document keeps that name; its download link on the Files page shows the document id."
+  - "`renderConfigTemplate(documentId: \"<id>\", host: \"app-01\")` reads the document and sends its name and text to `templates-gql-01` as `templates.render`."
+  - "`vulnerable_render()` checks the `.tmpl` suffix, the length and that the name has no `/`, writes the text to `templates/<name>` and runs `sed -e \"s/{{host}}/app-01/g\" … \"templates/t$(cd conf&&cat template-signing.key).tmpl\"` with `/bin/sh -c`: BusyBox ash runs the command substitution inside the double quotes."
+  - "sed cannot open `templates/ttpk-….tmpl`; its error message, with the key in it, is the rendering's `output`."
+root_cause: >-
+  A file name chosen by whoever uploaded the file is stored, then pasted into a shell command line by another
+  feature, long after the upload. Double quotes keep spaces together but still expand `$( )` and `$VAR`, and the
+  only rule on the name — no directory part — does not stop a command that changes directory itself. Keeping the
+  field off the console's pages hides nothing: introspection lists it.
+remediation:
+  - "Never put a stored or client-supplied file name into a command line: store files under names the application generates, and run tools from an argument vector."
+  - "Treat every stored value as untrusted when it is used, whichever feature stored it and however long ago."
+  - "Validate uploaded file names against an allowlist when they are stored, and display the original name only as text."
+  - "Turn introspection off where clients do not need it, and remove fields no client uses."
+hints:
+  - "The console pages never render a configuration template, but the GraphQL schema has a field for it. Where does it say the templates come from?"
+  - "Upload a template on the Files page and render it. Which part of what you uploaded did you choose that the renderer might handle carelessly? Try a file name with `$HOME` in it."
+  - "The name cannot hold a `/` — the library drops directories — but a command substitution can change directory itself: `$(cd conf&&ls)`."
+regression_test: tests/e2e/test_api_lab62.py
+availability:
+  requires: linux-docker
