@@ -82,7 +82,7 @@ The range contains **62 labs**. Each runs in its own worker container. Accounts:
 - **Environment-specific behaviour** (Bash, POSIX sh, Linux and Windows interpreters) — labs 10, 11, 12, 13; through an API: labs 20, 29, 37, 44, 49, 57, 61
 - **REST API** (The NexaOps Automation API: paths, bodies, versions, cursors, batches) — labs 14, 15, 16, 17, 18, 19, 20, 21, 22, 39, 40, 41, 42, 43, 44, 45, 46
 - **SOAP API** (The legacy monitoring-agent integration: WSDL, SOAPAction, WS-Security, faults) — labs 23, 24, 25, 26, 27, 28, 29, 30, 47, 48, 49, 50, 51, 52, 53, 54
-- **GraphQL API** (The ops console GraphQL: introspection, variables, aliases, batches) — labs 31, 32, 33, 34, 35, 36, 37, 38, 55, 56, 57, 58, 59, 60, 61, 62
+- **GraphQL API** (The ops console and fleet GraphQL: introspection, suggestions, variables, aliases, batches, uploads) — labs 31, 32, 33, 34, 35, 36, 37, 38, 55, 56, 57, 58, 59, 60, 61, 62
 
 <a id="basic-diagnostics-separators"></a>
 ## 1. Network diagnostics: command separators

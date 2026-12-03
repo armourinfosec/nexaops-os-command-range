@@ -45,7 +45,7 @@
    └──────────────────────────────┬──────────────────────────────┘
                                   │  web:8000, academy:8100
    ┌──────────── labnet (internal, isolated gateway) ──────────────────────────────────────┐
-   │  gateway   web   scheduler   academy   fleet   agent-diag   agent-dns   …  agent-logsearch │
+   │  gateway   web   scheduler   academy   fleet   agent-diag   agent-dns … agent-gqltemplates │
    └───────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -92,6 +92,7 @@ how second-order labs prove that execution happened in a *later* operation. Resp
 | `audit.run` | jobs | scheduled port audits (scheduler only) |
 | `maintenance.run` | maint | maintenance tasks, Bash |
 | `logs.search` | logsearch | log search |
+| one or more per API lab, e.g. `tls.probe`, `rules.test`, `smtp.probe` | that lab's worker (`agent-api*`, `agent-soap*`, `agent-gql*`) | each lab module lists its operations in `OPERATIONS` (`services/agent/nexaops_agent/labs/api_*.py`, `soap_*.py`, `gql_*.py`) |
 
 The business app's internal API (`GET /internal/healthz`, `POST /internal/fixtures/restore`) is reachable
 only on labnet and requires `X-Lab-Control-Token`. The academy uses it to restore datasets such as
@@ -162,19 +163,20 @@ check enforces.
 
 | Completion type | Labs | Evidence the agent looks for |
 |---|---|---|
-| Designated command | 1, 6, 7, 8, 10, 11 | audit-wrapper record of `whoami` / `id` / `hostname` / `uname` (with required arguments where the lab is about argument tricks) in the right operation and trigger |
-| Returned value | 2, 12, 13 | a per-reset secret (resolver key, log-shipper token) or the probe's `whoami` value present in a response the agent returned |
-| Timing | 3 | `sleep` totalling ≥ 4 s **and** the operation itself took ≥ 4 s |
-| Served file | 4 | `reports.download` served archive content containing `id` output, produced by an `id` that ran in a report generation |
+| Designated command | 1, 6, 7, 8, 10, 11, 14, 16, 17, 18, 21, 23, 25, 27, 28, 29, 31, 33, 35, 36, 38, 39, 41, 42, 48, 49, 50, 56, 57 | audit-wrapper record of `whoami` / `id` / `hostname` / `uname` (with required arguments where the lab is about argument tricks) in the right operation and trigger |
+| Returned value | 2, 12, 13, 19, 20, 30, 34, 37, 40, 43–46, 51–55, 58–62 | a per-reset secret (resolver key, log-shipper token, signing key) or the probe's `whoami` value present in a response the agent returned, or a secret read blind and then submitted to the lab's verify operation (40, 45, 53, 55) |
+| Timing | 3, 22, 26 | `sleep` totalling ≥ 4 s **and** the operation itself took ≥ 4 s |
+| Served file | 4, 15, 24, 32, 47 | a file the lab's download operation served (for lab 4, `reports.download`) contains `id` output, produced by an `id` that ran in the lab's operation |
 | Marker file | 5 | `/srv/agent/media/nexaops-proof` exists and is newer than the last reset |
 | Job state | 9 | `id` ran inside a scheduler-triggered `audit.run` whose final status is `succeeded` |
 
-Evidence only counts while the agent is in **vulnerable** mode. The academy polls `/v1/control/status`
-every three seconds while a lab page is open and records the first time a lab is reported solved.
+Evidence only counts while the agent is in **vulnerable** mode. The academy reads every deployed agent's
+`/v1/control/status` every 3 seconds on a server-side timer (`academy/solve.py`, one gunicorn process at a
+time), and again whenever a lab page asks, and records the first time a lab is reported solved.
 
 ## Reset
 
-The academy's **Reset lab environment** button (or a reset from the CLI):
+The academy's **Reset lab** button:
 
 1. `POST /v1/control/reset` on the lab's agent. The workspace `/srv/agent` (tmpfs) is wiped and
    re-seeded, the audit log and evidence are cleared, and per-lab secrets are regenerated. The selected
@@ -182,12 +184,14 @@ The academy's **Reset lab environment** button (or a reset from the CLI):
 2. `POST /internal/fixtures/restore` on NexaOps with the lab's `reset.web_datasets` (from its manifest).
    This restores, for example, the document library, backup sets or scheduled jobs to their seeded state.
 
-Restarting a worker container also gives a fresh lab, because its workspace is a tmpfs.
+Restarting a worker container also gives a fresh lab, because its workspace is a tmpfs. `./nexaops reset`
+does that for every worker, then restores all of NexaOps' datasets.
 
 ## Data
 
 * NexaOps: SQLite database `/data/nexaops.db` and document library `/data/library` on a named volume,
   initialised from `services/web/db/schema.sql` and `seed.sql` with synthetic data. That data covers sites,
   servers, staff accounts, documents, reports, jobs and check history.
-* Academy: SQLite `/data/academy.db` (`lab_progress`, `hint_reveals`, `activity`) on its own volume.
+* Academy: SQLite `/data/academy.db` (`lab_progress`, `hint_reveals`, `activity`, and the solve notifications'
+  `solve_settings`, `solve_events`, `solve_labs`) on its own volume.
 * Agents: nothing persistent. Everything lives in the tmpfs workspace.

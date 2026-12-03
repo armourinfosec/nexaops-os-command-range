@@ -35,7 +35,7 @@ CATEGORIES = {
     # whose technique the lab uses.
     "rest-api": ("REST API", "The NexaOps Automation API: paths, bodies, versions, cursors, batches."),
     "soap-api": ("SOAP API", "The legacy monitoring-agent integration: WSDL, SOAPAction, WS-Security, faults."),
-    "graphql-api": ("GraphQL API", "The ops console GraphQL: introspection, variables, aliases, batches."),
+    "graphql-api": ("GraphQL API", "The ops console and fleet GraphQL: introspection, suggestions, variables, aliases, batches, uploads."),
 }
 CATEGORY_ORDER = list(CATEGORIES)
 API_CATEGORIES = {"rest-api": "rest", "soap-api": "soap", "graphql-api": "graphql"}

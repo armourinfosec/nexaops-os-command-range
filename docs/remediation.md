@@ -124,13 +124,17 @@ These do not fix injection, but they decide how bad it is:
 
 ## 7. Regression tests
 
-Each lab has a regression test (`services/agent/tests/test_<module>.py`) that asserts, inside the real
-worker image:
+Each lab has regression tests that assert, inside the real worker image (`services/agent/tests/test_lab_*.py`
+for the page labs, `test_api_*.py` for the API labs):
 
 1. legitimate input works with both implementations;
 2. the exploit completes the lab against the vulnerable implementation (behaviour, not strings: an audit
    record, a marker, a served file, a token in a response);
 3. the same exploit is rejected or inert against the secure implementation, and nothing executes.
+
+The end-to-end tests (`tests/e2e/`) do the same through the gateway, the way a learner would. For the Very Hard
+and Insane labs (`tests/e2e/test_api_lab39.py` … `test_api_lab62.py`) they run the lab's solution script, wait
+for the Academy to mark the lab solved, then run it again against the secure build, where it must fail.
 
 Keep tests like these next to any code that starts processes. A refactor that reintroduces `shell=True`
 fails them immediately.

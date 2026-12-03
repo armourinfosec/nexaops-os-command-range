@@ -258,8 +258,9 @@ def self_test(out: Path) -> int:
             write()
             return 1
         services = [s for s in iso.compose("ps", "--services", "--status", "running", timeout=60).stdout.split() if s]
+        agents = sum(1 for s in services if s.startswith("agent-"))
         record("start", True, f"{len(services)} containers running and healthy after {time.time() - started:.0f} s "
-                              "(NexaOps, scheduler, Academy, simulated fleet, 12 lab agents)")
+                              f"(gateway, NexaOps, scheduler, Academy, simulated fleet, {agents} lab agents)")
         web, academy_url = Browser(iso.port("gateway", 8480)), iso.port("gateway", 8490)
         academy = Browser(academy_url)
         _run_steps(web, academy, iso.password, record)
@@ -362,7 +363,7 @@ def _run_steps(web: Browser, academy: Browser, password: str, record) -> None:
 
     # reset: the Academy restores the lab
     _academy_post(academy, f"/labs/{LAB}/reset", {})
-    record("reset", not _lab_status(academy).get("agent_solved"), "Reset lab environment cleared the completion")
+    record("reset", not _lab_status(academy).get("agent_solved"), "Reset lab cleared the completion")
 
 
 # ----------------------------------------------------------------------------- default: start the range

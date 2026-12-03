@@ -42,18 +42,25 @@ The range does **not** try to stop a learner who already has code execution in a
 | Restart | `unless-stopped`, so a killed worker comes back with a fresh workspace |
 
 `web`, `scheduler` and `academy` are also unprivileged, read-only and capability-free, with their own
-limits. Only `web` and `academy` have a writable data volume.
+limits. Only they have a writable data volume: `web` and `scheduler` share NexaOps' (`web-data`), and the
+Academy has its own (`academy-data`).
 
 ### Per-command limits (inside the worker)
 
 Every command a lab runs, whether through `ctx.shell()` or `ctx.run()`, is started by `sandbox.py`:
 
-* in a **new session / process group**, killed as a group (`SIGKILL`) at a **wall-clock timeout** (10–20 s
-  depending on the operation, 90 s total for a scheduled port audit);
+* in a **new session / process group**, killed as a group (`SIGKILL`) at a **wall-clock timeout** (10 s for
+  most operations, 30 s at most, 90 s total for a scheduled port audit);
 * with `RLIMIT_CPU` (timeout + 2 s), `RLIMIT_FSIZE` 4 MB, `RLIMIT_NOFILE` 128 and `RLIMIT_CORE` 0;
 * with **stdin closed** and **output capped** at 64 KB;
-* with a **minimal environment** (`PATH`, `HOME`, `LANG`, audit variables). Only Lab 12 adds a fake
-  token, deliberately.
+* with a **minimal environment** (`PATH`, `HOME`, `LANG`, audit variables). Two labs add to it on
+  purpose: Lab 12 a fake token, and Lab 57 the job's environment overrides (`env_extra`), which is that lab's
+  flaw.
+
+One process is not started this way: Lab 37's enrolment helper. The worker starts it itself
+(`gql_fleet_diagnostics.py`, `_start_helper`) in its own session with a fake enrolment token in its
+environment, so that the token can be read from `/proc/<pid>/environ`. It runs `tail -f /dev/null` under
+the worker's uid and is restarted with a new token on every reset.
 
 Delays used in blind labs are therefore always bounded.
 

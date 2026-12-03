@@ -12,13 +12,14 @@ this command line" APIs execute `/bin/sh -c "<string>"`. **`/bin/sh` is not the 
 
 | Distribution family | `/bin/sh` is | Notes |
 |---|---|---|
-| Debian, Ubuntu, Linux Mint | **dash** | Debian's `python:*-slim` images too. Used by Labs 1–5, 8, 9, 12 |
+| Debian, Ubuntu, Linux Mint | **dash** | Debian's `python:*-slim` images too. Used by Labs 1–5, 8, 9, 12, 14, 15, 17, 19, 21–23, 25–27, 30, 31, 33, 34, 37–39, 43, 47, 49, 51, 55, 59 and the far end of 61; tar and zip start it in Labs 6, 7, 28, 41 |
 | RHEL, CentOS, Rocky, Alma, Fedora, Amazon Linux | **bash** (in POSIX mode when invoked as `sh`) | Bash extensions still work in POSIX mode (brace expansion, `$'…'`) |
-| Alpine, BusyBox-based appliances, many routers | **BusyBox ash** | Lab 11; no Bash installed |
+| Alpine, BusyBox-based appliances, many routers | **BusyBox ash** | Labs 11, 16, 24, 32, 40, 45, 50, 54, 60, 62; no Bash installed |
 | Arch, openSUSE | bash | |
 | macOS | bash 3.2 in POSIX mode (newer releases may use dash via `/bin/sh` shim) | |
 
-Applications that explicitly call `bash -c` (Lab 10) get full Bash regardless of `/bin/sh`.
+Applications that explicitly call `bash -c` (Labs 10, 20, 35, 42, 48, 56) or run a Bash script (Labs 29, 44, 57)
+get full Bash regardless of `/bin/sh`.
 
 ## 2. Feature matrix
 
@@ -30,7 +31,7 @@ Applications that explicitly call `bash -c` (Lab 10) get full Bash regardless of
 | `${IFS}` field splitting | ✔︎ | ✔︎ | ✔︎ | default IFS is space, tab, newline |
 | `${#var}` length | ✔︎ | ✔︎ | ✔︎ | POSIX |
 | Brace expansion `{a,b}` `{a..c}` | ✘ (literal) | ✔︎ | ✘ (literal) | Bash-only. Lab 10 relies on it, Lab 11 shows it failing |
-| `$'…'` ANSI-C quoting | ✘ (prints `$'…'` literally) | ✔︎ | ✔︎ | |
+| `$'…'` ANSI-C quoting | ✘ (prints `$'…'` literally) | ✔︎ | ✔︎ | Lab 61 relies on dash not knowing it |
 | `${var:offset:len}` substring | ✘ "Bad substitution" | ✔︎ | ✔︎ | |
 | `<<<` here-string | ✘ syntax error | ✔︎ | ✘ syntax error | |
 | `<(…)` process substitution | ✘ syntax error | ✔︎ | ✔︎ | this BusyBox build supports it |
@@ -105,7 +106,20 @@ Your input is rarely at the end of the command. Something is usually appended: a
   workers run commands under the same uid as the worker itself, so injected commands can read the
   worker's environment. See [security-model.md](security-model.md).
 
-## 8. Practical portability rules for payloads
+## 8. Shell behaviour the Very Hard and Insane labs rely on
+
+Each of these was verified in the worker image that runs the lab:
+
+| Behaviour | Shell | Lab |
+|---|---|---|
+| `echo` decodes backslash escapes, so `x\nwhoami` written by `echo` becomes two lines | dash (Bash's `echo` does not, without `-e`) | 49 |
+| `printf %q` quotes a value with a control character as `$'…'`; dash reads that as `$` plus a plain single-quoted string, so a `\'` inside ends the quote | Bash quotes, dash runs | 61 |
+| `${var@P}` (prompt expansion, as for `PS1`) decodes `\NNN` escapes and then runs `$(…)` | Bash | 44 |
+| `[[ $a -gt $b ]]` evaluates both operands as arithmetic, including array subscripts: `x[$(cmd)]` runs `cmd` | Bash | 29 |
+| A non-interactive Bash first sources the file named by `BASH_ENV` | Bash | 57 |
+| A file name placed inside double quotes still runs `$(…)` (Lab 62: BusyBox ash) and can close the quotes with `"` (Lab 51: dash) | all three | 51, 62 |
+
+## 9. Practical portability rules for payloads
 
 1. Prefer POSIX syntax: `;`, newline, `$(…)`, `${IFS}`, `> file 2>&1`.
 2. Fingerprint the shell when it matters: `echo $0`, `readlink /proc/$$/exe`, `echo {a,b}` (Bash prints
@@ -115,7 +129,7 @@ Your input is rarely at the end of the command. Something is usually appended: a
 4. BusyBox applets accept fewer options than GNU tools (for example BusyBox `ping -W` and `traceroute`
    flags), so check `busybox <applet> --help`.
 
-## 9. Safe patterns (for comparison)
+## 10. Safe patterns (for comparison)
 
 ```python
 # Python: no shell, explicit argument vector, end of options

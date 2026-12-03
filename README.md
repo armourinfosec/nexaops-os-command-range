@@ -65,6 +65,12 @@ hostnames and addresses that are not on this machine. The Academy's links follow
 62 labs: 13 through NexaOps' pages and 49 through its APIs — 17 REST, 16 SOAP and 16 GraphQL (see
 [API labs](#api-labs)). Labs 39–62 are the [Very Hard and Insane](#very-hard-and-insane-labs) API labs.
 
+- **By level:** 10 Beginner, 14 Intermediate, 14 Advanced, 12 Very Hard and 12 Insane.
+- **By category** (a page lab's category, an API lab's technique): 9 basic, 10 blind, 6 output redirection,
+  8 file-based, 9 argument injection, 9 second-order and 11 environment-specific.
+- **Where they run:** 61 labs run on a Linux Docker host, each in its own worker container. Lab 13 is the only
+  one that needs a Windows container host (see [Known limits](#known-limits)).
+
 ### Command injection labs
 
 | # | Lab | Category | Level | NexaOps feature |
@@ -155,7 +161,7 @@ Two levels above Advanced, for learners who have finished the Advanced labs. All
 | 42 | Automation API: entry names inside a host import archive | REST | File-based | Very Hard | `POST /api/v2/inventory/imports` |
 | 43 | Automation API: a report schedule patched, run and collected | REST | Second-order | Insane | `GET /api/v2/reports/schedules` |
 | 44 | Automation API: a login banner that bash expands | REST | Environment | Insane | `GET /api/v2/fleet/hosts/{host}/banner` |
-| 45 | Automation API: a zone import behind a legacy ticket | REST | Blind | Insane | `POST /api/v2/dns/zones/{zone}/imports` |
+| 45 | Automation API: a zone import behind a legacy ticket | REST | Blind | Insane | `GET /api/v2/dns/zones` |
 | 46 | Automation API: a configuration bundle from the retired v1 | REST | Argument injection | Insane | `POST /api/v2/config/bundles` |
 | 47 | Legacy agent service: log rotation behind an XML threat filter | SOAP | Output redirection | Very Hard | `/soap/LogRotation` · `RotateLog`, `FetchArchivedLog` |
 | 48 | Legacy agent service: an alert rule's WS-Addressing reply address | SOAP | Second-order | Very Hard | `/soap/AlertRules` · `CreateRule`, `TestRule` |
@@ -207,7 +213,7 @@ curl -s -H "Authorization: Bearer $NEXAOPS_API_KEY" http://localhost:8480/api/v2
 ```
 
 GraphQL takes the same header, with `POST {"query": …, "variables": …}` (or a JSON array of up to 10 operations,
-or a multipart/form-data request for file uploads).
+or a multipart/form-data request for file uploads), or `GET ?query=…&variables=…` for queries.
 SOAP calls authenticate in the envelope instead: a WS-Security `UsernameToken` with your NexaOps user name and
 the API key as its password.
 
@@ -221,7 +227,8 @@ Browser ─127.0.0.1:8480─► gateway (nginx) ─► web (NexaOps, Flask) ─�
 Browser ─127.0.0.1:8490─► gateway (nginx) ─► academy (Flask) ───────┤  labnet  ├─► agent-media, agent-convert, agent-backup, agent-logproc,
                                              scheduler ─────────────┘ internal ├─► agent-jobs, agent-maint, agent-logsearch (Debian: dash/bash)
                                              fleet (simulated servers)         ├─► agent-edge (Alpine: BusyBox ash)
-                                                                               └─► agent-api*, agent-soap*, agent-gql* (one per API lab)
+                                                                               └─► agent-api*, agent-soap*, agent-gql* (one per API lab;
+                                                                                   Debian, or Alpine for labs 16, 24, 32, 40, 45, 50, 54, 60, 62)
 ```
 
 - **One gateway publishes both ports.** nginx serves NexaOps on 8480 and the Academy on 8490, on
@@ -281,7 +288,7 @@ Content-Security-Policy, and the script and its stylesheet are same-origin files
 ```
 
 This starts a throwaway copy of the range and runs every suite where it can run:
-- the launcher tests (18, on the host);
+- the launcher tests (20, on the host);
 - the agents' regression tests: 494 in the Debian worker image and 95 in the Alpine (BusyBox) image, each
   image running its own labs;
 - the NexaOps tests (314) and the Academy tests (43; the shared templates are mounted read-only);
@@ -289,13 +296,13 @@ This starts a throwaway copy of the range and runs every suite where it can run:
   5 browser tests in a real headless Chromium (the NexaOps pill on the first launch only; a later tab still
   gets the toast and banner; picking On or Off in the pill sets the switch and the pill goes, also after a
   reload, and after On a solve still shows the toast and banner).
-  They solve every Linux lab through the real NexaOps routes and API, replay each payload in
-  secure mode, check roles and the absence of training wording in NexaOps, and verify that injected
+  They solve every Linux lab through the real NexaOps routes and API (labs 39–62 by running each lab's
+  solution script), replay each payload in secure mode, check roles and the absence of training wording in NexaOps, and verify that injected
   commands cannot leave the lab network.
 
 It ends with one line across all suites, `TOTAL: <n> passed, <n> failed, <n> skipped`, and exits 0 only when
 nothing failed and nothing was skipped (a crashed suite counts as a failure). On Linux it currently ends with
-`TOTAL: 1093 passed, 0 failed, 0 skipped`.
+`TOTAL: 1095 passed, 0 failed, 0 skipped`.
 
 Tests that belong to another platform are **selected out, not skipped**. Lab 13's
 `services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami` is marked `windows`. It needs a Windows

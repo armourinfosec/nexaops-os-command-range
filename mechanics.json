@@ -20,49 +20,49 @@
    "group": "labs",
    "value": 2,
    "unit": "labs",
-   "source": "labs/*/lab-manifest.yaml (category)"
+   "source": "labs/*/lab-manifest.yaml (category of the page labs 1-13; the API labs are counted by technique)"
   },
   {
    "name": "blind labs",
    "group": "labs",
    "value": 2,
    "unit": "labs",
-   "source": "labs/*/lab-manifest.yaml (category)"
+   "source": "labs/*/lab-manifest.yaml (category of the page labs 1-13; the API labs are counted by technique)"
   },
   {
    "name": "output redirection labs",
    "group": "labs",
    "value": 1,
    "unit": "labs",
-   "source": "labs/*/lab-manifest.yaml (category)"
+   "source": "labs/*/lab-manifest.yaml (category of the page labs 1-13; the API labs are counted by technique)"
   },
   {
    "name": "file-based labs",
    "group": "labs",
    "value": 1,
    "unit": "labs",
-   "source": "labs/*/lab-manifest.yaml (category)"
+   "source": "labs/*/lab-manifest.yaml (category of the page labs 1-13; the API labs are counted by technique)"
   },
   {
    "name": "argument injection labs",
    "group": "labs",
    "value": 2,
    "unit": "labs",
-   "source": "labs/*/lab-manifest.yaml (category)"
+   "source": "labs/*/lab-manifest.yaml (category of the page labs 1-13; the API labs are counted by technique)"
   },
   {
    "name": "second-order labs",
    "group": "labs",
    "value": 1,
    "unit": "labs",
-   "source": "labs/*/lab-manifest.yaml (category)"
+   "source": "labs/*/lab-manifest.yaml (category of the page labs 1-13; the API labs are counted by technique)"
   },
   {
    "name": "environment-specific labs",
    "group": "labs",
    "value": 4,
    "unit": "labs",
-   "source": "labs/*/lab-manifest.yaml (category)"
+   "source": "labs/*/lab-manifest.yaml (category of the page labs 1-13; the API labs are counted by technique)"
   },
   {
    "name": "REST API labs",
@@ -135,6 +135,55 @@
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
+   "name": "all labs: basic",
+   "group": "labs",
+   "value": 9,
+   "unit": "labs",
+   "source": "labs/*/lab-manifest.yaml (category of a page lab, technique of an API lab)"
+  },
+  {
+   "name": "all labs: blind",
+   "group": "labs",
+   "value": 10,
+   "unit": "labs",
+   "source": "labs/*/lab-manifest.yaml (category of a page lab, technique of an API lab)"
+  },
+  {
+   "name": "all labs: output redirection",
+   "group": "labs",
+   "value": 6,
+   "unit": "labs",
+   "source": "labs/*/lab-manifest.yaml (category of a page lab, technique of an API lab)"
+  },
+  {
+   "name": "all labs: file-based",
+   "group": "labs",
+   "value": 8,
+   "unit": "labs",
+   "source": "labs/*/lab-manifest.yaml (category of a page lab, technique of an API lab)"
+  },
+  {
+   "name": "all labs: argument injection",
+   "group": "labs",
+   "value": 9,
+   "unit": "labs",
+   "source": "labs/*/lab-manifest.yaml (category of a page lab, technique of an API lab)"
+  },
+  {
+   "name": "all labs: second-order",
+   "group": "labs",
+   "value": 9,
+   "unit": "labs",
+   "source": "labs/*/lab-manifest.yaml (category of a page lab, technique of an API lab)"
+  },
+  {
+   "name": "all labs: environment-specific",
+   "group": "labs",
+   "value": 11,
+   "unit": "labs",
+   "source": "labs/*/lab-manifest.yaml (category of a page lab, technique of an API lab)"
+  },
+  {
    "name": "beginner labs",
    "group": "labs",
    "value": 10,
@@ -177,7 +226,7 @@
    "source": "labs/*/lab-manifest.yaml (hints)"
   },
   {
-   "name": "GraphQL port-check requests per user",
+   "name": "GraphQL port-check requests per API key",
    "group": "validation",
    "value": 10,
    "unit": "requests/min",
@@ -202,7 +251,7 @@
    "group": "validation",
    "value": 3,
    "unit": "s",
-   "source": "services/academy/academy/static (setInterval 3000)"
+   "source": "services/academy/academy/solve.py (WATCH_SECONDS, server-side for every deployed lab)"
   },
   {
    "name": "scheduler tick",
@@ -651,7 +700,7 @@
    "group": "tests",
    "value": 589,
    "unit": "tests",
-   "source": "services/agent/tests (99 Debian + 18 Alpine runs; the Windows-only test is deselected on Linux, not skipped)"
+   "source": "services/agent/tests (494 Debian + 95 Alpine runs; the Windows-only test is deselected on Linux, not skipped)"
   },
   {
    "name": "NexaOps application tests passing",
@@ -672,12 +721,12 @@
    "group": "tests",
    "value": 124,
    "unit": "tests",
-   "source": "tests/e2e (65) + tests/e2e/restart (2)"
+   "source": "tests/e2e (122) + tests/e2e/restart (2)"
   },
   {
    "name": "launcher tests passing",
    "group": "tests",
-   "value": 18,
+   "value": 20,
    "unit": "tests",
    "source": "tests/launcher (address switch + suite totals)"
   },

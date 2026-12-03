@@ -30,6 +30,10 @@ for arg in "$@"; do
   if [ "$arg" = run ]; then echo "1 passed in 0.01s"; exit 0; fi
 done
 if [ "$1" = compose ]; then
+  # `docker compose config --services`: the services the real compose file defines (see STUB_SERVICES).
+  case " $* " in
+    *" config "*"--services"*) [ -n "${STUB_SERVICES:-}" ] && cat "$STUB_SERVICES"; exit 0 ;;
+  esac
   for arg in "$@"; do
     if [ "$arg" = port ]; then
       case "$*" in
@@ -171,9 +175,35 @@ class LauncherAddressTests(unittest.TestCase):
         self.assertIn("http://192.0.2.10:8490", status.stdout)
         self.assertIn("WARNING", status.stderr)
         self.log.write_text("")
-        self.run_launcher("reset", extra_env=endpoints)
+        services = self.tmp / "services.txt"
+        services.write_text("web\nagent-diag\nagent-apiping\n")
+        reset = self.run_launcher("reset", extra_env={**endpoints, "STUB_SERVICES": str(services)})
+        self.assertEqual(reset.returncode, 0, reset.stderr)
         recreate = [c for c in self.calls() if "--force-recreate" in c]
         self.assertTrue(recreate and all("|BIND_ADDRESS=192.0.2.10|" in c for c in recreate), self.calls())
+
+    def test_reset_recreates_every_lab_worker(self):
+        # The services list comes from the real `docker compose config` of this repository's compose file.
+        real = subprocess.run(["docker", "compose", "-f", str(APP / "docker-compose.yml"), "config", "--services"],
+                              capture_output=True, text=True, timeout=120, cwd=APP, stdin=subprocess.DEVNULL)
+        self.assertEqual(real.returncode, 0, real.stderr)
+        services = self.tmp / "services.txt"
+        services.write_text(real.stdout)
+        agents = sorted(s for s in real.stdout.split() if s.startswith("agent-"))
+        self.assertGreater(len(agents), 12)          # page labs and API labs, one worker each
+        result = self.run_launcher("reset", extra_env={"STUB_SERVICES": str(services)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        recreate = [c.split("|")[0].split() for c in self.calls() if "--force-recreate" in c]
+        self.assertEqual(len(recreate), 1, self.calls())
+        recreated = sorted(word for word in recreate[0] if word.startswith("agent-"))
+        self.assertEqual(recreated, agents)
+        self.assertNotIn("agent-tests", recreated)    # the test profile's containers are not lab workers
+
+    def test_reset_stops_when_the_workers_cannot_be_listed(self):
+        result = self.run_launcher("reset")          # the stub's `config --services` prints nothing
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Could not list the lab workers", result.stderr)
+        self.assertFalse([c for c in self.calls() if "--force-recreate" in c], self.calls())
 
     def test_status_when_not_running(self):
         status = self.run_launcher("status")

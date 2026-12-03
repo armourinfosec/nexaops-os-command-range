@@ -6,7 +6,7 @@
 #   ./nexaops down            stop and REMOVE containers, networks, volumes and lab images
 #   ./nexaops stop            stop containers but keep them and their data
 #   ./nexaops status          show container status and the URLs in use
-#   ./nexaops reset [all]     restore every lab and the NexaOps data to their initial state
+#   ./nexaops reset          restore every lab and the NexaOps data to their initial state
 #   ./nexaops test            run all test suites in a separate, throwaway copy of the range
 #   ./nexaops logs [service]  follow logs
 #
@@ -17,8 +17,8 @@ cd "$(dirname "$0")"
 
 compose() { docker compose "$@"; }
 
-AGENTS=(agent-diag agent-dns agent-monitor agent-report agent-media agent-convert agent-backup
-        agent-logproc agent-jobs agent-maint agent-edge agent-logsearch)
+# Every lab worker (one per lab): the agent-* services the compose file defines, without the test profile's.
+lab_agents() { compose config --services | grep '^agent-' || true; }
 LOOPBACK=127.0.0.1
 
 random_hex() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
@@ -206,7 +206,12 @@ case "$cmd" in
     ensure_env >/dev/null
     use_running_address
     # Agents keep their whole lab state on tmpfs: recreating them restores a fresh lab.
-    compose up -d --force-recreate --no-deps "${AGENTS[@]}"
+    mapfile -t agents < <(lab_agents)
+    if [ "${#agents[@]}" -eq 0 ]; then
+      echo "Could not list the lab workers (docker compose config failed)." >&2
+      exit 1
+    fi
+    compose up -d --force-recreate --no-deps "${agents[@]}"
     web_restore_all
     echo "All labs reset. Academy progress is kept (reset it on the Progress page)."
     ;;

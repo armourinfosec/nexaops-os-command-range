@@ -8,6 +8,28 @@ This plan answers the nine pre-implementation steps of the request. It is also t
 contract between the three parts of the system (business application, lab agents, training
 dashboard).
 
+> **Status.** This is the plan the range was first built from: labs 1–13 and the parts they need. It is kept
+> as the record of those decisions; the sections below describe that first build. The range has grown
+> since:
+>
+> * **62 labs.** Labs 1–13 are the page labs below. Labs 14–38 are 25 API labs (9 REST, 8 SOAP, 8 GraphQL)
+>   and labs 39–62 are 24 Very Hard and Insane API labs (4 + 4 for each of REST, SOAP and GraphQL). Their
+>   plans are in `PLAN.md`; the full list is in the README and in [lab-catalog.md](lab-catalog.md).
+> * **Five levels:** Beginner, Intermediate, Advanced, Very Hard and Insane.
+> * **61 labs run on a Linux Docker host.** Lab 13 is the only lab that needs Windows containers.
+> * **One worker per lab:** 61 `agent-*` services in `docker-compose.yml`, plus `agent-win` on a Windows
+>   host (`deploy/windows`).
+> * **An nginx `gateway`** publishes both ports (8480 for NexaOps, 8490 for the Academy); `web` and
+>   `academy` publish none.
+> * **NexaOps has an API** beside its pages: REST (`/api/v2`, with a retired `/api/v1`), SOAP services
+>   (`/soap/<Service>`) and GraphQL (`/graphql`, and `/graphql/fleet` with introspection off).
+> * **More tests:** `tests/launcher` (on the host) and `tests/browser` (headless Chromium), and every Very
+>   Hard and Insane lab has a solution script (`labs/<id>/solve.py`) that its end-to-end test runs.
+> * The Academy checks every deployed lab's worker every 3 s on a server-side timer, not only while a lab page
+>   is open.
+>
+> The current architecture is in [architecture.md](architecture.md).
+
 ---
 
 ## 1. Repository review
@@ -97,8 +119,10 @@ Response: `{"ok": true, "result": {...}}`, or HTTP 400 `{"ok": false, "error": "
 `backup_sets`, `backup_runs`, `reports`, `log_digest_rules`, `digest_runs`, `scheduled_jobs`,
 `job_runs`, `maintenance_runs`, `settings`, `audit_log`.
 Initialised by `services/web/db/schema.sql` and `services/web/db/seed.sql` (synthetic data:
-4 sites, ~40 servers, 12 staff accounts, documents, reports, jobs, 30 days of check history).
-The academy keeps its own SQLite database (`lab_progress`, `hint_reveals`, `activity`).
+4 sites, 24 hosts, 12 staff accounts, documents, reports, jobs; 30 days of check history are generated at
+first start by `services/web/nexaops/seeding.py`).
+The academy keeps its own SQLite database (`lab_progress`, `hint_reveals`, `activity`; the solve
+notifications later added `solve_settings`, `solve_events` and `solve_labs`).
 
 ## 5. Lab catalog
 
@@ -141,7 +165,7 @@ their payload and watch it fail while the feature keeps working.
 | 10 | char denylist + `bash -c "nxo-logrotate --service {service}"` | service allowlist, argv, no shell |
 | 11 | denylist missing newline + `/bin/sh -c "ping … {target}"` | allowlist, argv |
 | 12 | word denylist + unquoted keyword + secret in child env | native search, minimal child environment |
-| 13 | `subprocess.run(f"ping -n 2 {target}", shell=True)` (cmd.exe) | argv without `cmd.exe`, validation; batch-file caveat documented |
+| 13 | `subprocess.run(f"ping -n {count} -w 1000 {target}", shell=True)` (cmd.exe) | argv without `cmd.exe`, validation; batch-file caveat documented |
 
 ## 7. Isolation model
 
@@ -150,7 +174,8 @@ Per agent container: `user 10001`, `read_only` root, `tmpfs` workspace (32 MB) a
 no published ports, no volumes, no Docker socket, labnet only (internal + isolated gateway).
 Per command: new process group, `RLIMIT_CPU`, `RLIMIT_FSIZE`, `RLIMIT_NOFILE`, hard wall-clock
 timeout that kills the whole group, output capped at 64 KB.
-web/academy: hardened too (read-only, no capabilities, unprivileged), published on `127.0.0.1` only.
+web/academy: hardened too (read-only, no capabilities, unprivileged). Only the gateway publishes ports, on
+`127.0.0.1` by default.
 `./nexaops down` removes containers, networks, volumes and images.
 
 ## 8. Validation

@@ -9,11 +9,13 @@ the file it comes from. None are estimated.
 | Value | Amount | Source |
 |---|---|---|
 | Labs | 62 (61 run on a Linux Docker host, lab 13 needs Windows containers) | `labs/*/lab-manifest.yaml` |
-| Basic / blind / output redirection / file-based | 2 / 2 / 1 / 1 | manifest `category` |
-| Argument injection / second-order / environment-specific | 2 / 1 / 4 | manifest `category` |
+| Page labs (1–13): basic / blind / output redirection / file-based | 2 / 2 / 1 / 1 | manifest `category` |
+| Page labs (1–13): argument injection / second-order / environment-specific | 2 / 1 / 4 | manifest `category` |
 | REST / SOAP / GraphQL API labs | 17 / 16 / 16 | manifest `category` and `api` |
 | API labs by technique: basic / blind / output redirection / file-based | 7 / 8 / 5 / 7 | manifest `technique` |
 | API labs by technique: argument injection / second-order / environment-specific | 7 / 8 / 7 | manifest `technique` |
+| All labs by category or technique: basic / blind / output redirection / file-based | 9 / 10 / 6 / 8 | manifest `category`, `technique` |
+| All labs by category or technique: argument injection / second-order / environment-specific | 9 / 9 / 11 | manifest `category`, `technique` |
 | Beginner / intermediate / advanced / very hard / insane | 10 / 14 / 14 / 12 / 12 | manifest `difficulty` |
 | Hints per lab | 3, revealed one at a time | manifest `hints` |
 | Labs per agent container | 1 (one isolated worker per lab) | `docker-compose.yml` |
@@ -24,18 +26,18 @@ the file it comes from. None are estimated.
 |---|---|---|
 | Completion evidence | audit wrappers (`whoami id hostname uname sleep`), marker files, served files, returned secrets, job state, response timing | `services/agent/nexaops_agent/labs/*.py` (`evaluate`) |
 | Timing lab threshold | `sleep` ≥ 4 s **and** response ≥ 4 s | `labs/host_monitoring.py` |
-| Academy status poll | every 3 s | Academy static JS |
+| Academy completion check | every 3 s for every deployed lab, server-side (and whenever a lab page asks) | `services/academy/academy/solve.py` (`WATCH_SECONDS`) |
 | Scheduler tick (second-order / async labs) | 3 s | `services/web/nexaops/scheduler.py` |
 | Port audit budget | 10 s per probe, 90 s per run | `labs/port_audit.py` |
-| GraphQL port checks | 10 requests a minute per user (any number of aliased checks, up to 100, per request) | `services/web/nexaops/api/graphql/port_checks.py` |
+| GraphQL port checks | 10 requests a minute per API key (any number of aliased checks, up to 100, per request) | `services/web/nexaops/api/graphql/port_checks.py` |
 
 ## Command execution (inside agents only)
 
 | Value | Amount | Source |
 |---|---|---|
-| Command timeouts | diagnostics 20 s · DNS 10 s · availability 15 s · reports 15 s · images 20 s · conversion 15 s · backup 20 s · digest 10 s/rule · maintenance 10 s · edge probe 20 s · log search 10 s · API: ping 20 s · report export 20 s · file intake 15 s · traceroute 30 s · log export 10 s · log entries 10 s · host export 10 s · check run 15 s · DNS lookup 20 s · SOAP: ping 20 s · history export 15 s · configuration upload 15 s · status timestamp 15 s · maintenance run 10 s · bundle restore 20 s · restart check 10 s · check script 10 s · GraphQL: DNS lookup 10 s · inventory export 15 s · archive listing 10 s · port check 10 s · maintenance run 10 s · log file search 10 s · fleet diagnostics 10 s · runbook render 10 s | `labs/*.py` |
+| Command timeouts | diagnostics 20 s · DNS 10 s · availability 15 s · reports 15 s · images 20 s · conversion 15 s · backup 20 s · digest 10 s/rule · maintenance 10 s · edge probe 20 s · log search 10 s · API: ping 20 s · report export 20 s · file intake 15 s · traceroute 30 s · log export 10 s · log entries 10 s · host export 10 s · check run 15 s · DNS lookup 20 s · SOAP: ping 20 s · history export 15 s · configuration upload 15 s · status timestamp 15 s · maintenance run 10 s · bundle restore 20 s · restart check 10 s · check script 10 s · GraphQL: DNS lookup 10 s · inventory export 15 s · archive listing 10 s · port check 10 s · maintenance run 10 s · log file search 10 s · fleet diagnostics 10 s · runbook render 10 s · Very Hard and Insane (labs 39–62): 10 s each, except restore (41), report schedule run (43), v1 bundle (46) and job run (57) 20 s, resolver test (58) and export job (60) 15 s, relay queueing (61) 5 s | `labs/*.py` |
 | Output cap | 64 KB | `sandbox.py` |
-| Per-command limits | 4 MB file size, 128 open files, CPU seconds = timeout, no core dumps, own process group killed on timeout | `sandbox.py` |
+| Per-command limits | 4 MB file size, 128 open files, CPU seconds = timeout + 2, no core dumps, own process group killed on timeout | `sandbox.py` |
 
 ## Very Hard and Insane labs
 
@@ -127,5 +129,5 @@ the file it comes from. None are estimated.
 | NexaOps application | 314 | `services/web/tests` |
 | Academy (incl. shared layout, themes, brand, CSP-safe markup, published address, solve notification) | 43 | `services/academy/tests` |
 | End-to-end (every Linux lab through NexaOps, isolation, roles, academy-only branding, solve notification through the gateway) | 122 + 2 (switch survives an Academy restart) | `tests/e2e` |
-| Launcher (address switch, refused addresses, .env untouched; suite totals, platform selection) | 18 | `tests/launcher` |
+| Launcher (address switch, refused addresses, .env untouched; suite totals, platform selection) | 20 | `tests/launcher` |
 | Browser (headless Chromium: NexaOps pill on the first launch only, solve in a later tab, picking On or Off removes the pill) | 5 | `tests/browser` |

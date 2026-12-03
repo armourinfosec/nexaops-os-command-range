@@ -77,11 +77,12 @@ reset lab.
 * Did you use the designated command by name? Validation watches `whoami`, `id`, `hostname`, `uname` and
   `sleep` through audit wrappers. `/usr/lib/lab-audit/bin/whoami` (calling the real binary directly)
   bypasses the wrapper and is not counted.
-* Keep the lab page open. The Academy polls every 3 seconds and records completion when the worker reports it.
+* The Academy checks every deployed lab's worker every 3 seconds on its own, with or without a lab page
+  open, and records completion when the worker reports it. Check that the lab is in **Vulnerable** mode.
 
 ### My payload hangs, then fails
 
-Every command is killed after a timeout (10–20 s). Remember what is appended after your input: with
+Every command is killed after a timeout (10 s for most operations, 30 s at most). Remember what is appended after your input: with
 Lab 3, `127.0.0.1; sleep 5` becomes `sleep 5 443`, which GNU `sleep` treats as 448 seconds. End your
 command with `#` to comment out the rest.
 
@@ -104,7 +105,7 @@ progress** removes everything. Lab environments are not affected.
 
 ## Windows lab
 
-*"Unavailable on this host — requires Windows containers"* is expected on Linux. Lab 13 needs a Windows
+*"Unavailable on this host — this lab requires Windows containers."* is expected on Linux. Lab 13 needs a Windows
 Docker host. See [windows-command-injection.md](windows-command-injection.md#running-the-windows-lab).
 If you deployed the probe but the lab stays unavailable, check that `AGENT_WIN_URL` is set in `.env`, that
 you re-ran `./nexaops up`, and that `web` and `academy` can reach that URL.
