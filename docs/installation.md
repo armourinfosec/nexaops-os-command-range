@@ -159,7 +159,7 @@ Content-Security-Policy, and the script and its stylesheet are same-origin files
 
    It ends with `TOTAL: <n> passed, <n> failed, <n> skipped`, names every skipped test, and exits 0 only when
    nothing failed and nothing was skipped (a crashed suite counts as a failure). On Linux it currently ends
-   with `TOTAL: 668 passed, 0 failed, 0 skipped`.
+   with `TOTAL: 670 passed, 0 failed, 0 skipped`.
 
 ### Platform tests: the Windows agent tests
 

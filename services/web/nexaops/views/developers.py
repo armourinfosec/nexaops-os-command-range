@@ -12,7 +12,10 @@ bp = Blueprint("developers", __name__, url_prefix="/developers")
 @bp.get("")
 @login_required
 def index():
-    from ..api.soap import SERVICES
+    try:
+        from ..api.soap import SERVICES
+    except ModuleNotFoundError:  # host preview without defusedxml: the SOAP services are not registered there
+        SERVICES = {}
 
     base = request.host_url.rstrip("/")
     services = sorted(SERVICES.values(), key=lambda s: s.name)

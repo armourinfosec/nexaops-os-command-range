@@ -239,7 +239,7 @@ This starts a throwaway copy of the range and runs every suite where it can run:
 - the launcher tests (18, on the host);
 - the agents' regression tests: 309 in the Debian worker image and 43 in the Alpine (BusyBox) image, each
   image running its own labs;
-- the NexaOps tests (154) and the Academy tests (39; the shared templates are mounted read-only);
+- the NexaOps tests (156) and the Academy tests (39; the shared templates are mounted read-only);
 - 98 end-to-end tests (plus a check that the solve-notification switch survives an Academy restart) and
   5 browser tests in a real headless Chromium (the NexaOps pill on the first launch only; a later tab still
   gets the toast and banner; picking On or Off in the pill sets the switch and the pill goes, also after a
@@ -250,7 +250,7 @@ This starts a throwaway copy of the range and runs every suite where it can run:
 
 It ends with one line across all suites, `TOTAL: <n> passed, <n> failed, <n> skipped`, and exits 0 only when
 nothing failed and nothing was skipped (a crashed suite counts as a failure). On Linux it currently ends with
-`TOTAL: 668 passed, 0 failed, 0 skipped`.
+`TOTAL: 670 passed, 0 failed, 0 skipped`.
 
 Tests that belong to another platform are **selected out, not skipped**. Lab 13's
 `services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami` and lab 29's

@@ -9,6 +9,7 @@ from flask import Flask
 
 # Paths that authenticate with an API key instead of a browser session (no session cookie, no CSRF token).
 API_PREFIXES = ("/api/", "/soap/", "/graphql")
+OPTIONAL_IN_PREVIEW = ("defusedxml", "graphql")   # libraries the host preview may not have
 
 
 def is_api_path(path: str) -> bool:
@@ -26,7 +27,13 @@ def load_feature_modules(package_name: str, package_path) -> list[str]:
 
 
 def register(app: Flask) -> None:
-    from . import graphql, rest, soap
-
-    for module in (rest, soap, graphql):
+    for name in ("rest", "soap", "graphql"):
+        try:
+            module = importlib.import_module(f"{__name__}.{name}")
+        except ModuleNotFoundError as exc:
+            # The host preview (`python3 main.py --screenshot`: seed data, no workers) runs with the host's Python,
+            # which may lack defusedxml or graphql-core. It leaves that API out; the image always has them.
+            if not (app.config.get("PREVIEW") and exc.name in OPTIONAL_IN_PREVIEW):
+                raise
+            continue
         module.register(app)
