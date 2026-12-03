@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src=".github/banner.png" alt="NexaOps OS Command Injection Training Range — 22 hands-on OS command injection labs in a realistic IT operations platform, each backed by its own isolated worker container" width="100%">
+  <img src=".github/banner.png" alt="NexaOps OS Command Injection Training Range — 30 hands-on OS command injection labs in a realistic IT operations platform, each backed by its own isolated worker container" width="100%">
 </p>
 
 # NexaOps — OS Command Injection Training Range
@@ -62,7 +62,8 @@ hostnames and addresses that are not on this machine. The Academy's links follow
 
 ## Labs
 
-22 labs: 13 through NexaOps' pages and 9 through its REST API (see [API labs](#api-labs)).
+30 labs: 13 through NexaOps' pages, 9 through its REST API and 8 through its SOAP services (see
+[API labs](#api-labs)).
 
 ### Command injection labs
 
@@ -98,6 +99,21 @@ Category **REST API**; the technique is the command injection category the lab t
 | 21 | Automation API: a synthetic check saved through a method override | Second-order | Advanced | `PATCH /api/v2/checks/{id}` + `POST /api/v2/checks/{id}/run` |
 | 22 | Automation API: a lookup queued through the batch endpoint | Blind | Advanced | `POST /api/v2/batch` |
 
+### SOAP API labs
+
+Category **SOAP API**: the legacy monitoring-agent services, each described by its WSDL.
+
+| # | Lab | Technique | Level | Service · operation |
+|---|---|---|---|---|
+| 23 | Legacy agent service: reading the WSDL to ping a host | Basic | Beginner | `/soap/AgentDiagnostics` · `PingHost` |
+| 24 | Legacy agent service: an export behind its SOAPAction | Output redirection | Beginner | `/soap/CheckHistory` · `ExportHistory`, `GetExport` |
+| 25 | Legacy agent service: a base64 configuration upload | File-based | Beginner | `/soap/AgentConfig` · `UploadConfig` |
+| 26 | Legacy agent service: a WS-Security timestamp checked by the shell | Blind | Intermediate | `/soap/AgentStatus` · `wsu:Created` header |
+| 27 | Legacy agent service: a maintenance note past the XML filter | Second-order | Intermediate | `/soap/MaintenanceWindows` · `ScheduleWindow`, `RunWindow` |
+| 28 | Legacy agent service: an array of extract options | Argument injection | Intermediate | `/soap/AgentBundles` · `RestoreBundle` |
+| 29 | Legacy agent service: SOAP 1.2 on a Windows agent | Environment | Advanced | `/soap/WindowsAgent` · `GetServiceStatus` (Windows container host only) |
+| 30 | Legacy agent service: faults that leak the error stream | Blind | Advanced | `/soap/CheckScripts` · `ValidateCheck` |
+
 Each lab has:
 - a manifest (`labs/<id>/lab-manifest.yaml`) with its objective, prerequisites, completion condition, reset
   procedure and CWE;
@@ -122,11 +138,15 @@ needs an API key: sign in, then copy it from **Developers** or **My account → 
 | API | Base URL | Reference |
 |---|---|---|
 | REST (Automation API v2) | `http://localhost:8480/api/v2` | OpenAPI 3: `http://localhost:8480/api/openapi.json` |
+| SOAP (monitoring-agent services) | `http://localhost:8480/soap/<Service>` | WSDL: `http://localhost:8480/soap/<Service>?wsdl` (all listed on **Developers**) |
 
 ```bash
 export NEXAOPS_API_KEY=nxo_live_...     # from Developers
 curl -s -H "Authorization: Bearer $NEXAOPS_API_KEY" http://localhost:8480/api/v2/me
 ```
+
+SOAP calls authenticate in the envelope instead: a WS-Security `UsernameToken` with your NexaOps user name and
+the API key as its password.
 
 Each API lab runs its commands in its own worker container, hardened like the others, and is solved, reset and
 switched to Secure from the Academy in the same way. Its lab page names the API and its entry point.
@@ -138,7 +158,7 @@ Browser ─127.0.0.1:8480─► gateway (nginx) ─► web (NexaOps, Flask) ─�
 Browser ─127.0.0.1:8490─► gateway (nginx) ─► academy (Flask) ───────┤  labnet  ├─► agent-media, agent-convert, agent-backup, agent-logproc,
                                              scheduler ─────────────┘ internal ├─► agent-jobs, agent-maint, agent-logsearch (Debian: dash/bash)
                                              fleet (simulated servers)         ├─► agent-edge (Alpine: BusyBox ash)
-                                                                               └─► agent-api* (one per API lab)
+                                                                               └─► agent-api*, agent-soap* (one per API lab)
 ```
 
 - **One gateway publishes both ports.** nginx serves NexaOps on 8480 and the Academy on 8490, on
@@ -199,10 +219,10 @@ Content-Security-Policy, and the script and its stylesheet are same-origin files
 
 This starts a throwaway copy of the range and runs every suite where it can run:
 - the launcher tests (18, on the host);
-- the agents' regression tests: 173 in the Debian worker image and 27 in the Alpine (BusyBox) image, each
+- the agents' regression tests: 232 in the Debian worker image and 35 in the Alpine (BusyBox) image, each
   image running its own labs;
-- the NexaOps tests (89) and the Academy tests (39; the shared templates are mounted read-only);
-- 79 end-to-end tests (plus a check that the solve-notification switch survives an Academy restart) and
+- the NexaOps tests (122) and the Academy tests (39; the shared templates are mounted read-only);
+- 88 end-to-end tests (plus a check that the solve-notification switch survives an Academy restart) and
   5 browser tests in a real headless Chromium (the NexaOps pill on the first launch only; a later tab still
   gets the toast and banner; picking On or Off in the pill sets the switch and the pill goes, also after a
   reload, and after On a solve still shows the toast and banner).
@@ -212,23 +232,25 @@ This starts a throwaway copy of the range and runs every suite where it can run:
 
 It ends with one line across all suites, `TOTAL: <n> passed, <n> failed, <n> skipped`, and exits 0 only when
 nothing failed and nothing was skipped (a crashed suite counts as a failure). On Linux it currently ends with
-`TOTAL: 432 passed, 0 failed, 0 skipped`.
+`TOTAL: 541 passed, 0 failed, 0 skipped`.
 
 Tests that belong to another platform are **selected out, not skipped**. Lab 13's
-`services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami` is marked `windows`. It needs a Windows
-container (real `cmd.exe` on a Windows kernel), which a Linux host cannot run. On Linux it is deselected, is
-not counted in the TOTAL, and is named on its own `Not run on this platform: …` line with the reason and the
-command below. To run it, on Windows Server 2022 with Docker in Windows-containers mode:
+`services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami` and lab 29's
+`services/agent/tests/test_api_soap_windows.py::test_site_token_expands_in_service_name` are marked `windows`.
+They need a Windows container (real `cmd.exe` on a Windows kernel), which a Linux host cannot run. On Linux they
+are deselected, are not counted in the TOTAL, and are each named on their own `Not run on this platform: …` line
+with the reason and the command below. To run them, on Windows Server 2022 with Docker in Windows-containers
+mode:
 
 ```powershell
 # On Windows Server 2022 with Docker in Windows-containers mode, from the app folder:
 docker build -f services/agent/Dockerfile.windows -t nexaops-osci-lab/agent-windows:1.0 .
 docker run --rm --isolation=hyperv nexaops-osci-lab/agent-windows:1.0 `
-  python -m pytest -q -rs -p no:cacheprovider C:\nexaops\tests\test_lab_windows.py
+  python -m pytest -q -rs -p no:cacheprovider C:\nexaops\tests\test_lab_windows.py C:\nexaops\tests\test_api_soap_windows.py
 ```
 
-It should report `2 passed`: the module contract, and `127.0.0.1 & whoami` running through `cmd.exe` and
-solving the lab. It has not been run on a Windows host in this build; see [deploy/windows](deploy/windows/README.md).
+It should report `4 passed`: per lab, the module contract and the payload running through `cmd.exe` and
+solving the lab. They have not been run on a Windows host in this build; see [deploy/windows](deploy/windows/README.md).
 
 `python3 main.py --self-test out.json` runs a shorter end-to-end check, and
 `python3 main.py --screenshot out.png` saves a picture of the Academy's Labs page.
@@ -242,15 +264,15 @@ solving the lab. It has not been run on a Windows host in this build; see [deplo
 | [lab catalog](docs/lab-catalog.md) | all labs with objectives and completion conditions |
 | [command injection fundamentals](docs/command-injection-fundamentals.md) | how shells parse input; separators, substitution, blind, second-order, argument injection |
 | [Linux shell behaviour](docs/linux-shell-behavior.md) | dash vs bash vs BusyBox ash, `/bin/sh` per distribution |
-| [Windows command injection](docs/windows-command-injection.md) | cmd.exe parsing, PowerShell, CreateProcess, running lab 13 |
+| [Windows command injection](docs/windows-command-injection.md) | cmd.exe parsing, PowerShell, CreateProcess, running labs 13 and 29 |
 | [remediation](docs/remediation.md) | argument vectors, allowlists, native libraries, least privilege |
 | [security model](docs/security-model.md) | isolation controls, what was verified, known limits |
 | [troubleshooting](docs/troubleshooting.md) | ports, Docker version, subnets, offline workers |
 
 ## Known limits
 
-- **Lab 13 (Windows)** needs a Windows container host. On Linux it is shown as unavailable, and it has not
-  been run on Windows in this build. See [deploy/windows](deploy/windows/README.md).
+- **Labs 13 and 29 (Windows)** need a Windows container host. On Linux they are shown as unavailable, and
+  they have not been run on Windows in this build. See [deploy/windows](deploy/windows/README.md).
 - A learner who has already gained command execution in an agent can read that agent's internal tokens and
   forge evidence or reset other labs. This affects only training integrity, not the host. See the security
   model.

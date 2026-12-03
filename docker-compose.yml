@@ -53,6 +53,14 @@ x-agent-urls: &agent-urls
   AGENT_APIEXPORT_URL: http://agent-apiexport:8700
   AGENT_APICHECKS_URL: http://agent-apichecks:8700
   AGENT_APIBATCH_URL: http://agent-apibatch:8700
+  AGENT_SOAPPING_URL: http://agent-soapping:8700
+  AGENT_SOAPHISTORY_URL: http://agent-soaphistory:8700
+  AGENT_SOAPCONFIG_URL: http://agent-soapconfig:8700
+  AGENT_SOAPAUTH_URL: http://agent-soapauth:8700
+  AGENT_SOAPMAINT_URL: http://agent-soapmaint:8700
+  AGENT_SOAPBUNDLE_URL: http://agent-soapbundle:8700
+  AGENT_SOAPWIN_URL: ${AGENT_SOAPWIN_URL:-}
+  AGENT_SOAPSCRIPTS_URL: http://agent-soapscripts:8700
 
 # One isolated execution environment per lab.
 x-agent: &agent
@@ -327,6 +335,46 @@ services:
     hostname: batch-api-01
     environment: { <<: *tokens, LAB_MODULE: api_dns_batch, AGENT_NAME: batch-api-01 }
 
+  agent-soapping:    # lab 23 soap-agent-ping-wsdl             (monitoring-agent SOAP, dash)
+    <<: *agent
+    hostname: legacy-agent-01
+    environment: { <<: *tokens, LAB_MODULE: soap_agent_ping, AGENT_NAME: legacy-agent-01 }
+
+  agent-soaphistory: # lab 24 soap-history-export-soapaction   (BusyBox ash)
+    <<: *agent
+    build: { context: ., dockerfile: services/agent/Dockerfile.alpine, network: "${BUILD_NETWORK:-host}" }
+    image: nexaops-osci-lab/agent-alpine:1.0
+    pull_policy: missing
+    hostname: history-agent-01
+    environment: { <<: *tokens, LAB_MODULE: soap_check_history, AGENT_NAME: history-agent-01 }
+
+  agent-soapconfig:  # lab 25 soap-config-upload-base64        (dash)
+    <<: *agent
+    hostname: config-agent-01
+    environment: { <<: *tokens, LAB_MODULE: soap_agent_config, AGENT_NAME: config-agent-01 }
+
+  agent-soapauth:    # lab 26 soap-wssecurity-created-timing   (dash)
+    <<: *agent
+    hostname: auth-agent-01
+    environment: { <<: *tokens, LAB_MODULE: soap_agent_status, AGENT_NAME: auth-agent-01 }
+
+  agent-soapmaint:   # lab 27 soap-maintenance-note-charref    (dash)
+    <<: *agent
+    hostname: maint-agent-02
+    environment: { <<: *tokens, LAB_MODULE: soap_maintenance_windows, AGENT_NAME: maint-agent-02 }
+
+  agent-soapbundle:  # lab 28 soap-bundle-options-array        (argv: tar)
+    <<: *agent
+    hostname: bundle-agent-01
+    environment: { <<: *tokens, LAB_MODULE: soap_agent_bundles, AGENT_NAME: bundle-agent-01 }
+
+  # Lab 29 (soap-windows-service-soap12) needs a Windows container host: see deploy/windows/.
+
+  agent-soapscripts: # lab 30 soap-check-script-fault-oracle   (dash)
+    <<: *agent
+    hostname: scripts-agent-01
+    environment: { <<: *tokens, LAB_MODULE: soap_check_scripts, AGENT_NAME: scripts-agent-01 }
+
   # ------------------------------------------------------------------ tests (profile "test")
   agent-tests:
     <<: *agent
@@ -338,7 +386,8 @@ services:
     memswap_limit: 384m
     # Every test except the BusyBox edge probe's, which runs in the Alpine image below.
     command: ["python", "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", "/opt/nexaops/tests",
-              "--ignore=/opt/nexaops/tests/test_lab_edge.py", "--ignore=/opt/nexaops/tests/test_api_file_ingest.py"]
+              "--ignore=/opt/nexaops/tests/test_lab_edge.py", "--ignore=/opt/nexaops/tests/test_api_file_ingest.py",
+              "--ignore=/opt/nexaops/tests/test_api_soap_history.py"]
     environment: { <<: *tokens, AGENT_NAME: agent-tests, FLEET_HOST: web-01.nexaops.internal }
 
   agent-tests-alpine:
@@ -353,7 +402,7 @@ services:
     # The edge probe's lab (BusyBox ash) and the framework tests (sandbox, BusyBox audit wrappers, API).
     command: ["python", "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider",
               "/opt/nexaops/tests/test_framework.py", "/opt/nexaops/tests/test_lab_edge.py",
-              "/opt/nexaops/tests/test_api_file_ingest.py"]
+              "/opt/nexaops/tests/test_api_file_ingest.py", "/opt/nexaops/tests/test_api_soap_history.py"]
     environment: { <<: *tokens, AGENT_NAME: agent-tests-alpine, FLEET_HOST: web-01.nexaops.internal }
 
   e2e:

@@ -42,7 +42,7 @@ PLATFORM_MARKERS = {
         "on Windows Server 2022 with Docker in Windows-containers mode: docker build -f "
         "services/agent/Dockerfile.windows -t nexaops-osci-lab/agent-windows:1.0 . ; docker run --rm "
         "--isolation=hyperv nexaops-osci-lab/agent-windows:1.0 python -m pytest -q -rs -p no:cacheprovider "
-        "C:\\nexaops\\tests\\test_lab_windows.py (see docs/installation.md)",
+        "C:\\nexaops\\tests\\{file} (see docs/installation.md)",
     ),
 }
 _PLATFORM_DESELECTED = pytest.StashKey[list]()
@@ -61,7 +61,7 @@ def pytest_collection_modifyitems(config, items):
             deselected.append(item)
             _, reason, how = PLATFORM_MARKERS[platform]
             config.stash[_PLATFORM_DESELECTED].append(
-                (f"services/agent/tests/{item.path.name}::{item.name}", reason, how))
+                (f"services/agent/tests/{item.path.name}::{item.name}", reason, how.format(file=item.path.name)))
         else:
             keep.append(item)
     if deselected:

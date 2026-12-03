@@ -1,0 +1,85 @@
+id: soap-bundle-options-array
+number: 28
+title: "Legacy agent service: an array of extract options"
+category: soap-api
+api: soap
+technique: argument-injection
+techniques: [argument-injection, soap-arrays, arrayofstring, tar-options, no-shell, visible-output]
+difficulty: intermediate
+summary: >-
+  The `AgentBundles` SOAP service restores monitoring-agent configuration bundles. `RestoreBundle` takes the
+  bundle name and an `ArrayOfString` of extra extract options, documented for things like
+  `--strip-components=1`. The bundle worker runs tar with an argument vector — no shell — and its only check
+  is that every item starts with `-`. Each item becomes one tar option, and GNU tar has options that run a
+  program.
+objective: >-
+  Make the bundle worker `bundle-agent-01` execute `id` through the options array of a `RestoreBundle` call.
+application:
+  feature: Monitoring-agent SOAP service — AgentBundles
+  entry_point: /soap/AgentBundles?wsdl
+  route: /soap/AgentBundles (RestoreBundle)
+  method: POST
+  vulnerable_parameter: "options (ArrayOfString, one item per option)"
+  other_parameters: ["bundleName", "SOAPAction: urn:nexaops:agent:bundles:v1/RestoreBundle",
+                     "WS-Security UsernameToken (user name + API key)"]
+  account: operator
+execution:
+  agent: agent-soapbundle
+  agent_hostname: bundle-agent-01
+  environment: "Linux container — Debian 13 (python:3.12-slim) with GNU tar 1.35, dedicated worker for this lab"
+  operating_system: linux
+  shell: "none — execve() argument vector; tar --to-command runs its command via /bin/sh (dash)"
+  invocation: argv
+cwe:
+  primary: CWE-78
+  related: [CWE-88]
+learning_objectives:
+  - "Read an `ArrayOfString` type in a WSDL and send several values as `<item>` elements."
+  - "Recognise that an argument vector stops shell injection but not option (argument) injection."
+  - "Find the options of a common tool that run programs (`--to-command`, `--checkpoint-action=exec`)."
+  - "Explain why an allowlist of options, not a leading-dash check, is the fix."
+prerequisites:
+  - "Lab 7 (file names that become tar options) and lab 23 (WSDL, SOAP envelope, UsernameToken)."
+  - "curl or any HTTP client (SoapUI, Postman, Burp Suite)."
+  - "Your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `bundle-agent-01` records `id` running inside a `bundles.restore` operation (started by
+    tar) while the worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed the three configuration bundles and an empty restore area; the audit log is cleared."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/soap_agent_bundles.py::secure_restore
+  summary: >-
+    The worker accepts only the options it supports — `--strip-components=0` to `3`, `--keep-old-files`,
+    `--overwrite`, `--verbose` (`-v`) and `--touch` (`-m`) — and refuses anything else, so no option that runs a
+    program can reach tar.
+code:
+  module: soap_agent_bundles
+  vulnerable: vulnerable_restore
+  secure: secure_restore
+source_to_sink:
+  - "The client posts `RestoreBundle` with `<bundleName>fra1-mon-01-config.tar</bundleName>` and `<options><item>--to-command=id</item></options>`."
+  - "NexaOps' SOAP layer reads the array with `call.items(\"options\")`: `[\"--to-command=id\"]`."
+  - "`restore_bundle()` forwards the bundle name and the list to `bundle-agent-01` as a `bundles.restore` operation."
+  - "`vulnerable_restore()` checks that every item starts with `-` and runs `[\"tar\", \"-xf\", \"bundles/fra1-mon-01-config.tar\", \"-C\", \"restore/fra1-mon-01-config\", \"--to-command=id\"]` with execve()."
+  - "tar pipes each archive member to `sh -c id` instead of writing it; `id` prints once per file."
+root_cause: >-
+  The worker validates the shape of the values (they look like options) instead of their meaning (which
+  options are allowed). Running without a shell removes shell metacharacters from the picture, but every
+  argument a caller controls is still interpreted by the program itself.
+remediation:
+  - "Accept options from an allowlist, with their values validated (here: a strip depth of 0-3)."
+  - "Better still, expose the features as typed parameters (stripComponents: int, keepExisting: boolean) and build the argument vector in code."
+  - "Use a library instead of the program where possible (Python's tarfile with a safe extraction filter)."
+hints:
+  - "The WSDL's `options` is an `ArrayOfString`: send each option as its own `<item>`. What happens to them?"
+  - "No shell runs, so `;` is useless. Which GNU tar options run another program?"
+  - "Send one item `--to-command=id` and read `output`."
+regression_test: services/agent/tests/test_api_soap_bundles.py
+availability:
+  requires: linux-docker

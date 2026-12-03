@@ -4,14 +4,14 @@
   {
    "name": "labs total",
    "group": "labs",
-   "value": 22,
+   "value": 30,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml"
   },
   {
    "name": "labs runnable on a Linux Docker host",
    "group": "labs",
-   "value": 21,
+   "value": 28,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (availability.requires)"
   },
@@ -74,7 +74,7 @@
   {
    "name": "SOAP API labs",
    "group": "labs",
-   "value": 0,
+   "value": 8,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (category, api)"
   },
@@ -88,70 +88,70 @@
   {
    "name": "API labs teaching basic",
    "group": "labs",
-   "value": 2,
+   "value": 3,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching blind",
    "group": "labs",
-   "value": 1,
+   "value": 3,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching output redirection",
    "group": "labs",
-   "value": 1,
+   "value": 2,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching file-based",
    "group": "labs",
-   "value": 2,
+   "value": 3,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching argument injection",
    "group": "labs",
-   "value": 1,
+   "value": 2,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching second-order",
    "group": "labs",
-   "value": 1,
+   "value": 2,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching environment-specific",
    "group": "labs",
-   "value": 1,
+   "value": 2,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "beginner labs",
    "group": "labs",
-   "value": 5,
+   "value": 8,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (difficulty)"
   },
   {
    "name": "intermediate labs",
    "group": "labs",
-   "value": 8,
+   "value": 11,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (difficulty)"
   },
   {
    "name": "advanced labs",
    "group": "labs",
-   "value": 9,
+   "value": 11,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (difficulty)"
   },
@@ -343,6 +343,62 @@
    "value": 20,
    "unit": "s",
    "source": "services/agent/nexaops_agent/labs/api_dns_batch.py"
+  },
+  {
+   "name": "SOAP ping command timeout",
+   "group": "execution",
+   "value": 20,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/soap_agent_ping.py"
+  },
+  {
+   "name": "SOAP history export command timeout",
+   "group": "execution",
+   "value": 15,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/soap_check_history.py"
+  },
+  {
+   "name": "SOAP configuration upload command timeout",
+   "group": "execution",
+   "value": 15,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/soap_agent_config.py"
+  },
+  {
+   "name": "SOAP status timestamp check command timeout",
+   "group": "execution",
+   "value": 15,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/soap_agent_status.py"
+  },
+  {
+   "name": "SOAP maintenance window run command timeout",
+   "group": "execution",
+   "value": 10,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/soap_maintenance_windows.py"
+  },
+  {
+   "name": "SOAP bundle restore command timeout",
+   "group": "execution",
+   "value": 20,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/soap_agent_bundles.py"
+  },
+  {
+   "name": "SOAP Windows service query command timeout",
+   "group": "execution",
+   "value": 15,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/soap_windows_service.py"
+  },
+  {
+   "name": "SOAP check script command timeout",
+   "group": "execution",
+   "value": 10,
+   "unit": "s",
+   "source": "services/agent/nexaops_agent/labs/soap_check_scripts.py"
   },
   {
    "name": "command output cap",

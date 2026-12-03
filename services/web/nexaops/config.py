@@ -34,9 +34,17 @@ AGENTS = {
     "apiexport": "Automation API inventory export",
     "apichecks": "Synthetic check runner",
     "apibatch": "Automation API DNS lookup queue",
+    "soapping": "Monitoring agent service (diagnostics)",
+    "soaphistory": "Monitoring agent service (check history)",
+    "soapconfig": "Monitoring agent service (configuration)",
+    "soapauth": "Monitoring agent service (status)",
+    "soapmaint": "Monitoring agent service (maintenance windows)",
+    "soapbundle": "Monitoring agent service (bundles)",
+    "soapwin": "Windows monitoring agent service",
+    "soapscripts": "Monitoring agent service (check scripts)",
 }
 
-_DEFAULT_OFF = {"win"}
+_DEFAULT_OFF = {"win", "soapwin"}   # Windows container hosts only
 
 
 def agent_urls(preview: bool) -> dict[str, str]:

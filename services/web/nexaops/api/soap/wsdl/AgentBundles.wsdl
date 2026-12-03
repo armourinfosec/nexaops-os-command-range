@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wsdl:definitions name="AgentBundles"
+    targetNamespace="urn:nexaops:agent:bundles:v1"
+    xmlns:tns="urn:nexaops:agent:bundles:v1"
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+    xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+
+  <wsdl:documentation>
+    NexaOps Agent Bundles service, version 1 (monitoring-agent integration, SOAP 1.1, document/literal).
+    Restores monitoring-agent configuration bundles (tar archives of check definitions and plugin settings)
+    into the agent's restore area.
+    Every request carries a WS-Security UsernameToken in the SOAP header: Username is your NexaOps user name,
+    Password (PasswordText) is your API key from Developers or My account.
+  </wsdl:documentation>
+
+  <wsdl:types>
+    <xsd:schema targetNamespace="urn:nexaops:agent:bundles:v1" elementFormDefault="unqualified">
+      <xsd:complexType name="ArrayOfString">
+        <xsd:sequence>
+          <xsd:element name="item" type="xsd:string" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="Bundle">
+        <xsd:sequence>
+          <xsd:element name="name" type="xsd:string"/>
+          <xsd:element name="size" type="xsd:int"/>
+          <xsd:element name="files" type="xsd:int"/>
+          <xsd:element name="created" type="xsd:dateTime"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="ArrayOfBundle">
+        <xsd:sequence>
+          <xsd:element name="item" type="tns:Bundle" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:element name="ListBundles">
+        <xsd:complexType><xsd:sequence/></xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="ListBundlesResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="bundles" type="tns:ArrayOfBundle"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="RestoreBundle">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="bundleName" type="xsd:string">
+              <xsd:annotation><xsd:documentation>A bundle from ListBundles, for example fra1-mon-01-config.tar.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+            <xsd:element name="options" type="tns:ArrayOfString" minOccurs="0">
+              <xsd:annotation><xsd:documentation>Extra extract options, one per item, for example --strip-components=1 or --keep-old-files (up to 8).</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="RestoreBundleResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="bundleName" type="xsd:string"/>
+            <xsd:element name="restoredTo" type="xsd:string"/>
+            <xsd:element name="files" type="tns:ArrayOfString"/>
+            <xsd:element name="exitCode" type="xsd:int"/>
+            <xsd:element name="output" type="tns:ArrayOfString"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+
+  <wsdl:message name="ListBundlesRequest">
+    <wsdl:part name="parameters" element="tns:ListBundles"/>
+  </wsdl:message>
+  <wsdl:message name="ListBundlesResponse">
+    <wsdl:part name="parameters" element="tns:ListBundlesResponse"/>
+  </wsdl:message>
+  <wsdl:message name="RestoreBundleRequest">
+    <wsdl:part name="parameters" element="tns:RestoreBundle"/>
+  </wsdl:message>
+  <wsdl:message name="RestoreBundleResponse">
+    <wsdl:part name="parameters" element="tns:RestoreBundleResponse"/>
+  </wsdl:message>
+
+  <wsdl:portType name="AgentBundlesPortType">
+    <wsdl:operation name="ListBundles">
+      <wsdl:documentation>Lists the configuration bundles on the agent.</wsdl:documentation>
+      <wsdl:input message="tns:ListBundlesRequest"/>
+      <wsdl:output message="tns:ListBundlesResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="RestoreBundle">
+      <wsdl:documentation>Restores a bundle into the agent's restore area and lists the restored files.</wsdl:documentation>
+      <wsdl:input message="tns:RestoreBundleRequest"/>
+      <wsdl:output message="tns:RestoreBundleResponse"/>
+    </wsdl:operation>
+  </wsdl:portType>
+
+  <wsdl:binding name="AgentBundlesSoap11" type="tns:AgentBundlesPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="ListBundles">
+      <soap:operation soapAction="urn:nexaops:agent:bundles:v1/ListBundles" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="RestoreBundle">
+      <soap:operation soapAction="urn:nexaops:agent:bundles:v1/RestoreBundle" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:service name="AgentBundles">
+    <wsdl:documentation>NexaOps Agent Bundles service</wsdl:documentation>
+    <wsdl:port name="AgentBundlesSoap11" binding="tns:AgentBundlesSoap11">
+      <soap:address location="{address}"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

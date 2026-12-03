@@ -1,0 +1,79 @@
+id: soap-agent-ping-wsdl
+number: 23
+title: "Legacy agent service: reading the WSDL to ping a host"
+category: soap-api
+api: soap
+technique: basic
+techniques: [wsdl, soap-envelope, ws-security-usernametoken, command-separators, visible-output]
+difficulty: beginner
+summary: >-
+  The older NexaOps monitoring agents, and the integration scripts written for them, still talk to a SOAP
+  service. `AgentDiagnostics` has one operation, `PingHost(hostName, count)`, and no page in NexaOps calls it:
+  the only documentation is its WSDL. The probe pastes `hostName` into a ping command line for /bin/sh and
+  returns every output line in the SOAP response.
+objective: "Make the monitoring-agent probe `legacy-agent-01` execute `whoami` through `PingHost`."
+application:
+  feature: Monitoring-agent SOAP service — AgentDiagnostics
+  entry_point: /soap/AgentDiagnostics?wsdl
+  route: /soap/AgentDiagnostics (PingHost)
+  method: POST
+  vulnerable_parameter: hostName (PingHost body element)
+  other_parameters: [count, "SOAPAction: urn:nexaops:agent:diagnostics:v1/PingHost",
+                     "WS-Security UsernameToken (user name + API key)"]
+  account: operator
+execution:
+  agent: agent-soapping
+  agent_hostname: legacy-agent-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: []
+learning_objectives:
+  - "Read a WSDL: find the operation, its target namespace, its parameters and its soapAction."
+  - "Build a SOAP 1.1 envelope by hand, with a WS-Security UsernameToken header, and send it with curl."
+  - "Put a command separator inside an XML element and read the extra command's output in the response."
+  - "Explain why validating the host and running ping with an argument vector removes the bug."
+prerequisites:
+  - "Lab 1 (command separators) and lab 14 (your API key)."
+  - "curl or any HTTP client that can POST a raw body (SoapUI, Postman, Burp Suite)."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `legacy-agent-01` records `whoami` running inside a `soap.ping` operation while the
+    worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it; the audit log is cleared."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/soap_agent_ping.py::secure_ping
+  summary: >-
+    Accepts `hostName` only if it is an IP address or an RFC 1123 host name and runs
+    `["ping", "-c", n, "-W", "2", "--", host]` as an argument vector, so no shell ever parses it.
+code:
+  module: soap_agent_ping
+  vulnerable: vulnerable_ping
+  secure: secure_ping
+source_to_sink:
+  - "The client POSTs a SOAP 1.1 envelope to `/soap/AgentDiagnostics` whose body is `<PingHost><hostName>127.0.0.1;whoami</hostName></PingHost>`."
+  - "NexaOps parses the envelope (no DTDs, no entities), authenticates the UsernameToken and dispatches on the body element `PingHost`."
+  - "`ping_host()` reads the text of `<hostName>` and forwards it unchanged to `legacy-agent-01` as a `soap.ping` operation."
+  - "`vulnerable_ping()` formats `ping -c {count} -W 2 {hostName}` and `ctx.shell()` runs it with `/bin/sh -c`."
+root_cause: >-
+  A value from a SOAP body is treated as trusted text and concatenated into a shell command line. XML is only
+  the transport: the element's text reaches the application exactly as the client wrote it, separators included.
+remediation:
+  - "Validate every SOAP parameter on the server as strictly as a form field: here, an IP address or host name."
+  - "Run ping with an argument list (no shell) and put `--` before the host."
+  - "Declare the restriction in the WSDL's schema (an `xsd:pattern`), and enforce it in the service, not only in clients."
+hints:
+  - "Fetch /soap/AgentDiagnostics?wsdl. Which operation exists, in which namespace, with which elements?"
+  - "Authenticate with a WS-Security UsernameToken: your NexaOps user name and your API key as the password."
+  - "Send `<hostName>127.0.0.1;whoami</hostName>` and read the last `<item>` of `<output>`."
+regression_test: services/agent/tests/test_api_soap_ping.py
+availability:
+  requires: linux-docker

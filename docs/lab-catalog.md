@@ -3,7 +3,7 @@
 > Generated from `labs/*/lab-manifest.yaml` by `services/academy/tools/generate_lab_catalog.py`.
 > Do not edit by hand. Full walkthroughs live in `labs/<lab-id>/walkthrough.md` and in the Academy.
 
-The range contains **22 labs**. Each runs in its own worker container. Accounts: operator
+The range contains **30 labs**. Each runs in its own worker container. Accounts: operator
 `marcus.chen`, administrator `dana.whitfield`, password from `LAB_ACCOUNT_PASSWORD` (default `NexaOps!2026`).
 
 | # | Lab | Category | Level | Route · parameter | Shell · OS | CWE | Completion |
@@ -30,18 +30,26 @@ The range contains **22 labs**. Each runs in its own worker container. Accounts:
 | 20 | [Automation API: field selection in a bash export](#rest-host-export-fields-bash) | REST API · Environment-specific behaviour | Advanced | `/api/v2/hosts/export` · fields (query) | /bin/bash (GNU bash 5.2) via bash -c · linux | CWE-78, CWE-184, CWE-209 | Lab-specific value returned |
 | 21 | [Automation API: a synthetic check saved through a method override](#rest-check-method-override) | REST API · Second-order injection | Advanced | `/api/v2/checks/{id} (stored) → /api/v2/checks/{id}/run (executed)` · host (JSON body) | /bin/sh → dash 0.5.12 · linux | CWE-78, CWE-20, CWE-650 | Designated command executed (audit wrapper) |
 | 22 | [Automation API: a lookup queued through the batch endpoint](#rest-batch-dns-blind) | REST API · Blind command injection | Advanced | `/api/v2/batch (sub-request POST /v2/dns/lookups)` · requests[].body.name (JSON body) | /bin/sh → dash 0.5.12 · linux | CWE-78, CWE-20 | Observable time delay |
+| 23 | [Legacy agent service: reading the WSDL to ping a host](#soap-agent-ping-wsdl) | SOAP API · Basic command injection | Beginner | `/soap/AgentDiagnostics (PingHost)` · hostName (PingHost body element) | /bin/sh → dash 0.5.12 · linux | CWE-78 | Designated command executed (audit wrapper) |
+| 24 | [Legacy agent service: an export behind its SOAPAction](#soap-history-export-soapaction) | SOAP API · Output redirection | Beginner | `/soap/CheckHistory (SOAPAction ExportHistory, then GetExport)` · fileName (ExportHistory body element) | /bin/sh → BusyBox 1.37 ash · linux | CWE-78, CWE-73 | Exfiltrated file served |
+| 25 | [Legacy agent service: a base64 configuration upload](#soap-config-upload-base64) | SOAP API · File-based injection | Beginner | `/soap/AgentConfig (UploadConfig)` · fileName (UploadConfig body element) | /bin/sh → dash 0.5.12 · linux | CWE-78, CWE-73 | Designated command executed (audit wrapper) |
+| 26 | [Legacy agent service: a WS-Security timestamp checked by the shell](#soap-wssecurity-created-timing) | SOAP API · Blind command injection | Intermediate | `/soap/AgentStatus (GetAgentStatus, ListAgents)` · wsu:Created (WS-Security UsernameToken, SOAP header) | /bin/sh → dash 0.5.12 · linux | CWE-78, CWE-20 | Observable time delay |
+| 27 | [Legacy agent service: a maintenance note past the XML filter](#soap-maintenance-note-charref) | SOAP API · Second-order injection | Intermediate | `/soap/MaintenanceWindows (ScheduleWindow stores, RunWindow executes)` · note (ScheduleWindow body element) | /bin/sh → dash 0.5.12 · linux | CWE-78, CWE-116, CWE-180 | Designated command executed (audit wrapper) |
+| 28 | [Legacy agent service: an array of extract options](#soap-bundle-options-array) | SOAP API · Argument injection | Intermediate | `/soap/AgentBundles (RestoreBundle)` · options (ArrayOfString, one item per option) | none — execve() argument vector; tar --to-command runs its command via /bin/sh (dash) · linux | CWE-78, CWE-88 | Designated command executed (audit wrapper) |
+| 29 | [Legacy agent service: SOAP 1.2 on a Windows agent](#soap-windows-service-soap12) | SOAP API · Environment-specific behaviour | Advanced | `/soap/WindowsAgent (GetServiceStatus, SOAP 1.2)` · serviceName (SOAP body) | cmd.exe /c (Windows command interpreter) · windows | CWE-78, CWE-77, CWE-184, CWE-526 | Lab-specific value returned |
+| 30 | [Legacy agent service: faults that leak the error stream](#soap-check-script-fault-oracle) | SOAP API · Blind command injection | Advanced | `/soap/CheckScripts (ValidateCheck)` · arguments (SOAP body) | /bin/sh → dash 0.5.12 · linux | CWE-78, CWE-209 | Lab-specific value returned |
 
 ## Coverage
 
-- **Basic command injection** (Visible output, separators, chaining and substitution) — labs 1, 2; through an API: labs 14, 17
-- **Blind command injection** (Execution without output: timing, boolean and asynchronous signals) — labs 3, 9; through an API: labs 22
-- **Output redirection** (Redirecting command output into files the application serves) — labs 4; through an API: labs 15
-- **File-based injection** (File names and processing options reaching a shell) — labs 5; through an API: labs 16, 19
-- **Argument injection** (No shell involved: attacker-controlled options and argument boundaries) — labs 6, 7; through an API: labs 18
-- **Second-order injection** (Input stored safely today, executed by a later operation) — labs 8; through an API: labs 21
-- **Environment-specific behaviour** (Bash, POSIX sh, Linux and Windows interpreters) — labs 10, 11, 12, 13; through an API: labs 20
+- **Basic command injection** (Visible output, separators, chaining and substitution) — labs 1, 2; through an API: labs 14, 17, 23
+- **Blind command injection** (Execution without output: timing, boolean and asynchronous signals) — labs 3, 9; through an API: labs 22, 26, 30
+- **Output redirection** (Redirecting command output into files the application serves) — labs 4; through an API: labs 15, 24
+- **File-based injection** (File names and processing options reaching a shell) — labs 5; through an API: labs 16, 19, 25
+- **Argument injection** (No shell involved: attacker-controlled options and argument boundaries) — labs 6, 7; through an API: labs 18, 28
+- **Second-order injection** (Input stored safely today, executed by a later operation) — labs 8; through an API: labs 21, 27
+- **Environment-specific behaviour** (Bash, POSIX sh, Linux and Windows interpreters) — labs 10, 11, 12, 13; through an API: labs 20, 29
 - **REST API** (The NexaOps Automation API: paths, bodies, versions, cursors, batches) — labs 14, 15, 16, 17, 18, 19, 20, 21, 22
-- **SOAP API** (The legacy monitoring-agent integration: WSDL, SOAPAction, WS-Security, faults) — labs —
+- **SOAP API** (The legacy monitoring-agent integration: WSDL, SOAPAction, WS-Security, faults) — labs 23, 24, 25, 26, 27, 28, 29, 30
 - **GraphQL API** (The ops console GraphQL: introspection, variables, aliases, batches) — labs —
 
 <a id="basic-diagnostics-separators"></a>
@@ -1315,3 +1323,479 @@ Walkthrough: [`labs/rest-check-method-override/walkthrough.md`](../labs/rest-che
 - NexaOps datasets restored: none
 
 Walkthrough: [`labs/rest-batch-dns-blind/walkthrough.md`](../labs/rest-batch-dns-blind/walkthrough.md)
+
+<a id="soap-agent-ping-wsdl"></a>
+## 23. Legacy agent service: reading the WSDL to ping a host
+
+`soap-agent-ping-wsdl` · SOAP API · Basic command injection · **Beginner** · CWE-78
+
+The older NexaOps monitoring agents, and the integration scripts written for them, still talk to a SOAP service. `AgentDiagnostics` has one operation, `PingHost(hostName, count)`, and no page in NexaOps calls it: the only documentation is its WSDL. The probe pastes `hostName` into a ping command line for /bin/sh and returns every output line in the SOAP response.
+
+**Objective:** Make the monitoring-agent probe `legacy-agent-01` execute `whoami` through `PingHost`.
+
+| | |
+|---|---|
+| Feature | Monitoring-agent SOAP service — AgentDiagnostics (`POST /soap/AgentDiagnostics (PingHost)`) |
+| API | SOAP · entry point `/soap/AgentDiagnostics?wsdl` |
+| Vulnerable parameter | hostName (PingHost body element) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-soapping` (legacy-agent-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab |
+| Shell / invocation | /bin/sh → dash 0.5.12 / shell |
+| Completion | The audit wrapper on `legacy-agent-01` records `whoami` running inside a `soap.ping` operation while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/soap_agent_ping.py::secure_ping` |
+| Regression test | `services/agent/tests/test_api_soap_ping.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Read a WSDL: find the operation, its target namespace, its parameters and its soapAction.
+- Build a SOAP 1.1 envelope by hand, with a WS-Security UsernameToken header, and send it with curl.
+- Put a command separator inside an XML element and read the extra command's output in the response.
+- Explain why validating the host and running ping with an argument vector removes the bug.
+
+**Prerequisites**
+
+- Lab 1 (command separators) and lab 14 (your API key).
+- curl or any HTTP client that can POST a raw body (SoapUI, Postman, Burp Suite).
+
+**Source to sink**
+
+1. The client POSTs a SOAP 1.1 envelope to `/soap/AgentDiagnostics` whose body is `<PingHost><hostName>127.0.0.1;whoami</hostName></PingHost>`.
+2. NexaOps parses the envelope (no DTDs, no entities), authenticates the UsernameToken and dispatches on the body element `PingHost`.
+3. `ping_host()` reads the text of `<hostName>` and forwards it unchanged to `legacy-agent-01` as a `soap.ping` operation.
+4. `vulnerable_ping()` formats `ping -c {count} -W 2 {hostName}` and `ctx.shell()` runs it with `/bin/sh -c`.
+
+**Root cause.** A value from a SOAP body is treated as trusted text and concatenated into a shell command line. XML is only the transport: the element's text reaches the application exactly as the client wrote it, separators included.
+
+**Remediation**
+
+- Validate every SOAP parameter on the server as strictly as a form field: here, an IP address or host name.
+- Run ping with an argument list (no shell) and put `--` before the host.
+- Declare the restriction in the WSDL's schema (an `xsd:pattern`), and enforce it in the service, not only in clients.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed it; the audit log is cleared.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/soap-agent-ping-wsdl/walkthrough.md`](../labs/soap-agent-ping-wsdl/walkthrough.md)
+
+<a id="soap-history-export-soapaction"></a>
+## 24. Legacy agent service: an export behind its SOAPAction
+
+`soap-history-export-soapaction` · SOAP API · Output redirection · **Beginner** · CWE-78, CWE-73
+
+The `CheckHistory` SOAP service exports a host's availability-check history into an export folder (`ExportHistory`) and hands exported files back (`GetExport`). It routes each request by its `SOAPAction` header, as the agents' original toolkit did, so a correct body with the wrong or no action only earns a fault. On a minimal Alpine worker, `ExportHistory` pastes `fileName` between double quotes after the `>` that writes the export, and the only check is that the name ends in `.txt` or `.csv`.
+
+**Objective:** Make the history service `history-agent-01` write the output of `id` into a file of its export folder, and read that file back with `GetExport`.
+
+| | |
+|---|---|
+| Feature | Monitoring-agent SOAP service — CheckHistory (`POST /soap/CheckHistory (SOAPAction ExportHistory, then GetExport)`) |
+| API | SOAP · entry point `/soap/CheckHistory?wsdl` |
+| Vulnerable parameter | fileName (ExportHistory body element) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-soaphistory` (history-agent-01) |
+| Environment | Linux container — Alpine Linux (python:3.12-alpine), BusyBox userland, no bash |
+| Shell / invocation | /bin/sh → BusyBox 1.37 ash / shell |
+| Completion | `history.download` (GetExport) on `history-agent-01` returns a file from the export folder whose content contains `id` output (`uid=<number>(`), and the audit wrapper recorded `id` running inside a `history.export` operation in vulnerable mode. Typing `uid=...` into a file does not count. |
+| Secure implementation | `services/agent/nexaops_agent/labs/soap_check_history.py::secure_export` |
+| Regression test | `services/agent/tests/test_api_soap_history.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Find each operation's soapAction in the WSDL binding and send it in the `SOAPAction` header.
+- Recognise a service that dispatches on the header rather than on the body element.
+- Break out of a double-quoted redirection target and append a command's output to a file the service serves.
+- Explain why a suffix check is not validation, and why server-side file writing in Python removes the bug.
+
+**Prerequisites**
+
+- Lab 4 (output redirection) and lab 23 (WSDL, SOAP envelope, UsernameToken).
+- curl or any HTTP client that can set the SOAPAction header.
+
+**Source to sink**
+
+1. The client POSTs an envelope with `SOAPAction: "urn:nexaops:agent:history:v1/ExportHistory"` and `<fileName>proof.txt"; id >> "exports/proof.txt</fileName>`.
+2. NexaOps picks the operation from the SOAPAction (not from the body element) and forwards `hostName` and `fileName` to `history-agent-01` as `history.export`.
+3. `vulnerable_export()` checks only that the name ends in `.txt`, then runs `grep ... | awk ... > "exports/{fileName}"` with BusyBox `sh -c`.
+4. The quote closes the redirection target; `id >> "exports/proof.txt"` appends its output to the export.
+5. A `GetExport` call (`SOAPAction: .../GetExport`) for `proof.txt` returns the file, `id` output included.
+
+**Root cause.** A client-chosen file name is concatenated into a shell command line as a redirection target. Double quotes and a check on the name's suffix do not stop a quote, `;`, `>>` or `$( )` in the middle of it.
+
+**Remediation**
+
+- Allowlist the whole file name (one plain name, fixed suffixes), not just its ending.
+- Write exports from the application (Python), never through a shell redirection built from input.
+- Better: let the service choose export names and return them; serve only files it created.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent`: the check history and two weekly exports are re-seeded.
+- The audit log is cleared. Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/soap-history-export-soapaction/walkthrough.md`](../labs/soap-history-export-soapaction/walkthrough.md)
+
+<a id="soap-config-upload-base64"></a>
+## 25. Legacy agent service: a base64 configuration upload
+
+`soap-config-upload-base64` · SOAP API · File-based injection · **Beginner** · CWE-78, CWE-73
+
+Agent configuration files reach the fleet through the `AgentConfig` SOAP service: `UploadConfig` takes a `fileName` and the file itself as `xsd:base64Binary`. The staging service stores the file under that name and runs its staging checks — how many settings it holds and a preview of its first lines — with a command line for /bin/sh in which the name sits between double quotes. The checks' output comes back in the response.
+
+**Objective:** Make the staging service `config-agent-01` execute `id` through the name of a configuration file you upload.
+
+| | |
+|---|---|
+| Feature | Monitoring-agent SOAP service — AgentConfig (`POST /soap/AgentConfig (UploadConfig)`) |
+| API | SOAP · entry point `/soap/AgentConfig?wsdl` |
+| Vulnerable parameter | fileName (UploadConfig body element) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-soapconfig` (config-agent-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab |
+| Shell / invocation | /bin/sh → dash 0.5.12 / shell |
+| Completion | The audit wrapper on `config-agent-01` records `id` running inside a `config.upload` operation while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/soap_agent_config.py::secure_upload` |
+| Regression test | `services/agent/tests/test_api_soap_config.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Read WSDL complex types and fill an `xsd:base64Binary` element with a base64-encoded file.
+- Recognise that the file name sent beside a file is input that may reach a shell, like a multipart file name.
+- Break out of a double-quoted file path in a command line and read the extra command's output.
+- Explain why an allowlisted name and checks written in Python remove the bug.
+
+**Prerequisites**
+
+- Lab 5 (file names reaching a shell) and lab 23 (WSDL, SOAP envelope, UsernameToken).
+- curl and `base64`, or any SOAP client.
+
+**Source to sink**
+
+1. The client POSTs `UploadConfig` with `<fileName>agent.conf";id;"</fileName>` and the file in `<content>` as base64.
+2. NexaOps authenticates the UsernameToken, removes line breaks from the base64 text and forwards `fileName` and `content` unchanged to `config-agent-01` as `config.upload`.
+3. `vulnerable_upload()` stores the decoded file under that exact name in `staging/`.
+4. It then formats `echo "settings=$(grep -c ... "staging/{fileName}")"; head -n 5 "staging/{fileName}"` and runs it with `/bin/sh -c`.
+5. The quote in the name ends the quoted path; `;id;` runs `id`, whose output lands in `<preview>`.
+
+**Root cause.** The name that comes with an uploaded file is pasted into a shell command line. The file itself is base64-encoded and harmless to the shell; the plain-text name beside it is not, and double quotes do not stop a quote, `;`, `$( )` or a backtick inside it.
+
+**Remediation**
+
+- Allowlist file names (one plain name, fixed suffixes) before storing anything.
+- Count settings and read previews in the application, never through a command line built from input.
+- Store uploads under names the service chooses, and keep the client's name only as metadata.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent`: the staging folder is re-seeded with two configuration files.
+- The audit log is cleared. Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/soap-config-upload-base64/walkthrough.md`](../labs/soap-config-upload-base64/walkthrough.md)
+
+<a id="soap-wssecurity-created-timing"></a>
+## 26. Legacy agent service: a WS-Security timestamp checked by the shell
+
+`soap-wssecurity-created-timing` · SOAP API · Blind command injection · **Intermediate** · CWE-78, CWE-20
+
+The `AgentStatus` SOAP service reports the health of the monitoring agents. Every call carries a WS-Security `UsernameToken` in the SOAP header, and the service refuses replayed requests by checking the token's `wsu:Created` timestamp: the status worker converts it with a `date` command line for /bin/sh. The timestamp is a header field nobody thinks of as input, and nothing the shell prints comes back — only the agent status, or a fault saying the token expired — so the only signal is how long the call takes.
+
+**Objective:** Make the status worker `auth-agent-01` run an injected `sleep` of at least 4 seconds through the `wsu:Created` timestamp of a SOAP request, and observe the delay in the response time.
+
+| | |
+|---|---|
+| Feature | Monitoring-agent SOAP service — AgentStatus (`POST /soap/AgentStatus (GetAgentStatus, ListAgents)`) |
+| API | SOAP · entry point `/soap/AgentStatus?wsdl` |
+| Vulnerable parameter | wsu:Created (WS-Security UsernameToken, SOAP header) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-soapauth` (auth-agent-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab |
+| Shell / invocation | /bin/sh → dash 0.5.12 / shell |
+| Completion | The audit wrapper on `auth-agent-01` records `sleep` with a total duration of at least 4 seconds during a `status.get` or `status.list` operation, and that operation took at least 4 seconds (the delay was observable in the SOAP response time), while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/soap_agent_status.py::secure_get` |
+| Regression test | `services/agent/tests/test_api_soap_status.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Read the security requirements a WSDL documents and build a WS-Security `UsernameToken` with `wsu:Created`.
+- Treat SOAP header fields (security tokens, timestamps, message ids) as input, like body parameters.
+- Confirm blind command execution through response time when the service returns no command output.
+- Explain why parsing the timestamp as data, with a strict pattern and a date library, removes the bug.
+
+**Prerequisites**
+
+- Lab 3 (time-based blind injection) and lab 23 (WSDL, SOAP envelope, UsernameToken).
+- curl or any HTTP client (SoapUI, Postman, Burp Suite), and a way to time a request (`time`, `curl -w`).
+- Your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. The client posts a `GetAgentStatus` envelope whose `wsse:UsernameToken` carries `<wsu:Created>$(sleep 5)2026-12-03T08:00:00Z</wsu:Created>`.
+2. NexaOps' SOAP layer reads the UsernameToken, checks the user name and API key, and keeps `created` as sent.
+3. `get_agent_status()` forwards `created` with the agent name to `auth-agent-01` as a `status.get` operation.
+4. `_vulnerable_token()` formats `date -u -d "{created}" +%s` and `ctx.shell()` runs it with `/bin/sh -c`; the command substitution runs `sleep 5` before `date` reads the rest.
+5. Only `fresh` or `expired` comes back from the check, so the delay is the only trace in the response.
+
+**Root cause.** A protocol field is handed to a shell to be parsed, because `date -d` "understands every format". Header fields are attacker-controlled exactly like body fields, and a timestamp check that runs before the request is trusted still runs on untrusted data.
+
+**Remediation**
+
+- Parse timestamps with a date library and a strict format (RFC 3339 / xsd:dateTime in UTC), never with a program.
+- Validate every SOAP header field you use (Created, Nonce, MessageID) as strictly as body parameters.
+- When a program must run, pass values as arguments of an argument vector, never inside a shell command line.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed the five monitoring agents; the audit log is cleared.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/soap-wssecurity-created-timing/walkthrough.md`](../labs/soap-wssecurity-created-timing/walkthrough.md)
+
+<a id="soap-maintenance-note-charref"></a>
+## 27. Legacy agent service: a maintenance note past the XML filter
+
+`soap-maintenance-note-charref` · SOAP API · Second-order injection · **Intermediate** · CWE-78, CWE-116, CWE-180
+
+Change-management tools book maintenance windows through the `MaintenanceWindows` SOAP service: `ScheduleWindow` stores a host, a start time and a note for the on-call engineer, and `RunWindow` opens the window later and pages the note. An "XML threat protection" rule screens the raw request body for shell characters, but it skips escaped content — character references and CDATA sections — which the XML parser decodes after the rule has run. The decoded note is stored as sent and pasted into a `printf` command line for /bin/sh when the window opens.
+
+**Objective:** Book a maintenance window whose note makes `maint-agent-02` execute `whoami` when the window is opened later with `RunWindow`.
+
+| | |
+|---|---|
+| Feature | Monitoring-agent SOAP service — MaintenanceWindows (`POST /soap/MaintenanceWindows (ScheduleWindow stores, RunWindow executes)`) |
+| API | SOAP · entry point `/soap/MaintenanceWindows?wsdl` |
+| Vulnerable parameter | note (ScheduleWindow body element) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-soapmaint` (maint-agent-02) |
+| Environment | Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab |
+| Shell / invocation | /bin/sh → dash 0.5.12 / shell |
+| Completion | The audit wrapper on `maint-agent-02` records `whoami` running inside a `maintenance.run` operation (the later opening of a stored window, not the ScheduleWindow call that stored it) while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/soap_maintenance_windows.py::secure_run` |
+| Regression test | `services/agent/tests/test_api_soap_maintenance.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Recognise a filter that inspects the raw XML body, and why it sees something different from the application.
+- Encode shell characters as XML character references (`&#x3b;`, `&#x24;`) or wrap them in a CDATA section.
+- Store a payload with one SOAP operation and trigger it with another (second-order injection).
+- Explain why validating the decoded value where it is used, and building the line without a shell, fixes it.
+
+**Prerequisites**
+
+- Lab 8 (second-order injection) and lab 23 (WSDL, SOAP envelope, UsernameToken).
+- curl or any HTTP client (SoapUI, Postman, Burp Suite).
+- Your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. The client posts `ScheduleWindow` with `<note>x"&#x3b;whoami&#x3b;"</note>`.
+2. `threat_protection()` removes references and CDATA sections from the raw bytes before looking for `;`, `|`, `&&`, backticks and `$(`: it finds none.
+3. defusedxml parses the envelope; the character references decode, so `call.text("note")` is `x";whoami;"`.
+4. `schedule_window()` forwards the note to `maint-agent-02`; `vulnerable_schedule()` stores it as sent in `maintenance/windows.json`.
+5. Later, `RunWindow` calls `vulnerable_run()`, which formats `printf "%s\n" "Maintenance … (60 min): {note}"` and runs it with `/bin/sh -c`.
+
+**Root cause.** Two layers see two different strings: the filter checks the encoded bytes, the application uses the decoded text. Any encoding the parser undoes after the check (character references, entity references, CDATA) walks past it. Behind the filter, the worker trusts the stored note and builds a shell command from it.
+
+**Remediation**
+
+- Validate values after parsing, on the decoded text the application will use — never on the raw request.
+- Validate stored values again where they are used; stored data is still user input.
+- Build notifications in code (or pass the text as one argument of an argument vector), never through a shell.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed the three booked windows (1001-1003) and an empty pager outbox; the audit log is cleared.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/soap-maintenance-note-charref/walkthrough.md`](../labs/soap-maintenance-note-charref/walkthrough.md)
+
+<a id="soap-bundle-options-array"></a>
+## 28. Legacy agent service: an array of extract options
+
+`soap-bundle-options-array` · SOAP API · Argument injection · **Intermediate** · CWE-78, CWE-88
+
+The `AgentBundles` SOAP service restores monitoring-agent configuration bundles. `RestoreBundle` takes the bundle name and an `ArrayOfString` of extra extract options, documented for things like `--strip-components=1`. The bundle worker runs tar with an argument vector — no shell — and its only check is that every item starts with `-`. Each item becomes one tar option, and GNU tar has options that run a program.
+
+**Objective:** Make the bundle worker `bundle-agent-01` execute `id` through the options array of a `RestoreBundle` call.
+
+| | |
+|---|---|
+| Feature | Monitoring-agent SOAP service — AgentBundles (`POST /soap/AgentBundles (RestoreBundle)`) |
+| API | SOAP · entry point `/soap/AgentBundles?wsdl` |
+| Vulnerable parameter | options (ArrayOfString, one item per option) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-soapbundle` (bundle-agent-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim) with GNU tar 1.35, dedicated worker for this lab |
+| Shell / invocation | none — execve() argument vector; tar --to-command runs its command via /bin/sh (dash) / argv |
+| Completion | The audit wrapper on `bundle-agent-01` records `id` running inside a `bundles.restore` operation (started by tar) while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/soap_agent_bundles.py::secure_restore` |
+| Regression test | `services/agent/tests/test_api_soap_bundles.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Read an `ArrayOfString` type in a WSDL and send several values as `<item>` elements.
+- Recognise that an argument vector stops shell injection but not option (argument) injection.
+- Find the options of a common tool that run programs (`--to-command`, `--checkpoint-action=exec`).
+- Explain why an allowlist of options, not a leading-dash check, is the fix.
+
+**Prerequisites**
+
+- Lab 7 (file names that become tar options) and lab 23 (WSDL, SOAP envelope, UsernameToken).
+- curl or any HTTP client (SoapUI, Postman, Burp Suite).
+- Your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. The client posts `RestoreBundle` with `<bundleName>fra1-mon-01-config.tar</bundleName>` and `<options><item>--to-command=id</item></options>`.
+2. NexaOps' SOAP layer reads the array with `call.items("options")`: `["--to-command=id"]`.
+3. `restore_bundle()` forwards the bundle name and the list to `bundle-agent-01` as a `bundles.restore` operation.
+4. `vulnerable_restore()` checks that every item starts with `-` and runs `["tar", "-xf", "bundles/fra1-mon-01-config.tar", "-C", "restore/fra1-mon-01-config", "--to-command=id"]` with execve().
+5. tar pipes each archive member to `sh -c id` instead of writing it; `id` prints once per file.
+
+**Root cause.** The worker validates the shape of the values (they look like options) instead of their meaning (which options are allowed). Running without a shell removes shell metacharacters from the picture, but every argument a caller controls is still interpreted by the program itself.
+
+**Remediation**
+
+- Accept options from an allowlist, with their values validated (here: a strip depth of 0-3).
+- Better still, expose the features as typed parameters (stripComponents: int, keepExisting: boolean) and build the argument vector in code.
+- Use a library instead of the program where possible (Python's tarfile with a safe extraction filter).
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed the three configuration bundles and an empty restore area; the audit log is cleared.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/soap-bundle-options-array/walkthrough.md`](../labs/soap-bundle-options-array/walkthrough.md)
+
+<a id="soap-windows-service-soap12"></a>
+## 29. Legacy agent service: SOAP 1.2 on a Windows agent
+
+`soap-windows-service-soap12` · SOAP API · Environment-specific behaviour · **Advanced** · CWE-78, CWE-77, CWE-184, CWE-526
+
+Windows sites report service states through `/soap/WindowsAgent`, a SOAP 1.2-only service: a SOAP 1.1 envelope gets a VersionMismatch fault. `GetServiceStatus(serviceName)` makes the Windows monitoring agent run `sc query {serviceName}` with `subprocess.run(…, shell=True)`, which on Windows is `cmd.exe /c`. The name is checked only for the POSIX characters the Linux agents block, so cmd.exe's `&` and `%VARIABLE%` expansion still work — and the agent keeps its site enrolment token in the environment of the commands it starts.
+
+**Objective:** Read the site enrolment token (`NEXAOPS_SITE_TOKEN`) of `win-agent-02` through `GetServiceStatus`.
+
+| | |
+|---|---|
+| Feature | Monitoring-agent SOAP service — Windows service status (`POST /soap/WindowsAgent (GetServiceStatus, SOAP 1.2)`) |
+| API | SOAP · entry point `/soap/WindowsAgent?wsdl` |
+| Vulnerable parameter | serviceName (SOAP body) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-soapwin` (win-agent-02) |
+| Environment | Windows container — Windows Server Core LTSC 2022 (python:3.12-windowsservercore); requires a Windows container host |
+| Shell / invocation | cmd.exe /c (Windows command interpreter) / cmd.exe |
+| Completion | A `services.status` reply from `win-agent-02` contains the current site enrolment token (`nst-…`, rotated on every reset) while the agent uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/soap_windows_service.py::secure_status` |
+| Regression test | `services/agent/tests/test_api_soap_windows.py` |
+| Availability | windows-containers |
+
+**Learning objectives**
+
+- Read a WSDL's SOAP 1.2 binding and build a SOAP 1.2 request: the 2003/05 envelope namespace and `application/soap+xml; action=…` instead of `SOAPAction`.
+- Recognise a VersionMismatch fault and what it says about the expected envelope.
+- Use cmd.exe's `&` separator and `%VARIABLE%` expansion where a filter only knows POSIX shell characters.
+- Escape `&` as `&amp;` inside XML, so the parser hands the service a literal `&`.
+- Explain why an argument vector without cmd.exe removes both the separator and the variable expansion.
+
+**Prerequisites**
+
+- Lab 13 (cmd.exe separators) and lab 23 (calling a SOAP service from its WSDL). Read docs/windows-command-injection.md.
+- A Windows host with Docker in Windows-containers mode (the lab is not available on Linux hosts).
+- curl or any HTTP client (SoapUI, Postman), and your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. The client posts a SOAP 1.2 envelope to `/soap/WindowsAgent` with `action="urn:nexaops:agent:windows:v1/GetServiceStatus"` and `<serviceName>EventLog &amp; echo %NEXAOPS_SITE_TOKEN%</serviceName>`.
+2. NexaOps checks the version (1.2 only), parses the envelope with defusedxml (`&amp;` becomes `&`), authenticates the UsernameToken and forwards `serviceName` to `win-agent-02` as `services.status`.
+3. `vulnerable_status()` rejects only `;`, `|`, backquotes, `$`, `<`, `>` and newlines, then calls `ctx.shell(f"sc query {name}")` with `NEXAOPS_SITE_TOKEN` in the command's environment.
+4. On Windows that is `cmd.exe /c "sc query EventLog & echo %NEXAOPS_SITE_TOKEN%"`: cmd.exe expands the variable, `&` starts `echo`, and the output lines return in `<output>`.
+
+**Root cause.** A string command line run through the Windows command interpreter, guarded by a character filter written for POSIX shells. cmd.exe has its own grammar — `&`, `&&`, `||` separate commands and `%NAME%` expands variables before anything runs — and the process environment holds a secret.
+
+**Remediation**
+
+- Start sc.exe (or use the Service Control Manager API) with an argument list and `shell=False`; never route request data through cmd.exe.
+- Validate service names against a full-match allowlist.
+- Keep secrets out of the environment of helper processes that handle request data.
+- Write validation for the platform that runs the command, not for the platform the code was first written on.
+
+**Reset procedure**
+
+- Wipe and re-seed the Windows agent workspace; a new site enrolment token is generated.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/soap-windows-service-soap12/walkthrough.md`](../labs/soap-windows-service-soap12/walkthrough.md)
+
+<a id="soap-check-script-fault-oracle"></a>
+## 30. Legacy agent service: faults that leak the error stream
+
+`soap-check-script-fault-oracle` · SOAP API · Blind command injection · **Advanced** · CWE-78, CWE-209
+
+`/soap/CheckScripts` validates a monitoring check before it is scheduled: `ValidateCheck(checkName, arguments)` makes the agent run the check script once through /bin/sh with the arguments pasted into the command line. The check's standard output is thrown away — a valid check answers only `valid=true` — so the injection is blind. But a failing check is answered with a SOAP fault whose `<detail>` carries the last lines of its error stream.
+
+**Objective:** Read the check-script signing key of `scripts-agent-01` (`conf/scripts-signing.key`) through `ValidateCheck`.
+
+| | |
+|---|---|
+| Feature | Monitoring-agent SOAP service — check script validation (`POST /soap/CheckScripts (ValidateCheck)`) |
+| API | SOAP · entry point `/soap/CheckScripts?wsdl` |
+| Vulnerable parameter | arguments (SOAP body) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-soapscripts` (scripts-agent-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab |
+| Shell / invocation | /bin/sh → dash 0.5.12 / shell |
+| Completion | A `checks.validate` result from `scripts-agent-01` — the error lines NexaOps returns in the fault — contains the current signing key (`csk-…`, rotated on every reset) while the agent uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/soap_check_scripts.py::secure_validate` |
+| Regression test | `services/agent/tests/test_api_soap_scripts.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Read a WSDL's fault messages and recognise a SOAP fault `<detail>` as an output channel.
+- Tell a blind injection (no output) from one with a side channel: exit status and error stream.
+- Redirect a command's output to standard error (`>&2`) and force a failure (`exit 3`) so the fault carries it.
+- Explain why returning a tool's raw error stream to API clients turns a blind injection into a visible one.
+
+**Prerequisites**
+
+- Lab 3 (blind injection) and lab 23 (calling a SOAP service from its WSDL).
+- curl or any HTTP client (SoapUI, Postman), and your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. The client posts `ValidateCheck` to `/soap/CheckScripts` with `<checkName>log-errors</checkName>` and `<arguments>application.log 5; cat conf/scripts-signing.key >&amp;2; exit 3</arguments>`.
+2. NexaOps parses the envelope with defusedxml (`&amp;` becomes `&`), authenticates the UsernameToken and forwards both values to `scripts-agent-01` as `checks.validate`.
+3. `vulnerable_validate()` checks the name against the installed checks, then formats `exec >/dev/null; sh checks/log-errors.sh {arguments}` and `ctx.shell()` runs it with `/bin/sh -c`.
+4. dash runs the check, then `cat` with its output on standard error, then `exit 3`; the agent returns the last error lines because the exit status is not 0.
+5. NexaOps answers with a `soap:Server` fault: `Check log-errors failed validation (exit status 3).`, with the key in `<detail><message>`.
+
+**Root cause.** Request data is pasted into a shell command line, and the failure path returns the command's raw error stream to the caller. Discarding standard output hides the result of a normal command, not the result of one that writes to standard error.
+
+**Remediation**
+
+- Run check scripts with an argument vector and validate each argument against an allowlist.
+- Return fixed fault messages; keep tool error output in server-side logs.
+- Treat every response channel — faults, error details, timing, status codes — as output when you reason about blind injection.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent`, re-install the check scripts and their logs, and generate a new signing key.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/soap-check-script-fault-oracle/walkthrough.md`](../labs/soap-check-script-fault-oracle/walkthrough.md)

@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wsdl:definitions name="AgentDiagnostics"
+    targetNamespace="urn:nexaops:agent:diagnostics:v1"
+    xmlns:tns="urn:nexaops:agent:diagnostics:v1"
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+    xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+
+  <wsdl:documentation>
+    NexaOps Agent Diagnostics service, version 1 (monitoring-agent integration, SOAP 1.1, document/literal).
+    Every request carries a WS-Security UsernameToken in the SOAP header: Username is your NexaOps user name,
+    Password (PasswordText) is your API key from Developers or My account.
+  </wsdl:documentation>
+
+  <wsdl:types>
+    <xsd:schema targetNamespace="urn:nexaops:agent:diagnostics:v1" elementFormDefault="unqualified">
+      <xsd:complexType name="ArrayOfString">
+        <xsd:sequence>
+          <xsd:element name="item" type="xsd:string" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:element name="PingHost">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="hostName" type="xsd:string">
+              <xsd:annotation><xsd:documentation>Host name or IP address to ping.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+            <xsd:element name="count" type="xsd:int" minOccurs="0" default="2">
+              <xsd:annotation><xsd:documentation>Echo requests to send (1-5).</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="PingHostResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="hostName" type="xsd:string"/>
+            <xsd:element name="reachable" type="xsd:boolean"/>
+            <xsd:element name="exitCode" type="xsd:int"/>
+            <xsd:element name="durationMs" type="xsd:int"/>
+            <xsd:element name="probe" type="xsd:string"/>
+            <xsd:element name="output" type="tns:ArrayOfString">
+              <xsd:annotation><xsd:documentation>The probe's output, one line per item.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+
+  <wsdl:message name="PingHostRequest">
+    <wsdl:part name="parameters" element="tns:PingHost"/>
+  </wsdl:message>
+  <wsdl:message name="PingHostResponse">
+    <wsdl:part name="parameters" element="tns:PingHostResponse"/>
+  </wsdl:message>
+
+  <wsdl:portType name="AgentDiagnosticsPortType">
+    <wsdl:operation name="PingHost">
+      <wsdl:documentation>Pings a host from the core datacenter probe and returns its output.</wsdl:documentation>
+      <wsdl:input message="tns:PingHostRequest"/>
+      <wsdl:output message="tns:PingHostResponse"/>
+    </wsdl:operation>
+  </wsdl:portType>
+
+  <wsdl:binding name="AgentDiagnosticsSoap11" type="tns:AgentDiagnosticsPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="PingHost">
+      <soap:operation soapAction="urn:nexaops:agent:diagnostics:v1/PingHost" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:service name="AgentDiagnostics">
+    <wsdl:documentation>NexaOps Agent Diagnostics service</wsdl:documentation>
+    <wsdl:port name="AgentDiagnosticsSoap11" binding="tns:AgentDiagnosticsSoap11">
+      <soap:address location="{address}"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

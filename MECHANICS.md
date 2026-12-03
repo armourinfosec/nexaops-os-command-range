@@ -8,13 +8,13 @@ the file it comes from. None are estimated.
 
 | Value | Amount | Source |
 |---|---|---|
-| Labs | 22 (21 run on a Linux Docker host, lab 13 needs Windows containers) | `labs/*/lab-manifest.yaml` |
+| Labs | 30 (28 run on a Linux Docker host, labs 13 and 29 need Windows containers) | `labs/*/lab-manifest.yaml` |
 | Basic / blind / output redirection / file-based | 2 / 2 / 1 / 1 | manifest `category` |
 | Argument injection / second-order / environment-specific | 2 / 1 / 4 | manifest `category` |
-| REST / SOAP / GraphQL API labs | 9 / 0 / 0 | manifest `category` and `api` |
-| API labs by technique: basic / blind / output redirection / file-based | 2 / 1 / 1 / 2 | manifest `technique` |
-| API labs by technique: argument injection / second-order / environment-specific | 1 / 1 / 1 | manifest `technique` |
-| Beginner / intermediate / advanced | 5 / 8 / 9 | manifest `difficulty` |
+| REST / SOAP / GraphQL API labs | 9 / 8 / 0 | manifest `category` and `api` |
+| API labs by technique: basic / blind / output redirection / file-based | 3 / 3 / 2 / 3 | manifest `technique` |
+| API labs by technique: argument injection / second-order / environment-specific | 2 / 2 / 2 | manifest `technique` |
+| Beginner / intermediate / advanced | 8 / 11 / 11 | manifest `difficulty` |
 | Hints per lab | 3, revealed one at a time | manifest `hints` |
 | Labs per agent container | 1 (one isolated worker per lab) | `docker-compose.yml` |
 
@@ -32,7 +32,7 @@ the file it comes from. None are estimated.
 
 | Value | Amount | Source |
 |---|---|---|
-| Command timeouts | diagnostics 20 s · DNS 10 s · availability 15 s · reports 15 s · images 20 s · conversion 15 s · backup 20 s · digest 10 s/rule · maintenance 10 s · edge probe 20 s · log search 10 s · API: ping 20 s · report export 20 s · file intake 15 s · traceroute 30 s · log export 10 s · log entries 10 s · host export 10 s · check run 15 s · DNS lookup 20 s | `labs/*.py` |
+| Command timeouts | diagnostics 20 s · DNS 10 s · availability 15 s · reports 15 s · images 20 s · conversion 15 s · backup 20 s · digest 10 s/rule · maintenance 10 s · edge probe 20 s · log search 10 s · API: ping 20 s · report export 20 s · file intake 15 s · traceroute 30 s · log export 10 s · log entries 10 s · host export 10 s · check run 15 s · DNS lookup 20 s · SOAP: ping 20 s · history export 15 s · configuration upload 15 s · status timestamp 15 s · maintenance run 10 s · bundle restore 20 s · Windows service query 15 s · check script 10 s | `labs/*.py` |
 | Output cap | 64 KB | `sandbox.py` |
 | Per-command limits | 4 MB file size, 128 open files, CPU seconds = timeout, no core dumps, own process group killed on timeout | `sandbox.py` |
 

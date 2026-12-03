@@ -143,7 +143,7 @@ code) and validates it against an allowlist.
 - **23** `/soap/AgentDiagnostics` `PingHost(hostName, count)` → `ping` via `/bin/sh`. The UI has no SOAP client;
   the WSDL gives the operation and namespace. Evidence: `whoami` in `soap.ping`.
 - **24** `/soap/CheckHistory` dispatches on `SOAPAction` (`ExportHistory`, `GetExport`); without the right
-  header it faults. `ExportHistory(hostName, fileName)` → BusyBox ash `nxo-history … > "exports/{fileName}"`.
+  header it faults. `ExportHistory(hostName, fileName)` → BusyBox ash `grep … | awk … > "exports/{fileName}"`.
   Evidence: `GetExport` serves a file holding `id` output from a command run inside `history.export`.
 - **25** `/soap/AgentConfig` `UploadConfig(fileName, content: base64Binary)` → `gzip -t`/`head` via `/bin/sh`
   on `"staging/{fileName}"`. Evidence: `id` in `config.upload`.
@@ -152,7 +152,7 @@ code) and validates it against an allowlist.
   ≥ 4 s and the call took ≥ 4 s.
 - **27** NexaOps' "XML threat protection" rejects raw bodies containing `;`, `|`, `&&`, `` ` `` or `$(`;
   character references decode after that check. `ScheduleWindow(hostName, note)` stores the note;
-  `RunWindow(windowId)` later runs `nxo-notify --host … "{note}"` via `/bin/sh`. Evidence: `whoami` in
+  `RunWindow(windowId)` later runs `printf "%s\n" "Maintenance … {note}"` (the pager line) via `/bin/sh`. Evidence: `whoami` in
   `maintenance.run`.
 - **28** `/soap/AgentBundles` `RestoreBundle(bundleName, options: ArrayOfString)` → `tar -xf bundle … {options}`
   as an argument vector; the only check is "each option starts with `-`" → `--to-command=id`. Evidence: `id` in

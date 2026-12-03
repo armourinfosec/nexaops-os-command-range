@@ -1,6 +1,8 @@
 """The API looks like part of the product: its pages and reference documents carry no training wording."""
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from test_business import TRAINING_WORDS
@@ -25,3 +27,12 @@ def test_api_needs_a_key(api):
     assert api.get("/api/v2/me", auth=False).status_code == 401
     me = api.get("/api/v2/me")
     assert me.status_code == 200 and me.json()["username"] == "marcus.chen"
+
+
+def test_every_wsdl_on_the_developers_page(operator, api):
+    services = re.findall(r'/soap/([A-Za-z]+)\?wsdl', operator.get("/developers").text)
+    assert len(services) >= 8, services
+    for name in services:
+        r = api.get(f"/soap/{name}?wsdl", auth=False)
+        assert r.status_code == 200 and re.search(r"<(wsdl:)?definitions\b", r.text), name
+        assert not TRAINING_WORDS.search(r.text), f"{name} WSDL contains training wording: {TRAINING_WORDS.search(r.text)}"

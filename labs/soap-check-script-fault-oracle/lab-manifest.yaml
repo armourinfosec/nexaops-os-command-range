@@ -1,0 +1,82 @@
+id: soap-check-script-fault-oracle
+number: 30
+title: "Legacy agent service: faults that leak the error stream"
+category: soap-api
+api: soap
+technique: blind
+techniques: [soap-fault-detail, error-oracle, stdout-discarded, stderr-redirection, command-separators]
+difficulty: advanced
+summary: >-
+  `/soap/CheckScripts` validates a monitoring check before it is scheduled: `ValidateCheck(checkName,
+  arguments)` makes the agent run the check script once through /bin/sh with the arguments pasted into the
+  command line. The check's standard output is thrown away — a valid check answers only `valid=true` — so the
+  injection is blind. But a failing check is answered with a SOAP fault whose `<detail>` carries the last lines
+  of its error stream.
+objective: "Read the check-script signing key of `scripts-agent-01` (`conf/scripts-signing.key`) through `ValidateCheck`."
+application:
+  feature: Monitoring-agent SOAP service — check script validation
+  entry_point: /soap/CheckScripts?wsdl
+  route: /soap/CheckScripts (ValidateCheck)
+  method: POST
+  vulnerable_parameter: arguments (SOAP body)
+  other_parameters: [checkName, 'SOAPAction: "urn:nexaops:agent:checkscripts:v1/ValidateCheck"', "WS-Security UsernameToken (user name + API key)"]
+  account: operator
+execution:
+  agent: agent-soapscripts
+  agent_hostname: scripts-agent-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-209]
+learning_objectives:
+  - "Read a WSDL's fault messages and recognise a SOAP fault `<detail>` as an output channel."
+  - "Tell a blind injection (no output) from one with a side channel: exit status and error stream."
+  - "Redirect a command's output to standard error (`>&2`) and force a failure (`exit 3`) so the fault carries it."
+  - "Explain why returning a tool's raw error stream to API clients turns a blind injection into a visible one."
+prerequisites:
+  - "Lab 3 (blind injection) and lab 23 (calling a SOAP service from its WSDL)."
+  - "curl or any HTTP client (SoapUI, Postman), and your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: returned-value
+  condition: >-
+    A `checks.validate` result from `scripts-agent-01` — the error lines NexaOps returns in the fault — contains
+    the current signing key (`csk-…`, rotated on every reset) while the agent uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent`, re-install the check scripts and their logs, and generate a new signing key."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/soap_check_scripts.py::secure_validate
+  summary: >-
+    Accepts up to eight argument values of letters, digits and `. _ / : = -`, runs `sh checks/<name>.sh` with an
+    argument vector, and answers a failed check with its exit status only; the error stream stays in the agent's
+    own log.
+code:
+  module: soap_check_scripts
+  vulnerable: vulnerable_validate
+  secure: secure_validate
+source_to_sink:
+  - "The client posts `ValidateCheck` to `/soap/CheckScripts` with `<checkName>log-errors</checkName>` and `<arguments>application.log 5; cat conf/scripts-signing.key >&amp;2; exit 3</arguments>`."
+  - "NexaOps parses the envelope with defusedxml (`&amp;` becomes `&`), authenticates the UsernameToken and forwards both values to `scripts-agent-01` as `checks.validate`."
+  - "`vulnerable_validate()` checks the name against the installed checks, then formats `exec >/dev/null; sh checks/log-errors.sh {arguments}` and `ctx.shell()` runs it with `/bin/sh -c`."
+  - "dash runs the check, then `cat` with its output on standard error, then `exit 3`; the agent returns the last error lines because the exit status is not 0."
+  - "NexaOps answers with a `soap:Server` fault: `Check log-errors failed validation (exit status 3).`, with the key in `<detail><message>`."
+root_cause: >-
+  Request data is pasted into a shell command line, and the failure path returns the command's raw error stream
+  to the caller. Discarding standard output hides the result of a normal command, not the result of one that
+  writes to standard error.
+remediation:
+  - "Run check scripts with an argument vector and validate each argument against an allowlist."
+  - "Return fixed fault messages; keep tool error output in server-side logs."
+  - "Treat every response channel — faults, error details, timing, status codes — as output when you reason about blind injection."
+hints:
+  - "Read `/soap/CheckScripts?wsdl`. Which fault can `ValidateCheck` return, and what is in its detail?"
+  - "`<arguments>application.log 1</arguments>` fails. Compare the fault with a valid call: which stream ends up in `<detail>`?"
+  - "Send the key to standard error and fail: `application.log 5; cat conf/scripts-signing.key >&amp;2; exit 3`."
+regression_test: services/agent/tests/test_api_soap_scripts.py
+availability:
+  requires: linux-docker

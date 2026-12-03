@@ -1,0 +1,86 @@
+id: soap-history-export-soapaction
+number: 24
+title: "Legacy agent service: an export behind its SOAPAction"
+category: soap-api
+api: soap
+technique: output-redirection
+techniques: [soapaction-dispatch, wsdl-binding, double-quote-breakout, output-redirection, served-file, busybox-ash]
+difficulty: beginner
+summary: >-
+  The `CheckHistory` SOAP service exports a host's availability-check history into an export folder
+  (`ExportHistory`) and hands exported files back (`GetExport`). It routes each request by its `SOAPAction`
+  header, as the agents' original toolkit did, so a correct body with the wrong or no action only earns a fault.
+  On a minimal Alpine worker, `ExportHistory` pastes `fileName` between double quotes after the `>` that
+  writes the export, and the only check is that the name ends in `.txt` or `.csv`.
+objective: >-
+  Make the history service `history-agent-01` write the output of `id` into a file of its export folder, and
+  read that file back with `GetExport`.
+application:
+  feature: Monitoring-agent SOAP service — CheckHistory
+  entry_point: /soap/CheckHistory?wsdl
+  route: /soap/CheckHistory (SOAPAction ExportHistory, then GetExport)
+  method: POST
+  vulnerable_parameter: fileName (ExportHistory body element)
+  other_parameters: [hostName, "SOAPAction: urn:nexaops:agent:history:v1/ExportHistory",
+                     "SOAPAction: urn:nexaops:agent:history:v1/GetExport",
+                     "WS-Security UsernameToken (user name + API key)"]
+  account: operator
+execution:
+  agent: agent-soaphistory
+  agent_hostname: history-agent-01
+  environment: "Linux container — Alpine Linux (python:3.12-alpine), BusyBox userland, no bash"
+  operating_system: linux
+  shell: "/bin/sh → BusyBox 1.37 ash"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-73]
+learning_objectives:
+  - "Find each operation's soapAction in the WSDL binding and send it in the `SOAPAction` header."
+  - "Recognise a service that dispatches on the header rather than on the body element."
+  - "Break out of a double-quoted redirection target and append a command's output to a file the service serves."
+  - "Explain why a suffix check is not validation, and why server-side file writing in Python removes the bug."
+prerequisites:
+  - "Lab 4 (output redirection) and lab 23 (WSDL, SOAP envelope, UsernameToken)."
+  - "curl or any HTTP client that can set the SOAPAction header."
+completion:
+  type: served-file
+  condition: >-
+    `history.download` (GetExport) on `history-agent-01` returns a file from the export folder whose content
+    contains `id` output (`uid=<number>(`), and the audit wrapper recorded `id` running inside a
+    `history.export` operation in vulnerable mode. Typing `uid=...` into a file does not count.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent`: the check history and two weekly exports are re-seeded."
+    - "The audit log is cleared. Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/soap_check_history.py::secure_export
+  summary: >-
+    Accepts `fileName` only if it is one plain name (letters, digits, `.`, `_`, `-`) ending in `.txt` or
+    `.csv`, builds the export in Python from the history file, and writes it to a temporary file that is
+    moved into place: no shell and no command line.
+code:
+  module: soap_check_history
+  vulnerable: vulnerable_export
+  secure: secure_export
+source_to_sink:
+  - "The client POSTs an envelope with `SOAPAction: \"urn:nexaops:agent:history:v1/ExportHistory\"` and `<fileName>proof.txt\"; id >> \"exports/proof.txt</fileName>`."
+  - "NexaOps picks the operation from the SOAPAction (not from the body element) and forwards `hostName` and `fileName` to `history-agent-01` as `history.export`."
+  - "`vulnerable_export()` checks only that the name ends in `.txt`, then runs `grep ... | awk ... > \"exports/{fileName}\"` with BusyBox `sh -c`."
+  - "The quote closes the redirection target; `id >> \"exports/proof.txt\"` appends its output to the export."
+  - "A `GetExport` call (`SOAPAction: .../GetExport`) for `proof.txt` returns the file, `id` output included."
+root_cause: >-
+  A client-chosen file name is concatenated into a shell command line as a redirection target. Double quotes
+  and a check on the name's suffix do not stop a quote, `;`, `>>` or `$( )` in the middle of it.
+remediation:
+  - "Allowlist the whole file name (one plain name, fixed suffixes), not just its ending."
+  - "Write exports from the application (Python), never through a shell redirection built from input."
+  - "Better: let the service choose export names and return them; serve only files it created."
+hints:
+  - "The WSDL binding gives each operation its own soapAction. What happens if the header is missing?"
+  - "`fileName` is written after a `>` between double quotes. What does a `\"` in the name do?"
+  - "`id >> \"exports/proof.txt` adds to a file in the export folder — and `GetExport` reads any file there."
+regression_test: services/agent/tests/test_api_soap_history.py
+availability:
+  requires: linux-docker

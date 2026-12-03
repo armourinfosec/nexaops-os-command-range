@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wsdl:definitions name="AgentStatus"
+    targetNamespace="urn:nexaops:agent:status:v1"
+    xmlns:tns="urn:nexaops:agent:status:v1"
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+    xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+    xmlns:wsse="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"
+    xmlns:wsu="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd">
+
+  <wsdl:documentation>
+    NexaOps Agent Status service, version 1 (monitoring-agent integration, SOAP 1.1, document/literal).
+    Reports the health of the monitoring agents.
+    Every request carries a WS-Security header (OASIS WSS 1.0) with a UsernameToken:
+      wsse:Username  your NexaOps user name
+      wsse:Password  your API key from Developers or My account (Type PasswordText)
+      wsu:Created    when the request was created, UTC, for example 2026-12-03T08:00:00Z
+    Tokens whose wsu:Created is more than five minutes old (or more than one minute in the future) are refused
+    as replays.
+  </wsdl:documentation>
+
+  <wsdl:types>
+    <xsd:schema targetNamespace="urn:nexaops:agent:status:v1" elementFormDefault="unqualified">
+      <xsd:import namespace="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"
+                  schemaLocation="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"/>
+
+      <xsd:simpleType name="AgentState">
+        <xsd:restriction base="xsd:string">
+          <xsd:enumeration value="healthy"/>
+          <xsd:enumeration value="degraded"/>
+          <xsd:enumeration value="offline"/>
+        </xsd:restriction>
+      </xsd:simpleType>
+
+      <xsd:complexType name="MonitoringAgent">
+        <xsd:sequence>
+          <xsd:element name="name" type="xsd:string"/>
+          <xsd:element name="site" type="xsd:string"/>
+          <xsd:element name="version" type="xsd:string"/>
+          <xsd:element name="state" type="tns:AgentState"/>
+          <xsd:element name="queue_depth" type="xsd:int"/>
+          <xsd:element name="checks" type="xsd:int"/>
+          <xsd:element name="last_heartbeat" type="xsd:dateTime"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="ArrayOfMonitoringAgent">
+        <xsd:sequence>
+          <xsd:element name="item" type="tns:MonitoringAgent" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:element name="ListAgents">
+        <xsd:complexType><xsd:sequence/></xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="ListAgentsResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="agents" type="tns:ArrayOfMonitoringAgent"/>
+            <xsd:element name="count" type="xsd:int"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="GetAgentStatus">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="agentName" type="xsd:string">
+              <xsd:annotation><xsd:documentation>Monitoring agent name, for example fra1-mon-01 (see ListAgents).</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="GetAgentStatusResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="agent" type="tns:MonitoringAgent"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+
+  <wsdl:message name="SecurityHeader">
+    <wsdl:part name="Security" element="wsse:Security"/>
+  </wsdl:message>
+  <wsdl:message name="ListAgentsRequest">
+    <wsdl:part name="parameters" element="tns:ListAgents"/>
+  </wsdl:message>
+  <wsdl:message name="ListAgentsResponse">
+    <wsdl:part name="parameters" element="tns:ListAgentsResponse"/>
+  </wsdl:message>
+  <wsdl:message name="GetAgentStatusRequest">
+    <wsdl:part name="parameters" element="tns:GetAgentStatus"/>
+  </wsdl:message>
+  <wsdl:message name="GetAgentStatusResponse">
+    <wsdl:part name="parameters" element="tns:GetAgentStatusResponse"/>
+  </wsdl:message>
+
+  <wsdl:portType name="AgentStatusPortType">
+    <wsdl:operation name="ListAgents">
+      <wsdl:documentation>Lists every monitoring agent with its health.</wsdl:documentation>
+      <wsdl:input message="tns:ListAgentsRequest"/>
+      <wsdl:output message="tns:ListAgentsResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="GetAgentStatus">
+      <wsdl:documentation>Returns the health of one monitoring agent.</wsdl:documentation>
+      <wsdl:input message="tns:GetAgentStatusRequest"/>
+      <wsdl:output message="tns:GetAgentStatusResponse"/>
+    </wsdl:operation>
+  </wsdl:portType>
+
+  <wsdl:binding name="AgentStatusSoap11" type="tns:AgentStatusPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="ListAgents">
+      <soap:operation soapAction="urn:nexaops:agent:status:v1/ListAgents" style="document"/>
+      <wsdl:input>
+        <soap:header message="tns:SecurityHeader" part="Security" use="literal"/>
+        <soap:body use="literal"/>
+      </wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="GetAgentStatus">
+      <soap:operation soapAction="urn:nexaops:agent:status:v1/GetAgentStatus" style="document"/>
+      <wsdl:input>
+        <soap:header message="tns:SecurityHeader" part="Security" use="literal"/>
+        <soap:body use="literal"/>
+      </wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:service name="AgentStatus">
+    <wsdl:documentation>NexaOps Agent Status service</wsdl:documentation>
+    <wsdl:port name="AgentStatusSoap11" binding="tns:AgentStatusSoap11">
+      <soap:address location="{address}"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wsdl:definitions name="AgentConfig"
+    targetNamespace="urn:nexaops:agent:config:v1"
+    xmlns:tns="urn:nexaops:agent:config:v1"
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+    xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+
+  <wsdl:documentation>
+    NexaOps Agent Configuration service, version 1 (monitoring-agent integration, SOAP 1.1, document/literal).
+    Stages agent configuration files for the next fleet rollout.
+    Every request carries a WS-Security UsernameToken in the SOAP header: Username is your NexaOps user name,
+    Password (PasswordText) is your API key from Developers or My account.
+  </wsdl:documentation>
+
+  <wsdl:types>
+    <xsd:schema targetNamespace="urn:nexaops:agent:config:v1" elementFormDefault="unqualified">
+      <xsd:complexType name="ArrayOfString">
+        <xsd:sequence>
+          <xsd:element name="item" type="xsd:string" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="StagedFile">
+        <xsd:sequence>
+          <xsd:element name="fileName" type="xsd:string"/>
+          <xsd:element name="size" type="xsd:int"/>
+          <xsd:element name="modified" type="xsd:dateTime"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="ArrayOfStagedFile">
+        <xsd:sequence>
+          <xsd:element name="item" type="tns:StagedFile" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:element name="UploadConfig">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="fileName" type="xsd:string">
+              <xsd:annotation><xsd:documentation>Name the file is staged under (for example fra1-agent.conf).</xsd:documentation></xsd:annotation>
+            </xsd:element>
+            <xsd:element name="content" type="xsd:base64Binary">
+              <xsd:annotation><xsd:documentation>The configuration file, base64-encoded (up to 64 KB decoded).</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="UploadConfigResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="fileName" type="xsd:string"/>
+            <xsd:element name="size" type="xsd:int"/>
+            <xsd:element name="sha256" type="xsd:string"/>
+            <xsd:element name="settings" type="xsd:int">
+              <xsd:annotation><xsd:documentation>Number of key=value settings found.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+            <xsd:element name="preview" type="tns:ArrayOfString">
+              <xsd:annotation><xsd:documentation>The first lines of the staged file.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+            <xsd:element name="stagedBy" type="xsd:string"/>
+            <xsd:element name="stagedAt" type="xsd:dateTime"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="ListConfigs">
+        <xsd:complexType><xsd:sequence/></xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="ListConfigsResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="files" type="tns:ArrayOfStagedFile"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+
+  <wsdl:message name="UploadConfigRequest">
+    <wsdl:part name="parameters" element="tns:UploadConfig"/>
+  </wsdl:message>
+  <wsdl:message name="UploadConfigResponse">
+    <wsdl:part name="parameters" element="tns:UploadConfigResponse"/>
+  </wsdl:message>
+  <wsdl:message name="ListConfigsRequest">
+    <wsdl:part name="parameters" element="tns:ListConfigs"/>
+  </wsdl:message>
+  <wsdl:message name="ListConfigsResponse">
+    <wsdl:part name="parameters" element="tns:ListConfigsResponse"/>
+  </wsdl:message>
+
+  <wsdl:portType name="AgentConfigPortType">
+    <wsdl:operation name="UploadConfig">
+      <wsdl:documentation>Stages a configuration file and returns the staging checks.</wsdl:documentation>
+      <wsdl:input message="tns:UploadConfigRequest"/>
+      <wsdl:output message="tns:UploadConfigResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="ListConfigs">
+      <wsdl:documentation>Lists the staged configuration files.</wsdl:documentation>
+      <wsdl:input message="tns:ListConfigsRequest"/>
+      <wsdl:output message="tns:ListConfigsResponse"/>
+    </wsdl:operation>
+  </wsdl:portType>
+
+  <wsdl:binding name="AgentConfigSoap11" type="tns:AgentConfigPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="UploadConfig">
+      <soap:operation soapAction="urn:nexaops:agent:config:v1/UploadConfig" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="ListConfigs">
+      <soap:operation soapAction="urn:nexaops:agent:config:v1/ListConfigs" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:service name="AgentConfig">
+    <wsdl:documentation>NexaOps Agent Configuration service</wsdl:documentation>
+    <wsdl:port name="AgentConfigSoap11" binding="tns:AgentConfigSoap11">
+      <soap:address location="{address}"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

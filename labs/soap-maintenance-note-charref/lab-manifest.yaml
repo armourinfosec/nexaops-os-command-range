@@ -1,0 +1,89 @@
+id: soap-maintenance-note-charref
+number: 27
+title: "Legacy agent service: a maintenance note past the XML filter"
+category: soap-api
+api: soap
+technique: second-order
+techniques: [second-order, stored-input, xml-character-references, cdata, input-filter-bypass, visible-output]
+difficulty: intermediate
+summary: >-
+  Change-management tools book maintenance windows through the `MaintenanceWindows` SOAP service:
+  `ScheduleWindow` stores a host, a start time and a note for the on-call engineer, and `RunWindow` opens
+  the window later and pages the note. An "XML threat protection" rule screens the raw request body for shell
+  characters, but it skips escaped content — character references and CDATA sections — which the XML parser
+  decodes after the rule has run. The decoded note is stored as sent and pasted into a `printf` command line
+  for /bin/sh when the window opens.
+objective: >-
+  Book a maintenance window whose note makes `maint-agent-02` execute `whoami` when the window is opened
+  later with `RunWindow`.
+application:
+  feature: Monitoring-agent SOAP service — MaintenanceWindows
+  entry_point: /soap/MaintenanceWindows?wsdl
+  route: /soap/MaintenanceWindows (ScheduleWindow stores, RunWindow executes)
+  method: POST
+  vulnerable_parameter: note (ScheduleWindow body element)
+  other_parameters: ["hostName", "start", "minutes", "windowId (RunWindow)",
+                     "SOAPAction: urn:nexaops:agent:maintenance:v1/ScheduleWindow",
+                     "WS-Security UsernameToken (user name + API key)"]
+  account: operator
+execution:
+  agent: agent-soapmaint
+  agent_hostname: maint-agent-02
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-116, CWE-180]
+learning_objectives:
+  - "Recognise a filter that inspects the raw XML body, and why it sees something different from the application."
+  - "Encode shell characters as XML character references (`&#x3b;`, `&#x24;`) or wrap them in a CDATA section."
+  - "Store a payload with one SOAP operation and trigger it with another (second-order injection)."
+  - "Explain why validating the decoded value where it is used, and building the line without a shell, fixes it."
+prerequisites:
+  - "Lab 8 (second-order injection) and lab 23 (WSDL, SOAP envelope, UsernameToken)."
+  - "curl or any HTTP client (SoapUI, Postman, Burp Suite)."
+  - "Your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `maint-agent-02` records `whoami` running inside a `maintenance.run` operation (the
+    later opening of a stored window, not the ScheduleWindow call that stored it) while the worker uses its
+    vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed the three booked windows (1001-1003) and an empty pager outbox; the audit log is cleared."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/soap_maintenance_windows.py::secure_run
+  summary: >-
+    The worker accepts a note only from an allowlist of plain characters (letters, digits, spaces and
+    `. , : / ( ) # @ + _ -`), both when a window is booked and again when it is opened, and writes the pager
+    line in Python, so no shell ever parses the note.
+code:
+  module: soap_maintenance_windows
+  vulnerable: vulnerable_run
+  secure: secure_run
+source_to_sink:
+  - "The client posts `ScheduleWindow` with `<note>x\"&#x3b;whoami&#x3b;\"</note>`."
+  - "`threat_protection()` removes references and CDATA sections from the raw bytes before looking for `;`, `|`, `&&`, backticks and `$(`: it finds none."
+  - "defusedxml parses the envelope; the character references decode, so `call.text(\"note\")` is `x\";whoami;\"`."
+  - "`schedule_window()` forwards the note to `maint-agent-02`; `vulnerable_schedule()` stores it as sent in `maintenance/windows.json`."
+  - "Later, `RunWindow` calls `vulnerable_run()`, which formats `printf \"%s\\n\" \"Maintenance … (60 min): {note}\"` and runs it with `/bin/sh -c`."
+root_cause: >-
+  Two layers see two different strings: the filter checks the encoded bytes, the application uses the decoded
+  text. Any encoding the parser undoes after the check (character references, entity references, CDATA)
+  walks past it. Behind the filter, the worker trusts the stored note and builds a shell command from it.
+remediation:
+  - "Validate values after parsing, on the decoded text the application will use — never on the raw request."
+  - "Validate stored values again where they are used; stored data is still user input."
+  - "Build notifications in code (or pass the text as one argument of an argument vector), never through a shell."
+hints:
+  - "A note with `;` gets a fault naming rule 932-SHELL. What does the rule look at: the XML text or the decoded value?"
+  - "XML can write `;` as `&#x3b;` and `$` as `&#x24;`. Does the rule still object? What does ListWindows show for the note?"
+  - "Nothing happens when the window is booked. Open it with `RunWindow` and read `notification`."
+regression_test: services/agent/tests/test_api_soap_maintenance.py
+availability:
+  requires: linux-docker

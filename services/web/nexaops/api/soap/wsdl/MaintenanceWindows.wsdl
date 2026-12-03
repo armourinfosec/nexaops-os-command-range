@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wsdl:definitions name="MaintenanceWindows"
+    targetNamespace="urn:nexaops:agent:maintenance:v1"
+    xmlns:tns="urn:nexaops:agent:maintenance:v1"
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+    xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+
+  <wsdl:documentation>
+    NexaOps Maintenance Windows service, version 1 (monitoring-agent integration, SOAP 1.1, document/literal).
+    Books maintenance windows for monitored hosts and opens them when the change starts: alerts for the host are
+    muted and the window's note is sent to the on-call pager.
+    Every request carries a WS-Security UsernameToken in the SOAP header: Username is your NexaOps user name,
+    Password (PasswordText) is your API key from Developers or My account.
+    Requests pass the XML threat protection rule set before they are processed; a refused request gets a
+    soap:Client fault naming the rule.
+  </wsdl:documentation>
+
+  <wsdl:types>
+    <xsd:schema targetNamespace="urn:nexaops:agent:maintenance:v1" elementFormDefault="unqualified">
+      <xsd:complexType name="MaintenanceWindow">
+        <xsd:sequence>
+          <xsd:element name="id" type="xsd:int"/>
+          <xsd:element name="host" type="xsd:string"/>
+          <xsd:element name="start" type="xsd:dateTime"/>
+          <xsd:element name="minutes" type="xsd:int"/>
+          <xsd:element name="note" type="xsd:string"/>
+          <xsd:element name="status" type="xsd:string"/>
+          <xsd:element name="booked_by" type="xsd:string"/>
+          <xsd:element name="booked_at" type="xsd:dateTime"/>
+          <xsd:element name="opened_at" type="xsd:dateTime" minOccurs="0"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="ArrayOfMaintenanceWindow">
+        <xsd:sequence>
+          <xsd:element name="item" type="tns:MaintenanceWindow" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="ArrayOfString">
+        <xsd:sequence>
+          <xsd:element name="item" type="xsd:string" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:element name="ScheduleWindow">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="hostName" type="xsd:string">
+              <xsd:annotation><xsd:documentation>Monitored host, for example web-01.nexaops.internal.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+            <xsd:element name="start" type="xsd:dateTime">
+              <xsd:annotation><xsd:documentation>Start of the window, UTC, for example 2026-12-12T22:00:00Z.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+            <xsd:element name="minutes" type="xsd:int" minOccurs="0">
+              <xsd:annotation><xsd:documentation>Length of the window, 15 to 480 minutes (default 60).</xsd:documentation></xsd:annotation>
+            </xsd:element>
+            <xsd:element name="note" type="xsd:string" minOccurs="0">
+              <xsd:annotation><xsd:documentation>One line for the on-call engineer, up to 200 characters; sent to the pager when the window opens.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="ScheduleWindowResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="window" type="tns:MaintenanceWindow"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="ListWindows">
+        <xsd:complexType><xsd:sequence/></xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="ListWindowsResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="windows" type="tns:ArrayOfMaintenanceWindow"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="RunWindow">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="windowId" type="xsd:int"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="RunWindowResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="windowId" type="xsd:int"/>
+            <xsd:element name="hostName" type="xsd:string"/>
+            <xsd:element name="status" type="xsd:string"/>
+            <xsd:element name="alertsMuted" type="xsd:boolean"/>
+            <xsd:element name="notification" type="tns:ArrayOfString">
+              <xsd:annotation><xsd:documentation>The pager notification as sent.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+
+  <wsdl:message name="ScheduleWindowRequest">
+    <wsdl:part name="parameters" element="tns:ScheduleWindow"/>
+  </wsdl:message>
+  <wsdl:message name="ScheduleWindowResponse">
+    <wsdl:part name="parameters" element="tns:ScheduleWindowResponse"/>
+  </wsdl:message>
+  <wsdl:message name="ListWindowsRequest">
+    <wsdl:part name="parameters" element="tns:ListWindows"/>
+  </wsdl:message>
+  <wsdl:message name="ListWindowsResponse">
+    <wsdl:part name="parameters" element="tns:ListWindowsResponse"/>
+  </wsdl:message>
+  <wsdl:message name="RunWindowRequest">
+    <wsdl:part name="parameters" element="tns:RunWindow"/>
+  </wsdl:message>
+  <wsdl:message name="RunWindowResponse">
+    <wsdl:part name="parameters" element="tns:RunWindowResponse"/>
+  </wsdl:message>
+
+  <wsdl:portType name="MaintenanceWindowsPortType">
+    <wsdl:operation name="ScheduleWindow">
+      <wsdl:documentation>Books a maintenance window and returns it with its id.</wsdl:documentation>
+      <wsdl:input message="tns:ScheduleWindowRequest"/>
+      <wsdl:output message="tns:ScheduleWindowResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="ListWindows">
+      <wsdl:documentation>Lists the booked maintenance windows.</wsdl:documentation>
+      <wsdl:input message="tns:ListWindowsRequest"/>
+      <wsdl:output message="tns:ListWindowsResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="RunWindow">
+      <wsdl:documentation>Opens a booked window now: mutes the host's alerts and pages the note.</wsdl:documentation>
+      <wsdl:input message="tns:RunWindowRequest"/>
+      <wsdl:output message="tns:RunWindowResponse"/>
+    </wsdl:operation>
+  </wsdl:portType>
+
+  <wsdl:binding name="MaintenanceWindowsSoap11" type="tns:MaintenanceWindowsPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="ScheduleWindow">
+      <soap:operation soapAction="urn:nexaops:agent:maintenance:v1/ScheduleWindow" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="ListWindows">
+      <soap:operation soapAction="urn:nexaops:agent:maintenance:v1/ListWindows" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="RunWindow">
+      <soap:operation soapAction="urn:nexaops:agent:maintenance:v1/RunWindow" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:service name="MaintenanceWindows">
+    <wsdl:documentation>NexaOps Maintenance Windows service</wsdl:documentation>
+    <wsdl:port name="MaintenanceWindowsSoap11" binding="tns:MaintenanceWindowsSoap11">
+      <soap:address location="{address}"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

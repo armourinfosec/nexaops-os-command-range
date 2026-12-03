@@ -159,43 +159,46 @@ Content-Security-Policy, and the script and its stylesheet are same-origin files
 
    It ends with `TOTAL: <n> passed, <n> failed, <n> skipped`, names every skipped test, and exits 0 only when
    nothing failed and nothing was skipped (a crashed suite counts as a failure). On Linux it currently ends
-   with `TOTAL: 293 passed, 0 failed, 0 skipped`.
+   with `TOTAL: 541 passed, 0 failed, 0 skipped`.
 
-### Platform tests: the Windows probe test
+### Platform tests: the Windows agent tests
 
 Tests marked with a platform marker are **selected out, not skipped**, on other hosts.
 `services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami` (lab 13) is marked `windows`: it sends
 `127.0.0.1 & whoami` through the Windows probe and checks that `cmd.exe` ran `whoami` and solved the lab.
-That needs a Windows container, a real `cmd.exe` on a Windows kernel, which a Linux Docker host cannot run.
-On Linux the agent tests' `conftest.py` deselects it at collection time. `./nexaops test` then does not count
-it and prints one line naming it, with the reason and how to run it:
+`services/agent/tests/test_api_soap_windows.py::test_site_token_expands_in_service_name` (lab 29) is marked
+`windows` too: it sends a service name that makes `cmd.exe` expand `%NEXAOPS_SITE_TOKEN%`.
+Those need a Windows container, a real `cmd.exe` on a Windows kernel, which a Linux Docker host cannot run.
+On Linux the agent tests' `conftest.py` deselects them at collection time. `./nexaops test` then does not count
+them and prints one line naming each, with the reason and how to run it:
 
 ```text
 Not run on this platform: services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami [...]: needs a Windows container ...
+Not run on this platform: services/agent/tests/test_api_soap_windows.py::test_site_token_expands_in_service_name [...]: needs a Windows container ...
 ```
 
 Any other skip, deselection, failure or crashed suite still makes the run not green and exits non-zero.
 
-To run it, use a **Windows Server 2022** host (or Windows 10/11 Pro with Docker Desktop) with Docker
+To run them, use a **Windows Server 2022** host (or Windows 10/11 Pro with Docker Desktop) with Docker
 switched to **Windows containers** and Hyper-V isolation available. From the `app` folder, in PowerShell:
 
 ```powershell
 # On Windows Server 2022 with Docker in Windows-containers mode, from the app folder:
 docker build -f services/agent/Dockerfile.windows -t nexaops-osci-lab/agent-windows:1.0 .
 docker run --rm --isolation=hyperv nexaops-osci-lab/agent-windows:1.0 `
-  python -m pytest -q -rs -p no:cacheprovider C:\nexaops\tests\test_lab_windows.py
+  python -m pytest -q -rs -p no:cacheprovider C:\nexaops\tests\test_lab_windows.py C:\nexaops\tests\test_api_soap_windows.py
 ```
 
-Expected: `2 passed` (the module contract and the `&` separator test). The image is built from
-`services/agent/Dockerfile.windows` and contains the agent, its tests and pytest. The test runs as the
+Expected: `4 passed` (for each lab, the module contract and the `cmd.exe` test). The image is built from
+`services/agent/Dockerfile.windows` and contains the agent, its tests and pytest. The tests run as the
 non-administrator `ContainerUser` inside a Hyper-V isolated container. This has not been run on a Windows host
 in this build: the development host is Linux.
 
-## Windows lab (optional)
+## Windows labs (optional)
 
-Lab 13 needs a Windows host with Docker in **Windows containers** mode. Windows containers cannot run on a
+Labs 13 and 29 need a Windows host with Docker in **Windows containers** mode. Windows containers cannot run on a
 Linux Docker host, and the range never simulates cmd.exe with a Linux shell. The steps are in
-[windows-command-injection.md](windows-command-injection.md#running-the-windows-lab). Without it, the lab is
+[windows-command-injection.md](windows-command-injection.md#running-the-windows-lab). Without it, the labs are
 shown as *Unavailable* and its walkthrough and code comparison remain readable.
 
 ## Removing everything

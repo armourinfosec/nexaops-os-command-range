@@ -1,4 +1,5 @@
-# Lab 13 (env-windows-probe) — Windows command interpreter (cmd.exe) agent.
+# Lab 13 (env-windows-probe) and lab 29 (soap-windows-service-soap12) — Windows command interpreter
+# (cmd.exe) agents.
 #
 # Requires a Windows host running Docker in *Windows containers* mode
 # (Windows Server 2022, or Windows 11 with Docker Desktop). It cannot run on a
@@ -7,7 +8,8 @@
 # Usage (PowerShell, from this folder, after the Linux range is up):
 #   $env:AGENT_API_KEY="<same value as in app/.env>"; $env:LAB_CONTROL_TOKEN="<same>"
 #   docker compose -f docker-compose.windows.yml up -d --build
-# Then set AGENT_WIN_URL=http://host.docker.internal:8701 in app/.env and run ./nexaops up again
+# Then set AGENT_WIN_URL=http://host.docker.internal:8701 and AGENT_SOAPWIN_URL=http://host.docker.internal:8702
+# in app/.env and run ./nexaops up again
 # (with the same address if the range runs on one: ./nexaops up <address>).
 #
 # INTENTIONALLY VULNERABLE: the probe executes cmd.exe command lines built from user input.
@@ -33,3 +35,20 @@ services:
     cpus: 1.0
     mem_limit: 1g
     restart: unless-stopped
+
+  agent-soapwin:               # lab 29: the Windows monitoring agent behind /soap/WindowsAgent
+    image: nexaops-osci-lab/agent-windows:1.0
+    isolation: hyperv
+    hostname: win-agent-02
+    user: ContainerUser
+    environment:
+      AGENT_API_KEY: ${AGENT_API_KEY:?set AGENT_API_KEY to the value in app/.env}
+      LAB_CONTROL_TOKEN: ${LAB_CONTROL_TOKEN:?set LAB_CONTROL_TOKEN to the value in app/.env}
+      LAB_MODULE: soap_windows_service
+      AGENT_NAME: win-agent-02
+    ports:
+      - "127.0.0.1:8702:8700"
+    cpus: 1.0
+    mem_limit: 1g
+    restart: unless-stopped
+    depends_on: [agent-win]    # same image, built once by agent-win

@@ -1,0 +1,87 @@
+id: soap-wssecurity-created-timing
+number: 26
+title: "Legacy agent service: a WS-Security timestamp checked by the shell"
+category: soap-api
+api: soap
+technique: blind
+techniques: [ws-security, usernametoken, soap-header, blind, time-based, output-independent]
+difficulty: intermediate
+summary: >-
+  The `AgentStatus` SOAP service reports the health of the monitoring agents. Every call carries a
+  WS-Security `UsernameToken` in the SOAP header, and the service refuses replayed requests by checking the
+  token's `wsu:Created` timestamp: the status worker converts it with a `date` command line for /bin/sh. The
+  timestamp is a header field nobody thinks of as input, and nothing the shell prints comes back — only the
+  agent status, or a fault saying the token expired — so the only signal is how long the call takes.
+objective: >-
+  Make the status worker `auth-agent-01` run an injected `sleep` of at least 4 seconds through the
+  `wsu:Created` timestamp of a SOAP request, and observe the delay in the response time.
+application:
+  feature: Monitoring-agent SOAP service — AgentStatus
+  entry_point: /soap/AgentStatus?wsdl
+  route: /soap/AgentStatus (GetAgentStatus, ListAgents)
+  method: POST
+  vulnerable_parameter: "wsu:Created (WS-Security UsernameToken, SOAP header)"
+  other_parameters: ["agentName (GetAgentStatus body element)", "SOAPAction: urn:nexaops:agent:status:v1/GetAgentStatus",
+                     "wsse:Username and wsse:Password (user name + API key)"]
+  account: operator
+execution:
+  agent: agent-soapauth
+  agent_hostname: auth-agent-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-20]
+learning_objectives:
+  - "Read the security requirements a WSDL documents and build a WS-Security `UsernameToken` with `wsu:Created`."
+  - "Treat SOAP header fields (security tokens, timestamps, message ids) as input, like body parameters."
+  - "Confirm blind command execution through response time when the service returns no command output."
+  - "Explain why parsing the timestamp as data, with a strict pattern and a date library, removes the bug."
+prerequisites:
+  - "Lab 3 (time-based blind injection) and lab 23 (WSDL, SOAP envelope, UsernameToken)."
+  - "curl or any HTTP client (SoapUI, Postman, Burp Suite), and a way to time a request (`time`, `curl -w`)."
+  - "Your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: timing
+  condition: >-
+    The audit wrapper on `auth-agent-01` records `sleep` with a total duration of at least 4 seconds during a
+    `status.get` or `status.list` operation, and that operation took at least 4 seconds (the delay was
+    observable in the SOAP response time), while the worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed the five monitoring agents; the audit log is cleared."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/soap_agent_status.py::secure_get
+  summary: >-
+    The worker accepts `wsu:Created` only if it matches a strict UTC pattern
+    (`YYYY-MM-DDThh:mm:ss[.ffffff]Z`), parses it with Python's `datetime` and compares it with the clock. No
+    program and no shell are involved.
+code:
+  module: soap_agent_status
+  vulnerable: vulnerable_get
+  secure: secure_get
+source_to_sink:
+  - "The client posts a `GetAgentStatus` envelope whose `wsse:UsernameToken` carries `<wsu:Created>$(sleep 5)2026-12-03T08:00:00Z</wsu:Created>`."
+  - "NexaOps' SOAP layer reads the UsernameToken, checks the user name and API key, and keeps `created` as sent."
+  - "`get_agent_status()` forwards `created` with the agent name to `auth-agent-01` as a `status.get` operation."
+  - "`_vulnerable_token()` formats `date -u -d \"{created}\" +%s` and `ctx.shell()` runs it with `/bin/sh -c`; the command substitution runs `sleep 5` before `date` reads the rest."
+  - "Only `fresh` or `expired` comes back from the check, so the delay is the only trace in the response."
+root_cause: >-
+  A protocol field is handed to a shell to be parsed, because `date -d` "understands every format". Header
+  fields are attacker-controlled exactly like body fields, and a timestamp check that runs before the request
+  is trusted still runs on untrusted data.
+remediation:
+  - "Parse timestamps with a date library and a strict format (RFC 3339 / xsd:dateTime in UTC), never with a program."
+  - "Validate every SOAP header field you use (Created, Nonce, MessageID) as strictly as body parameters."
+  - "When a program must run, pass values as arguments of an argument vector, never inside a shell command line."
+hints:
+  - "The WSDL's documentation says every request must carry `wsu:Created`. What does the service do with it?"
+  - "Only `fresh` or `expired` comes back. Time the call: does a command substitution inside `wsu:Created` change how long it takes?"
+  - "Send `<wsu:Created>$(sleep 5)` followed by the current UTC time, and time the response."
+regression_test: services/agent/tests/test_api_soap_status.py
+availability:
+  requires: linux-docker

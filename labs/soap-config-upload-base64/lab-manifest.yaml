@@ -1,0 +1,82 @@
+id: soap-config-upload-base64
+number: 25
+title: "Legacy agent service: a base64 configuration upload"
+category: soap-api
+api: soap
+technique: file-based
+techniques: [wsdl-complex-types, base64binary, soap-envelope, file-name-injection, visible-output]
+difficulty: beginner
+summary: >-
+  Agent configuration files reach the fleet through the `AgentConfig` SOAP service: `UploadConfig` takes a
+  `fileName` and the file itself as `xsd:base64Binary`. The staging service stores the file under that name and
+  runs its staging checks — how many settings it holds and a preview of its first lines — with a command line
+  for /bin/sh in which the name sits between double quotes. The checks' output comes back in the response.
+objective: "Make the staging service `config-agent-01` execute `id` through the name of a configuration file you upload."
+application:
+  feature: Monitoring-agent SOAP service — AgentConfig
+  entry_point: /soap/AgentConfig?wsdl
+  route: /soap/AgentConfig (UploadConfig)
+  method: POST
+  vulnerable_parameter: fileName (UploadConfig body element)
+  other_parameters: ["content (xsd:base64Binary)", "SOAPAction: urn:nexaops:agent:config:v1/UploadConfig",
+                     "WS-Security UsernameToken (user name + API key)"]
+  account: operator
+execution:
+  agent: agent-soapconfig
+  agent_hostname: config-agent-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-73]
+learning_objectives:
+  - "Read WSDL complex types and fill an `xsd:base64Binary` element with a base64-encoded file."
+  - "Recognise that the file name sent beside a file is input that may reach a shell, like a multipart file name."
+  - "Break out of a double-quoted file path in a command line and read the extra command's output."
+  - "Explain why an allowlisted name and checks written in Python remove the bug."
+prerequisites:
+  - "Lab 5 (file names reaching a shell) and lab 23 (WSDL, SOAP envelope, UsernameToken)."
+  - "curl and `base64`, or any SOAP client."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `config-agent-01` records `id` running inside a `config.upload` operation while the
+    worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent`: the staging folder is re-seeded with two configuration files."
+    - "The audit log is cleared. Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/soap_agent_config.py::secure_upload
+  summary: >-
+    Accepts `fileName` only if it is one plain name with a configuration suffix (`.conf`, `.cfg`, `.ini`,
+    `.properties`, `.yaml`, `.yml`, `.json`), and counts the settings and builds the preview in Python, so the
+    name never appears on a command line.
+code:
+  module: soap_agent_config
+  vulnerable: vulnerable_upload
+  secure: secure_upload
+source_to_sink:
+  - "The client POSTs `UploadConfig` with `<fileName>agent.conf\";id;\"</fileName>` and the file in `<content>` as base64."
+  - "NexaOps authenticates the UsernameToken, removes line breaks from the base64 text and forwards `fileName` and `content` unchanged to `config-agent-01` as `config.upload`."
+  - "`vulnerable_upload()` stores the decoded file under that exact name in `staging/`."
+  - "It then formats `echo \"settings=$(grep -c ... \"staging/{fileName}\")\"; head -n 5 \"staging/{fileName}\"` and runs it with `/bin/sh -c`."
+  - "The quote in the name ends the quoted path; `;id;` runs `id`, whose output lands in `<preview>`."
+root_cause: >-
+  The name that comes with an uploaded file is pasted into a shell command line. The file itself is
+  base64-encoded and harmless to the shell; the plain-text name beside it is not, and double quotes do not
+  stop a quote, `;`, `$( )` or a backtick inside it.
+remediation:
+  - "Allowlist file names (one plain name, fixed suffixes) before storing anything."
+  - "Count settings and read previews in the application, never through a command line built from input."
+  - "Store uploads under names the service chooses, and keep the client's name only as metadata."
+hints:
+  - "The WSDL types `content` as `xsd:base64Binary`. Which element is plain text?"
+  - "The staging checks' output comes back in `<preview>`. What do they do with the file name?"
+  - "Upload any valid file with `<fileName>agent.conf\";id;\"</fileName>` and read `<preview>`."
+regression_test: services/agent/tests/test_api_soap_config.py
+availability:
+  requires: linux-docker

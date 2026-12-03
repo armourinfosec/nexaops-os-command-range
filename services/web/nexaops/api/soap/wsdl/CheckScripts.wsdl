@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NexaOps Check Scripts Service (SOAP 1.1) -->
+<wsdl:definitions name="CheckScripts"
+    targetNamespace="urn:nexaops:agent:checkscripts:v1"
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+    xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+    xmlns:tns="urn:nexaops:agent:checkscripts:v1">
+
+  <wsdl:documentation>
+    Check scripts installed on the NexaOps monitoring agents. ValidateCheck runs a check once with the given
+    arguments before it is added to a schedule; only its exit status counts. A failing check is answered with
+    a SOAP fault whose detail carries the check's error messages.
+    Authenticate with a WS-Security UsernameToken: your NexaOps user name and your API key (PasswordText).
+  </wsdl:documentation>
+
+  <wsdl:types>
+    <xsd:schema targetNamespace="urn:nexaops:agent:checkscripts:v1" elementFormDefault="qualified">
+      <xsd:complexType name="CheckScript">
+        <xsd:sequence>
+          <xsd:element name="name" type="xsd:string"/>
+          <xsd:element name="description" type="xsd:string"/>
+          <xsd:element name="arguments" type="xsd:string"/>
+        </xsd:sequence>
+      </xsd:complexType>
+      <xsd:complexType name="ArrayOfCheckScript">
+        <xsd:sequence>
+          <xsd:element name="item" type="tns:CheckScript" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+      <xsd:element name="ListChecks">
+        <xsd:complexType><xsd:sequence/></xsd:complexType>
+      </xsd:element>
+      <xsd:element name="ListChecksResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="checks" type="tns:ArrayOfCheckScript"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="ValidateCheck">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="checkName" type="xsd:string">
+              <xsd:annotation><xsd:documentation>A name returned by ListChecks.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+            <xsd:element name="arguments" type="xsd:string" minOccurs="0">
+              <xsd:annotation><xsd:documentation>The check's arguments, separated by spaces, for example "application.log 5".</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="ValidateCheckResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="checkName" type="xsd:string"/>
+            <xsd:element name="valid" type="xsd:boolean"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="CheckFailure">
+        <xsd:annotation><xsd:documentation>Fault detail of a failed validation: the last lines the check wrote to its error stream.</xsd:documentation></xsd:annotation>
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="message" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+
+  <wsdl:message name="ListChecksRequest"><wsdl:part name="parameters" element="tns:ListChecks"/></wsdl:message>
+  <wsdl:message name="ListChecksResponse"><wsdl:part name="parameters" element="tns:ListChecksResponse"/></wsdl:message>
+  <wsdl:message name="ValidateCheckRequest"><wsdl:part name="parameters" element="tns:ValidateCheck"/></wsdl:message>
+  <wsdl:message name="ValidateCheckResponse"><wsdl:part name="parameters" element="tns:ValidateCheckResponse"/></wsdl:message>
+  <wsdl:message name="CheckFailureFault"><wsdl:part name="detail" element="tns:CheckFailure"/></wsdl:message>
+
+  <wsdl:portType name="CheckScriptsPortType">
+    <wsdl:operation name="ListChecks">
+      <wsdl:documentation>The check scripts installed on the agent, with their arguments.</wsdl:documentation>
+      <wsdl:input message="tns:ListChecksRequest"/>
+      <wsdl:output message="tns:ListChecksResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="ValidateCheck">
+      <wsdl:documentation>Runs a check once with the given arguments. Answers valid=true, or the CheckFailure fault.</wsdl:documentation>
+      <wsdl:input message="tns:ValidateCheckRequest"/>
+      <wsdl:output message="tns:ValidateCheckResponse"/>
+      <wsdl:fault name="CheckFailure" message="tns:CheckFailureFault"/>
+    </wsdl:operation>
+  </wsdl:portType>
+
+  <wsdl:binding name="CheckScriptsSoapBinding" type="tns:CheckScriptsPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="ListChecks">
+      <soap:operation soapAction="urn:nexaops:agent:checkscripts:v1/ListChecks"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="ValidateCheck">
+      <soap:operation soapAction="urn:nexaops:agent:checkscripts:v1/ValidateCheck"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="CheckFailure"><soap:fault name="CheckFailure" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:service name="CheckScripts">
+    <wsdl:documentation>NexaOps Check Scripts Service</wsdl:documentation>
+    <wsdl:port name="CheckScriptsSoap" binding="tns:CheckScriptsSoapBinding">
+      <soap:address location="{address}"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>
