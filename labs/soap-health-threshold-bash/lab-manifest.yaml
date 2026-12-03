@@ -1,0 +1,83 @@
+id: soap-health-threshold-bash
+number: 29
+title: "Legacy agent service: a SOAP 1.2 threshold that bash evaluates"
+category: soap-api
+api: soap
+technique: environment-specific
+techniques: [soap-1.2, wsdl-binding, version-mismatch, bash-arithmetic-evaluation, array-subscript-expansion, argument-vector-false-safety]
+difficulty: advanced
+summary: >-
+  The service health agent answers `/soap/ServiceHealth`, a SOAP 1.2-only service: a SOAP 1.1 envelope gets a
+  VersionMismatch fault. `CheckRestarts(serviceName, maxRestarts)` asks whether a watched service restarted more
+  often in the last hour than allowed. The agent no longer builds command lines — it starts its check script with
+  an argument list — but the script is bash and compares `[[ $count -gt $max ]]`. bash evaluates both operands
+  as arithmetic, and an array subscript inside arithmetic is expanded first, so `x[$(whoami)]` runs a command
+  although no shell ever parses the value as a command line. dash would only answer "Illegal number".
+objective: "Make the service health agent `health-agent-01` execute `whoami` through the `maxRestarts` value of `CheckRestarts`."
+application:
+  feature: Monitoring-agent SOAP service — service restart checks
+  entry_point: /soap/ServiceHealth?wsdl
+  route: /soap/ServiceHealth (CheckRestarts, SOAP 1.2)
+  method: POST
+  vulnerable_parameter: maxRestarts (SOAP body)
+  other_parameters: [serviceName (SOAP body), 'Content-Type: application/soap+xml; action="urn:nexaops:agent:health:v1/CheckRestarts"', "WS-Security UsernameToken (user name + API key)"]
+  account: operator
+execution:
+  agent: agent-soaphealth
+  agent_hostname: health-agent-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "no command line: execve() of bash scripts/restart-check.sh SERVICE MAX; the script compares with [[ $count -gt $max ]] (GNU bash 5.2)"
+  invocation: argv
+cwe:
+  primary: CWE-78
+  related: [CWE-95, CWE-1287]
+learning_objectives:
+  - "Read a WSDL's SOAP 1.2 binding and build a SOAP 1.2 request: the 2003/05 envelope namespace and `application/soap+xml; action=…` instead of `SOAPAction`."
+  - "Recognise a VersionMismatch fault and what it says about the expected envelope."
+  - "Notice that a WSDL type (`xsd:int`) is documentation unless the server enforces it."
+  - "Explain why bash's arithmetic contexts (`[[ -gt ]]`, `(( ))`, `$(( ))`, `let`, `declare -i`) run code from an array subscript such as `x[$(cmd)]`, even when the value arrives as one argument."
+  - "Show that the same value is harmless in dash's `[ -gt ]`, and why only a digits-only check before any arithmetic removes the bug."
+prerequisites:
+  - "Lab 23 (calling a SOAP service from its WSDL). docs/linux-shell-behavior.md compares dash and bash."
+  - "curl or any HTTP client (SoapUI, Postman), and your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `health-agent-01` records `whoami` running inside a `health.restarts` operation (a
+    CheckRestarts call) while the agent uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it: the check script, the restart log and an empty audit log."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/soap_service_health.py::secure_check
+  summary: >-
+    Accepts `maxRestarts` only as 1 to 4 digits and compares the restart count with it in Python, so no shell
+    arithmetic ever evaluates request data.
+code:
+  module: soap_service_health
+  vulnerable: vulnerable_check
+  secure: secure_check
+source_to_sink:
+  - "The client posts a SOAP 1.2 envelope to `/soap/ServiceHealth` with `action=\"urn:nexaops:agent:health:v1/CheckRestarts\"`, `<serviceName>rabbitmq-server</serviceName>` and `<maxRestarts>x[$(whoami)]</maxRestarts>`."
+  - "NexaOps checks the version (1.2 only), parses the envelope with defusedxml, authenticates the UsernameToken and forwards both values to `health-agent-01` as `health.restarts`. The WSDL says `xsd:int`; nothing checks it."
+  - "`vulnerable_check()` checks the service name against the watched services and starts `[\"bash\", \"scripts/restart-check.sh\", service, max]` — an argument list, no command line."
+  - "The script runs `[[ $count -gt $max ]]`: bash evaluates `$max` as an arithmetic expression, expands the subscript of `x[$(whoami)]` and runs `whoami`."
+root_cause: >-
+  A value that should be a number reaches a bash arithmetic context unchecked. Passing it as a separate argument
+  protects it from command-line parsing, not from bash's arithmetic evaluation, which expands array subscripts —
+  command substitution included — before it computes anything.
+remediation:
+  - "Check numbers as numbers at the boundary: a full-match `^[0-9]{1,4}$` (or `int()`), then use the parsed integer."
+  - "Do the comparison in the application, or in a POSIX `[ -gt ]` that only accepts integers."
+  - "Enforce the WSDL's types server-side; a schema nobody validates protects nothing."
+  - "Know which shell runs your scripts: `[[ ]]`, `(( ))`, `let` and `declare -i` evaluate their operands in bash and ksh."
+hints:
+  - "Read `/soap/ServiceHealth?wsdl`. Which SOAP version does the binding use, and which element should be a number?"
+  - "`; whoami` in `maxRestarts` only gets a bash syntax error: the value is one argument, not a command line. How does bash evaluate a number in `[[ $a -gt $b ]]`?"
+  - "In bash arithmetic, an array subscript is expanded first: `<maxRestarts>x[$(whoami)]</maxRestarts>` in a SOAP 1.2 envelope."
+regression_test: services/agent/tests/test_api_soap_health.py
+availability:
+  requires: linux-docker

@@ -59,7 +59,7 @@ x-agent-urls: &agent-urls
   AGENT_SOAPAUTH_URL: http://agent-soapauth:8700
   AGENT_SOAPMAINT_URL: http://agent-soapmaint:8700
   AGENT_SOAPBUNDLE_URL: http://agent-soapbundle:8700
-  AGENT_SOAPWIN_URL: ${AGENT_SOAPWIN_URL:-}
+  AGENT_SOAPHEALTH_URL: http://agent-soaphealth:8700
   AGENT_SOAPSCRIPTS_URL: http://agent-soapscripts:8700
   AGENT_GQLDNS_URL: http://agent-gqldns:8700
   AGENT_GQLEXPORT_URL: http://agent-gqlexport:8700
@@ -376,7 +376,10 @@ services:
     hostname: bundle-agent-01
     environment: { <<: *tokens, LAB_MODULE: soap_agent_bundles, AGENT_NAME: bundle-agent-01 }
 
-  # Lab 29 (soap-windows-service-soap12) needs a Windows container host: see deploy/windows/.
+  agent-soaphealth:  # lab 29 soap-health-threshold-bash       (argv → a bash script: [[ -gt ]] arithmetic)
+    <<: *agent
+    hostname: health-agent-01
+    environment: { <<: *tokens, LAB_MODULE: soap_service_health, AGENT_NAME: health-agent-01 }
 
   agent-soapscripts: # lab 30 soap-check-script-fault-oracle   (dash)
     <<: *agent

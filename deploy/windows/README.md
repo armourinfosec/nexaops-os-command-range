@@ -1,11 +1,10 @@
-# Windows probe (lab 13) and Windows monitoring agent (lab 29) — optional deployment
+# Windows probe (lab 13) — optional deployment
 
-Lab 13 teaches how `cmd.exe` parses a command line (`&`, `&&`, `||`, `|`, `^`, `%VAR%`); lab 29 reaches the same
-interpreter through the SOAP 1.2 service `/soap/WindowsAgent`.
-The range never imitates Windows with a Linux shell. These labs need a real Windows
-container, so they only work on a Windows host.
+Lab 13 teaches how `cmd.exe` parses a command line (`&`, `&&`, `||`, `|`, `^`, `%VAR%`).
+The range never imitates Windows with a Linux shell. This lab needs a real Windows
+container, so it only works on a Windows host.
 
-On a Linux host, the Academy marks them **Unavailable on this host**. Its objectives,
+On a Linux host, the Academy marks the lab **Unavailable on this host**. Its objectives,
 walkthrough, code comparison and the guide in `docs/windows-command-injection.md` all
 still work.
 
@@ -28,26 +27,24 @@ still work.
    ```
 
 3. Switch Docker Desktop back to Linux containers. In `app/.env`, set
-   `AGENT_WIN_URL=http://host.docker.internal:8701` and `AGENT_SOAPWIN_URL=http://host.docker.internal:8702`, then run `./nexaops up` (or `./nexaops up <address>` if
-   the range runs on a lab-network address; the Windows agents themselves stay on `127.0.0.1:8701` and
-   `127.0.0.1:8702`, reached only by the range's containers).
-   NexaOps diagnostics now offers the **Windows site probe**, `/soap/WindowsAgent` answers, and the Academy
-   enables labs 13 and 29.
+   `AGENT_WIN_URL=http://host.docker.internal:8701`, then run `./nexaops up` (or `./nexaops up <address>` if
+   the range runs on a lab-network address; the Windows probe itself stays on `127.0.0.1:8701`, reached only by
+   the range's containers).
+   NexaOps diagnostics now offers the **Windows site probe**, and the Academy enables lab 13.
 
-## Running the Windows labs' regression tests
+## Running the Windows lab's regression test
 
-`./nexaops test` on Linux names `services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami` and
-`services/agent/tests/test_api_soap_windows.py::test_site_token_expands_in_service_name` as *not run on this
-platform*. To run them on this Windows host:
+`./nexaops test` on Linux names `services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami` as
+*not run on this platform*. To run it on this Windows host:
 
 ```powershell
 # On Windows Server 2022 with Docker in Windows-containers mode, from the app folder:
 docker build -f services/agent/Dockerfile.windows -t nexaops-osci-lab/agent-windows:1.0 .
 docker run --rm --isolation=hyperv nexaops-osci-lab/agent-windows:1.0 `
-  python -m pytest -q -rs -p no:cacheprovider C:\nexaops\tests\test_lab_windows.py C:\nexaops\tests\test_api_soap_windows.py
+  python -m pytest -q -rs -p no:cacheprovider C:\nexaops\tests\test_lab_windows.py
 ```
 
-Expected: `4 passed` (2 per lab). See `docs/installation.md` (Platform tests) for details.
+Expected: `2 passed`. See `docs/installation.md` (Platform tests) for details.
 
 ## Isolation limits (read before use)
 

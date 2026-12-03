@@ -36,7 +36,7 @@ The range contains **38 labs**. Each runs in its own worker container. Accounts:
 | 26 | [Legacy agent service: a WS-Security timestamp checked by the shell](#soap-wssecurity-created-timing) | SOAP API · Blind command injection | Intermediate | `/soap/AgentStatus (GetAgentStatus, ListAgents)` · wsu:Created (WS-Security UsernameToken, SOAP header) | /bin/sh → dash 0.5.12 · linux | CWE-78, CWE-20 | Observable time delay |
 | 27 | [Legacy agent service: a maintenance note past the XML filter](#soap-maintenance-note-charref) | SOAP API · Second-order injection | Intermediate | `/soap/MaintenanceWindows (ScheduleWindow stores, RunWindow executes)` · note (ScheduleWindow body element) | /bin/sh → dash 0.5.12 · linux | CWE-78, CWE-116, CWE-180 | Designated command executed (audit wrapper) |
 | 28 | [Legacy agent service: an array of extract options](#soap-bundle-options-array) | SOAP API · Argument injection | Intermediate | `/soap/AgentBundles (RestoreBundle)` · options (ArrayOfString, one item per option) | none — execve() argument vector; tar --to-command runs its command via /bin/sh (dash) · linux | CWE-78, CWE-88 | Designated command executed (audit wrapper) |
-| 29 | [Legacy agent service: SOAP 1.2 on a Windows agent](#soap-windows-service-soap12) | SOAP API · Environment-specific behaviour | Advanced | `/soap/WindowsAgent (GetServiceStatus, SOAP 1.2)` · serviceName (SOAP body) | cmd.exe /c (Windows command interpreter) · windows | CWE-78, CWE-77, CWE-184, CWE-526 | Lab-specific value returned |
+| 29 | [Legacy agent service: a SOAP 1.2 threshold that bash evaluates](#soap-health-threshold-bash) | SOAP API · Environment-specific behaviour | Advanced | `/soap/ServiceHealth (CheckRestarts, SOAP 1.2)` · maxRestarts (SOAP body) | no command line: execve() of bash scripts/restart-check.sh SERVICE MAX; the script compares with [[ $count -gt $max ]] (GNU bash 5.2) · linux | CWE-78, CWE-95, CWE-1287 | Designated command executed (audit wrapper) |
 | 30 | [Legacy agent service: faults that leak the error stream](#soap-check-script-fault-oracle) | SOAP API · Blind command injection | Advanced | `/soap/CheckScripts (ValidateCheck)` · arguments (SOAP body) | /bin/sh → dash 0.5.12 · linux | CWE-78, CWE-209 | Lab-specific value returned |
 | 31 | [Ops console GraphQL: a lookup found by introspection](#graphql-dns-introspection) | GraphQL API · Basic command injection | Beginner | `/graphql (Query.dnsLookup)` · name (dnsLookup argument) | /bin/sh → dash 0.5.12 · linux | CWE-78 | Designated command executed (audit wrapper) |
 | 32 | [Ops console GraphQL: an export mutation and its file](#graphql-inventory-export-mutation) | GraphQL API · Output redirection | Beginner | `/graphql (Mutation.exportInventory, Query.exportedFile)` · fileName (exportInventory argument) | /bin/sh → BusyBox 1.37 ash · linux | CWE-78, CWE-73 | Exfiltrated file served |
@@ -707,7 +707,7 @@ Log search runs `grep` through `/bin/sh` on a Debian worker (dash). Keywords mus
 | Shell / invocation | /bin/sh → dash 0.5.12 / shell |
 | Completion | A `logs.search` response returned to NexaOps contains the current log shipper token (`lst-…`, rotated on every reset). |
 | Secure implementation | `services/agent/nexaops_agent/labs/log_search.py::secure_search` |
-| Regression test | `services/agent/tests/test_log_search.py` |
+| Regression test | `services/agent/tests/test_lab_log_search.py` |
 | Availability | linux-docker |
 
 **Learning objectives**
@@ -1688,66 +1688,65 @@ The `AgentBundles` SOAP service restores monitoring-agent configuration bundles.
 
 Walkthrough: [`labs/soap-bundle-options-array/walkthrough.md`](../labs/soap-bundle-options-array/walkthrough.md)
 
-<a id="soap-windows-service-soap12"></a>
-## 29. Legacy agent service: SOAP 1.2 on a Windows agent
+<a id="soap-health-threshold-bash"></a>
+## 29. Legacy agent service: a SOAP 1.2 threshold that bash evaluates
 
-`soap-windows-service-soap12` · SOAP API · Environment-specific behaviour · **Advanced** · CWE-78, CWE-77, CWE-184, CWE-526
+`soap-health-threshold-bash` · SOAP API · Environment-specific behaviour · **Advanced** · CWE-78, CWE-95, CWE-1287
 
-Windows sites report service states through `/soap/WindowsAgent`, a SOAP 1.2-only service: a SOAP 1.1 envelope gets a VersionMismatch fault. `GetServiceStatus(serviceName)` makes the Windows monitoring agent run `sc query {serviceName}` with `subprocess.run(…, shell=True)`, which on Windows is `cmd.exe /c`. The name is checked only for the POSIX characters the Linux agents block, so cmd.exe's `&` and `%VARIABLE%` expansion still work — and the agent keeps its site enrolment token in the environment of the commands it starts.
+The service health agent answers `/soap/ServiceHealth`, a SOAP 1.2-only service: a SOAP 1.1 envelope gets a VersionMismatch fault. `CheckRestarts(serviceName, maxRestarts)` asks whether a watched service restarted more often in the last hour than allowed. The agent no longer builds command lines — it starts its check script with an argument list — but the script is bash and compares `[[ $count -gt $max ]]`. bash evaluates both operands as arithmetic, and an array subscript inside arithmetic is expanded first, so `x[$(whoami)]` runs a command although no shell ever parses the value as a command line. dash would only answer "Illegal number".
 
-**Objective:** Read the site enrolment token (`NEXAOPS_SITE_TOKEN`) of `win-agent-02` through `GetServiceStatus`.
+**Objective:** Make the service health agent `health-agent-01` execute `whoami` through the `maxRestarts` value of `CheckRestarts`.
 
 | | |
 |---|---|
-| Feature | Monitoring-agent SOAP service — Windows service status (`POST /soap/WindowsAgent (GetServiceStatus, SOAP 1.2)`) |
-| API | SOAP · entry point `/soap/WindowsAgent?wsdl` |
-| Vulnerable parameter | serviceName (SOAP body) |
+| Feature | Monitoring-agent SOAP service — service restart checks (`POST /soap/ServiceHealth (CheckRestarts, SOAP 1.2)`) |
+| API | SOAP · entry point `/soap/ServiceHealth?wsdl` |
+| Vulnerable parameter | maxRestarts (SOAP body) |
 | Account | `marcus.chen` (operator) |
-| Worker | `agent-soapwin` (win-agent-02) |
-| Environment | Windows container — Windows Server Core LTSC 2022 (python:3.12-windowsservercore); requires a Windows container host |
-| Shell / invocation | cmd.exe /c (Windows command interpreter) / cmd.exe |
-| Completion | A `services.status` reply from `win-agent-02` contains the current site enrolment token (`nst-…`, rotated on every reset) while the agent uses its vulnerable implementation. |
-| Secure implementation | `services/agent/nexaops_agent/labs/soap_windows_service.py::secure_status` |
-| Regression test | `services/agent/tests/test_api_soap_windows.py` |
-| Availability | windows-containers |
+| Worker | `agent-soaphealth` (health-agent-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab |
+| Shell / invocation | no command line: execve() of bash scripts/restart-check.sh SERVICE MAX; the script compares with [[ $count -gt $max ]] (GNU bash 5.2) / argv |
+| Completion | The audit wrapper on `health-agent-01` records `whoami` running inside a `health.restarts` operation (a CheckRestarts call) while the agent uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/soap_service_health.py::secure_check` |
+| Regression test | `services/agent/tests/test_api_soap_health.py` |
+| Availability | linux-docker |
 
 **Learning objectives**
 
 - Read a WSDL's SOAP 1.2 binding and build a SOAP 1.2 request: the 2003/05 envelope namespace and `application/soap+xml; action=…` instead of `SOAPAction`.
 - Recognise a VersionMismatch fault and what it says about the expected envelope.
-- Use cmd.exe's `&` separator and `%VARIABLE%` expansion where a filter only knows POSIX shell characters.
-- Escape `&` as `&amp;` inside XML, so the parser hands the service a literal `&`.
-- Explain why an argument vector without cmd.exe removes both the separator and the variable expansion.
+- Notice that a WSDL type (`xsd:int`) is documentation unless the server enforces it.
+- Explain why bash's arithmetic contexts (`[[ -gt ]]`, `(( ))`, `$(( ))`, `let`, `declare -i`) run code from an array subscript such as `x[$(cmd)]`, even when the value arrives as one argument.
+- Show that the same value is harmless in dash's `[ -gt ]`, and why only a digits-only check before any arithmetic removes the bug.
 
 **Prerequisites**
 
-- Lab 13 (cmd.exe separators) and lab 23 (calling a SOAP service from its WSDL). Read docs/windows-command-injection.md.
-- A Windows host with Docker in Windows-containers mode (the lab is not available on Linux hosts).
+- Lab 23 (calling a SOAP service from its WSDL). docs/linux-shell-behavior.md compares dash and bash.
 - curl or any HTTP client (SoapUI, Postman), and your NexaOps API key from Account → API access (or Developers).
 
 **Source to sink**
 
-1. The client posts a SOAP 1.2 envelope to `/soap/WindowsAgent` with `action="urn:nexaops:agent:windows:v1/GetServiceStatus"` and `<serviceName>EventLog &amp; echo %NEXAOPS_SITE_TOKEN%</serviceName>`.
-2. NexaOps checks the version (1.2 only), parses the envelope with defusedxml (`&amp;` becomes `&`), authenticates the UsernameToken and forwards `serviceName` to `win-agent-02` as `services.status`.
-3. `vulnerable_status()` rejects only `;`, `|`, backquotes, `$`, `<`, `>` and newlines, then calls `ctx.shell(f"sc query {name}")` with `NEXAOPS_SITE_TOKEN` in the command's environment.
-4. On Windows that is `cmd.exe /c "sc query EventLog & echo %NEXAOPS_SITE_TOKEN%"`: cmd.exe expands the variable, `&` starts `echo`, and the output lines return in `<output>`.
+1. The client posts a SOAP 1.2 envelope to `/soap/ServiceHealth` with `action="urn:nexaops:agent:health:v1/CheckRestarts"`, `<serviceName>rabbitmq-server</serviceName>` and `<maxRestarts>x[$(whoami)]</maxRestarts>`.
+2. NexaOps checks the version (1.2 only), parses the envelope with defusedxml, authenticates the UsernameToken and forwards both values to `health-agent-01` as `health.restarts`. The WSDL says `xsd:int`; nothing checks it.
+3. `vulnerable_check()` checks the service name against the watched services and starts `["bash", "scripts/restart-check.sh", service, max]` — an argument list, no command line.
+4. The script runs `[[ $count -gt $max ]]`: bash evaluates `$max` as an arithmetic expression, expands the subscript of `x[$(whoami)]` and runs `whoami`.
 
-**Root cause.** A string command line run through the Windows command interpreter, guarded by a character filter written for POSIX shells. cmd.exe has its own grammar — `&`, `&&`, `||` separate commands and `%NAME%` expands variables before anything runs — and the process environment holds a secret.
+**Root cause.** A value that should be a number reaches a bash arithmetic context unchecked. Passing it as a separate argument protects it from command-line parsing, not from bash's arithmetic evaluation, which expands array subscripts — command substitution included — before it computes anything.
 
 **Remediation**
 
-- Start sc.exe (or use the Service Control Manager API) with an argument list and `shell=False`; never route request data through cmd.exe.
-- Validate service names against a full-match allowlist.
-- Keep secrets out of the environment of helper processes that handle request data.
-- Write validation for the platform that runs the command, not for the platform the code was first written on.
+- Check numbers as numbers at the boundary: a full-match `^[0-9]{1,4}$` (or `int()`), then use the parsed integer.
+- Do the comparison in the application, or in a POSIX `[ -gt ]` that only accepts integers.
+- Enforce the WSDL's types server-side; a schema nobody validates protects nothing.
+- Know which shell runs your scripts: `[[ ]]`, `(( ))`, `let` and `declare -i` evaluate their operands in bash and ksh.
 
 **Reset procedure**
 
-- Wipe and re-seed the Windows agent workspace; a new site enrolment token is generated.
+- Wipe the worker workspace `/srv/agent` and re-seed it: the check script, the restart log and an empty audit log.
 - Trigger from the Academy (Reset lab environment).
 - NexaOps datasets restored: none
 
-Walkthrough: [`labs/soap-windows-service-soap12/walkthrough.md`](../labs/soap-windows-service-soap12/walkthrough.md)
+Walkthrough: [`labs/soap-health-threshold-bash/walkthrough.md`](../labs/soap-health-threshold-bash/walkthrough.md)
 
 <a id="soap-check-script-fault-oracle"></a>
 ## 30. Legacy agent service: faults that leak the error stream

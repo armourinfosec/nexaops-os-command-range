@@ -47,7 +47,7 @@ class Settings:
         name = agent_env_name(agent_service)
         if name in os.environ:
             return os.environ[name].strip().rstrip("/")
-        if agent_service in ("agent-win", "agent-soapwin"):
+        if agent_service == "agent-win":
             # Windows containers cannot run on a Linux Docker host.
             return ""
         return f"http://{agent_service}:8700"

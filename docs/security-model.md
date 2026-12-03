@@ -126,8 +126,8 @@ Read these before using the range for anything beyond a personal workstation:
 4. **Container isolation is not VM isolation.** Workers share the host kernel. A kernel or runtime
    vulnerability could break out of any container. Keep Docker and the kernel patched. For classroom or
    shared use, run the range inside a dedicated VM.
-5. **Windows agents.** Windows containers lack read-only roots, capability dropping, seccomp and isolated
-   internal networks. Labs 13 and 29 are opt-in, should use Hyper-V isolation, and are untested on the Linux
+5. **Windows probe.** Windows containers lack read-only roots, capability dropping, seccomp and isolated
+   internal networks. Lab 13 is opt-in, should use Hyper-V isolation, and is untested on the Linux
    development host. See [windows-command-injection.md](windows-command-injection.md#running-the-windows-lab).
 6. **Do not expose it.** Changing `BIND_ADDRESS` to a routable address publishes an application that gives
    remote command execution (inside containers) to anyone who can reach it.

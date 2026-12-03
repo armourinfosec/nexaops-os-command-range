@@ -11,7 +11,7 @@
   {
    "name": "labs runnable on a Linux Docker host",
    "group": "labs",
-   "value": 36,
+   "value": 37,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (availability.requires)"
   },
@@ -394,11 +394,11 @@
    "source": "services/agent/nexaops_agent/labs/soap_agent_bundles.py"
   },
   {
-   "name": "SOAP Windows service query command timeout",
+   "name": "SOAP restart check command timeout",
    "group": "execution",
-   "value": 15,
+   "value": 10,
    "unit": "s",
-   "source": "services/agent/nexaops_agent/labs/soap_windows_service.py"
+   "source": "services/agent/nexaops_agent/labs/soap_service_health.py"
   },
   {
    "name": "SOAP check script command timeout",

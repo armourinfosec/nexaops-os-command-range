@@ -48,7 +48,7 @@ Category = the API type (`rest-api`, `soap-api`, `graphql-api`); `technique` = o
 | 26 | soap-wssecurity-created-timing | Legacy agent service: a WS-Security timestamp checked by the shell | SOAP | intermediate | blind | agent-soapauth (dash) | WS-Security `UsernameToken` header fields (`wsu:Created`) | timing |
 | 27 | soap-maintenance-note-charref | Legacy agent service: a maintenance note past the XML filter | SOAP | intermediate | second-order | agent-soapmaint (dash) | character references (`&#x3b;`) and CDATA past a raw-body input filter | audit-command |
 | 28 | soap-bundle-options-array | Legacy agent service: an array of extract options | SOAP | intermediate | argument-injection | agent-soapbundle (argv: `tar`) | array (`ArrayOfString`) parameters | audit-command |
-| 29 | soap-windows-service-soap12 | Legacy agent service: SOAP 1.2 on a Windows agent | SOAP | advanced | environment-specific | agent-soapwin (cmd.exe, Windows containers) | SOAP 1.2 (`application/soap+xml; action=…`, 1.2 envelope and faults) | returned-value |
+| 29 | soap-health-threshold-bash | Legacy agent service: a SOAP 1.2 threshold that bash evaluates | SOAP | advanced | environment-specific | agent-soaphealth (argv → a bash script, `[[ -gt ]]` arithmetic) | SOAP 1.2 (`application/soap+xml; action=…`, 1.2 envelope and faults) | audit-command |
 | 30 | soap-check-script-fault-oracle | Legacy agent service: faults that leak the error stream | SOAP | advanced | blind | agent-soapscripts (dash) | SOAP faults as an error oracle (`<detail>` carries stderr) | returned-value |
 | 31 | graphql-dns-introspection | Ops console GraphQL: a lookup found by introspection | GraphQL | beginner | basic | agent-gqldns (dash) | introspection to find a field the console never uses | audit-command |
 | 32 | graphql-inventory-export-mutation | Ops console GraphQL: an export mutation and its file | GraphQL | beginner | output-redirection | agent-gqlexport (BusyBox ash) | mutations, and reading the result through another query | served-file |
@@ -87,12 +87,14 @@ Category = the API type (`rest-api`, `soap-api`, `graphql-api`); `technique` = o
 |---|---|---|
 | Debian, `/bin/sh` → dash | 1, 2, 3, 4, 5, 8, 9, 12 | 14, 15, 17, 19, 21, 22, 23, 25, 26, 27, 30, 31, 33, 34, 37, 38 |
 | Debian, `bash -c` | 10 | 20, 35 |
+| Debian, a bash script started by argument vector (bash arithmetic) | — | 29 |
 | Alpine, BusyBox ash | 11 | 16, 24, 32 |
 | no shell: argument vector | 6 (`zip`), 7 (`tar`) | 18 (`find`), 28 (`tar --to-command`), 36 (`find`) |
-| Windows, `cmd.exe /c` (Windows container host only) | 13 | 29 |
+| Windows, `cmd.exe /c` (Windows container host only) | 13 | — |
 
-Lab 29, like lab 13, needs a Windows container host: on Linux it shows as unavailable, its regression test is
-platform-selected (deselected on Linux, not skipped), and its worker runs from `deploy/windows/`.
+Every API lab runs on the Linux Docker host. Lab 29 was first planned on a Windows worker (`cmd.exe`); it now
+teaches a Linux-only shell behaviour instead — bash arithmetic evaluation — which labs 10, 12, 20 and 37 don't
+cover. Only lab 13 needs a Windows container host.
 
 ### API skills covered (spec list)
 
@@ -157,9 +159,11 @@ code) and validates it against an allowlist.
 - **28** `/soap/AgentBundles` `RestoreBundle(bundleName, options: ArrayOfString)` → `tar -xf bundle … {options}`
   as an argument vector; the only check is "each option starts with `-`" → `--to-command=id`. Evidence: `id` in
   `bundles.restore`.
-- **29** `/soap/WindowsAgent` (SOAP 1.2 only; a 1.1 envelope gets a VersionMismatch fault)
-  `GetServiceStatus(serviceName)` → `cmd.exe /c sc query {serviceName}` on a Windows worker. `%NEXAOPS_SITE_TOKEN%`
-  expansion and `&`. Evidence: the site token (rotated) in the response.
+- **29** `/soap/ServiceHealth` (SOAP 1.2 only; a 1.1 envelope gets a VersionMismatch fault)
+  `CheckRestarts(serviceName, maxRestarts)` → `["bash", "scripts/restart-check.sh", service, max]` (argument
+  vector, no command line); the script compares `[[ $count -gt $max ]]`, and bash expands the array subscript in
+  `x[$(whoami)]` while it evaluates the number. `3; whoami` only gets a bash syntax error; dash's `[ -gt ]` would
+  answer "Illegal number". Evidence: `whoami` in `health.restarts`.
 - **30** `/soap/CheckScripts` `ValidateCheck(checkName, arguments)` runs the check through `/bin/sh` and discards
   stdout; a non-zero exit returns a SOAP Fault whose `<detail>` carries the last stderr lines. Payload sends the
   key to stderr and fails. Evidence: the scripts key (rotated) inside a fault returned to the caller.

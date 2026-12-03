@@ -40,7 +40,7 @@ AGENTS = {
     "soapauth": "Monitoring agent service (status)",
     "soapmaint": "Monitoring agent service (maintenance windows)",
     "soapbundle": "Monitoring agent service (bundles)",
-    "soapwin": "Windows monitoring agent service",
+    "soaphealth": "Monitoring agent service (service health)",
     "soapscripts": "Monitoring agent service (check scripts)",
     "gqldns": "Ops console resolver",
     "gqlexport": "Ops console inventory export",
@@ -52,7 +52,7 @@ AGENTS = {
     "gqlrunbook": "Ops console runbook renderer",
 }
 
-_DEFAULT_OFF = {"win", "soapwin"}   # Windows container hosts only
+_DEFAULT_OFF = {"win"}
 
 
 def agent_urls(preview: bool) -> dict[str, str]:

@@ -90,8 +90,7 @@ res = ctx.shell(command, timeout=20)               # subprocess.run(command, she
 
 Windows containers need a **Windows kernel**. On a Linux Docker host they cannot run, and the range never
 emulates cmd.exe with a Linux shell (that would teach the wrong behaviour). On Linux hosts the Academy
-therefore shows Lab 13 and Lab 29 (the SOAP 1.2 Windows agent, `/soap/WindowsAgent`) as **Unavailable on this
-host**, with their walkthroughs and code still readable.
+therefore shows Lab 13 as **Unavailable on this host**, with its walkthrough and code still readable.
 
 To run it on a Windows host (Windows Server 2022, or Windows 10/11 Pro with Docker Desktop in **Windows
 containers** mode):
@@ -101,11 +100,9 @@ containers** mode):
    `LAB_CONTROL_TOKEN` (same values as `app/.env`) and run
    `docker compose -f deploy/windows/docker-compose.windows.yml up -d --build`. This builds
    `services/agent/Dockerfile.windows` (`python:3.12-windowsservercore-ltsc2022`) and starts the probe with
-   Hyper-V isolation as `ContainerUser` on `127.0.0.1:8701`, and lab 29's agent from the same image on
-   `127.0.0.1:8702`.
-3. Set `AGENT_WIN_URL` and `AGENT_SOAPWIN_URL` in `app/.env` (for example `http://host.docker.internal:8701`
-   and `http://host.docker.internal:8702`) and run `./nexaops up` again. NexaOps then offers the *Windows site*
-   probe and answers on `/soap/WindowsAgent`, and the Academy enables Labs 13 and 29.
+   Hyper-V isolation as `ContainerUser` on `127.0.0.1:8701`.
+3. Set `AGENT_WIN_URL` in `app/.env` (for example `http://host.docker.internal:8701`) and run
+   `./nexaops up` again. NexaOps then offers the *Windows site* probe, and the Academy enables Lab 13.
 
 **Isolation is weaker on Windows.** Windows containers have no read-only root filesystem, no capability
 dropping, no seccomp, and no equivalent of the internal network with an isolated gateway. Use Hyper-V

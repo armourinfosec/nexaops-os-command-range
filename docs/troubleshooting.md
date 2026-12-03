@@ -104,9 +104,9 @@ progress** removes everything. Lab environments are not affected.
 
 ## Windows lab
 
-*"Unavailable on this host — requires Windows containers"* is expected on Linux. Labs 13 and 29 need a
-Windows Docker host. See [windows-command-injection.md](windows-command-injection.md#running-the-windows-lab).
-If you deployed the probe but the lab stays unavailable, check that `AGENT_WIN_URL` (lab 13) or `AGENT_SOAPWIN_URL` (lab 29) is set in `.env`, that
+*"Unavailable on this host — requires Windows containers"* is expected on Linux. Lab 13 needs a Windows
+Docker host. See [windows-command-injection.md](windows-command-injection.md#running-the-windows-lab).
+If you deployed the probe but the lab stays unavailable, check that `AGENT_WIN_URL` is set in `.env`, that
 you re-ran `./nexaops up`, and that `web` and `academy` can reach that URL.
 
 ## Cleaning up

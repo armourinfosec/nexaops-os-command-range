@@ -113,13 +113,13 @@ def env(tmp_path):
     (src / "diagnostics_core.py").write_text(SAMPLE_MODULE.replace("sample", "basic-diagnostics-separators"))
     settings = load_settings(database_path=tmp_path / "academy.db", labs_dir=_labs_dir(),
                              agent_source_dir=src, secret_key="test", control_token="tok")
-    settings.overrides = {"agent-win": "", "agent-soapwin": ""}     # Windows container hosts only
+    settings.overrides = {"agent-win": ""}
     agents: dict[str, FakeAgent] = {}
     web = FakeWeb()
 
     def agent_factory(name):
         if name not in agents:
-            agents[name] = FakeAgent(deployed=(name not in ("agent-win", "agent-soapwin")))
+            agents[name] = FakeAgent(deployed=(name != "agent-win"))
         return agents[name]
 
     app = create_app(settings, agent_factory=agent_factory, web_factory=lambda: web)
@@ -221,7 +221,7 @@ def test_catalog_uses_shared_academy_layout(env):
     assert brand.index(BRAND_LOGO) < brand.index("brand-sep") < brand.index("OpsRange Academy<small>")
     assert "brand-mark" not in html and "favicon.svg" not in html
     assert '<nav class="top-links"' in html and 'class="active">Labs</a>' in html
-    assert '<div class="env">' in html and "NexaOps: online" in html and "Lab workers: 36/36 online" in html
+    assert '<div class="env">' in html and "NexaOps: online" in html and "Lab workers: 37/37 online" in html
     assert "Open NexaOps ↗" in html and '<main class="container">' in html and '<footer class="footer container">' in html
     # hero, filters and one flat grid in lab order (no per-category headings)
     assert '<section class="hero">' in html and 'class="ring"' in html and html.count('class="bar-line"') == 10 + 3   # 7 categories + 3 API categories, 3 difficulties
@@ -672,7 +672,7 @@ def test_server_side_check_announces_a_solve_with_no_page_open(env):
     agent = FakeAgent()
     agents["agent-diag"] = agent
     feed = app.extensions["solve_feed"]
-    assert solve_module.check_once(app) == 36           # every deployed lab (the two Windows agents are not deployed)
+    assert solve_module.check_once(app) == 37           # every deployed lab (the Windows probe is not deployed)
     assert feed.recent()[0] == []
     agent.solved = True
     solve_module.check_once(app)                          # no request to any academy page

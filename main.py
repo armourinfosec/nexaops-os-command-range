@@ -113,11 +113,11 @@ SERVER = (
 )
 AGENT_NAMES = ("DIAG", "EDGE", "DNS", "MONITOR", "REPORT", "MEDIA", "CONVERT", "BACKUP", "LOGPROC", "JOBS", "MAINT",
                "LOGSEARCH",
-               # API labs: REST, SOAP (SOAPWIN is Windows-only, like WIN) and GraphQL workers
+               # API labs: REST, SOAP and GraphQL workers
                "APIPING", "APIREPORT", "APIFILES", "APITRACE", "APILOGEXPORT", "APILOGS", "APIEXPORT", "APICHECKS",
                "APIBATCH", "SOAPPING", "SOAPHISTORY", "SOAPCONFIG", "SOAPAUTH", "SOAPMAINT", "SOAPBUNDLE",
-               "SOAPSCRIPTS", "GQLDNS", "GQLEXPORT", "GQLARCHIVE", "GQLPORTS", "GQLMAINT", "GQLFILES", "GQLFLEET",
-               "GQLRUNBOOK")
+               "SOAPHEALTH", "SOAPSCRIPTS", "GQLDNS", "GQLEXPORT", "GQLARCHIVE", "GQLPORTS", "GQLMAINT", "GQLFILES",
+               "GQLFLEET", "GQLRUNBOOK")
 
 
 def screenshot(out: Path) -> int:
@@ -131,7 +131,7 @@ def screenshot(out: Path) -> int:
     common = dict(os.environ, LAB_ACCOUNT_PASSWORD=password, LAB_CONTROL_TOKEN=token, PYTHONDONTWRITEBYTECODE="1")
     for name in AGENT_NAMES:
         common[f"AGENT_{name}_URL"] = "http://127.0.0.1:9"   # no workers in a preview: they report offline
-    common["AGENT_WIN_URL"] = common["AGENT_SOAPWIN_URL"] = ""
+    common["AGENT_WIN_URL"] = ""
     web_env = dict(common, NEXAOPS_PREVIEW="1", DATABASE_PATH=str(work / "nexaops.db"),
                    LIBRARY_DIR=str(work / "library"), WEB_SECRET_KEY=secrets.token_hex(16))
     academy_env = dict(common, DATABASE_PATH=str(work / "academy.db"), SECRET_KEY=secrets.token_hex(16), SOLVE_WATCHER="0",

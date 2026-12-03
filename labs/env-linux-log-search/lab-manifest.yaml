@@ -69,6 +69,6 @@ hints:
   - "The keyword is not quoted. What does `;` do, and does the filter mind it?"
   - "The filter matches whole words in your input, but the shell removes quotes before running a command. `e''nv` is not the word `env` — until the shell runs it."
   - "Keyword: `error;pr''intenv;#` — the `;#` stops the log file path from becoming printenv's argument. Look for `LOG_SHIPPER_TOKEN` in the results."
-regression_test: services/agent/tests/test_log_search.py
+regression_test: services/agent/tests/test_lab_log_search.py
 availability:
   requires: linux-docker
