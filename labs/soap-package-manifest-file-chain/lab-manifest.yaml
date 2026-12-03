@@ -1,0 +1,90 @@
+id: soap-package-manifest-file-chain
+number: 52
+title: "Legacy agent service: a package manifest verified option by option"
+category: soap-api
+api: soap
+technique: argument-injection
+techniques: [legacy-soap-wsdl, soap-fault-detail, undocumented-route, text-plain-upload, second-order, argument-vector, option-injection, file-magic]
+difficulty: insane
+summary: >-
+  Before the monitoring agents install a release, the legacy `PackageVerify` SOAP service checks that every file
+  in the release's package manifest is a Debian package and reports the media type of each one. Manifests are
+  uploaded by the release pipeline through an Automation API route that the API reference leaves out. The check
+  runs a program directly, with no shell in between, so the pipeline's developers considered it safe. The
+  agent's package signing key sits next to the packages; NexaOps never shows it.
+objective: >-
+  Make `VerifyManifest` on `pkg-agent-01` return the agent's package signing key (`pks-` and 24 hexadecimal
+  characters).
+application:
+  feature: Monitoring-agent SOAP service — PackageVerify (with the release pipeline's manifest upload)
+  entry_point: /soap/PackageVerify?wsdl
+  route: /soap/PackageVerify (VerifyManifest)
+  method: POST
+  vulnerable_parameter: "each line of the text/plain body of PUT /api/v2/packages/manifests/{id}"
+  other_parameters: ["manifestId (VerifyManifest body element)", "ListPackages",
+                     "SOAPAction: urn:nexaops:agent:packages:v1/VerifyManifest",
+                     "WS-Security UsernameToken (user name + API key)", "Authorization: Bearer <API key> (REST)"]
+  account: operator
+execution:
+  agent: agent-soappkg
+  agent_hostname: pkg-agent-01
+  environment: "Linux container — Debian 13 (python:3.12-slim) with file 5.46, dedicated worker for this lab"
+  operating_system: linux
+  shell: "none — execve() argument vector (file -b --mime-type LINE…)"
+  invocation: argv
+cwe:
+  primary: CWE-78
+  related: [CWE-88, CWE-209]
+learning_objectives:
+  - "Follow a SOAP fault's detail to a second API, and call a REST route that is not in the API reference."
+  - "Recognise a second-order flaw: what one API stores without harm, another API hands to a program later."
+  - "Inject an option into an argument vector: a manifest line that starts with a dash is an option to `file`, even though it is relative, has no spaces and no `..`."
+  - "Read a file with an option that was meant to read a list of names (`file -f`), and use the error message as the output channel."
+  - "Fix it with an allowlist for package paths and `--` before them."
+prerequisites:
+  - "Lab 28 or 46 (options inside an argument vector) and lab 23 (SOAP from a WSDL)."
+  - "curl, Python or any HTTP/SOAP client, and your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: returned-value
+  condition: >-
+    A `VerifyManifest` reply from `pkg-agent-01` carries the current package signing key — a value rotated on
+    every reset and never returned by NexaOps otherwise — while the worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it: the package files, the two release manifests, the verification settings and a new signing key."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/soap_package_verify.py::secure_verify
+  summary: >-
+    Accepts a manifest line only when it is a package file in `packages/` (`packages/<name>.deb`, letters, digits
+    and `._+-`), both when it is uploaded and again before the check, and puts `--` before the lines, so no line
+    can ever be read as an option of `file`.
+code:
+  module: soap_package_verify
+  vulnerable: vulnerable_verify
+  secure: secure_verify
+source_to_sink:
+  - "SOAP `PackageVerify.VerifyManifest(MF-1001)` verifies a seeded manifest and names the agent's `signingKeyFile`: `conf/pkg-signing.key`."
+  - "`VerifyManifest(MF-4242)` for a manifest that does not exist faults with the detail \"Upload manifests with PUT /api/v2/packages/manifests/{id}.\" — a route missing from `/api/openapi.json`."
+  - "The client sends `PUT /api/v2/packages/manifests/MF-4242` (text/plain) with the lines `packages/nginx_1.24.0-1_amd64.deb` and `-fconf/pkg-signing.key`; NexaOps forwards the body to `pkg-agent-01` as `manifest.put`."
+  - "`vulnerable_put()` checks that no line starts with `/`, contains `..` or whitespace, and stores the manifest."
+  - "`VerifyManifest(MF-4242)` reaches `vulnerable_verify()`, which runs `[\"file\", \"-b\", \"--mime-type\", \"packages/nginx_1.24.0-1_amd64.deb\", \"-fconf/pkg-signing.key\"]`: `-f` makes `file` read the names to check from the key file, and it answers \"cannot open `pks-…' (No such file or directory)\"."
+  - "The SOAP reply's `results` carry that line, and with it the signing key."
+root_cause: >-
+  The manifest lines are passed to `file` as arguments with no `--` before them, so a line that starts with a dash
+  is an option. The upload check only looked for the path tricks its authors knew (absolute paths, `..`, spaces);
+  `-fconf/pkg-signing.key` is none of them. Running a program without a shell stops shell injection, not option
+  injection, and the check runs later, through another API, than the one that stored the line.
+remediation:
+  - "Put `--` before positional arguments so that no caller value can be read as an option."
+  - "Validate stored input against what it must be (an allowlist for package paths), not against a list of known tricks — and check it again where it is used."
+  - "Do not return a tool's raw output and error messages to the caller; report the result the feature needs."
+  - "Keep signing keys out of the verification worker's reach."
+hints:
+  - "Ask the service about a manifest that does not exist. Where does the fault's detail send you, and is that route in the API reference?"
+  - "The upload refuses absolute paths, `..` and spaces. Which program checks a file's media type, and how does it read an argument that starts with a dash?"
+  - "`file` has an option that reads the names to check from a file — written without a space, it is a single manifest line. What does `file` answer about a name that does not exist?"
+regression_test: tests/e2e/test_api_lab52.py
+availability:
+  requires: linux-docker

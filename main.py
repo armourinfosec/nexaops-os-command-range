@@ -119,7 +119,9 @@ AGENT_NAMES = ("DIAG", "EDGE", "DNS", "MONITOR", "REPORT", "MEDIA", "CONVERT", "
                "SOAPHEALTH", "SOAPSCRIPTS", "GQLDNS", "GQLEXPORT", "GQLARCHIVE", "GQLPORTS", "GQLMAINT", "GQLFILES",
                "GQLFLEET", "GQLRUNBOOK",
                # Very Hard and Insane API labs
-               "APITLS", "APIMETRICS", "APIRESTORE", "APIIMPORT", "APISCHED", "APIBANNER", "APIZONE", "APIBUNDLE")
+               "APITLS", "APIMETRICS", "APIRESTORE", "APIIMPORT", "APISCHED", "APIBANNER", "APIZONE", "APIBUNDLE",
+               "SOAPROTATE", "SOAPALERTS", "SOAPCRON", "SOAPSNMP", "SOAPFW", "SOAPPKG", "SOAPSYNC",
+               "SOAPCATALOG")
 
 
 def screenshot(out: Path) -> int:

@@ -1,0 +1,90 @@
+id: soap-log-rotation-xml-encoding
+number: 47
+title: "Legacy agent service: log rotation behind an XML threat filter"
+category: soap-api
+api: soap
+technique: output-redirection
+techniques: [output-redirection, layered-defences, xml-cdata, xml-entity-references, input-filter-bypass, blind-output, served-file]
+difficulty: very-hard
+summary: >-
+  Log management tools rotate the monitoring agents' logs through the `LogRotation` SOAP service and fetch the
+  archived copies later. After lab 27's note went past the old rule, the XML threat protection rule set was
+  tightened: it now reads every element value of the raw body, refuses shell characters and the redirection
+  sign, and refuses numeric character references outright. The agent checks what it receives once more. A
+  rotation still runs through /bin/sh (dash) on `rotate-agent-01`, and it never returns anything but whether the
+  copy worked.
+objective: >-
+  Make `rotate-agent-01` run `id` while it rotates a log, and read the output back from the agent's archive with
+  `FetchArchivedLog`.
+application:
+  feature: Monitoring-agent SOAP service — LogRotation
+  entry_point: /soap/LogRotation?wsdl
+  route: /soap/LogRotation (RotateLog copies a log into the archive, FetchArchivedLog serves the archive)
+  method: POST
+  vulnerable_parameter: suffix (RotateLog body element)
+  other_parameters: ["logName", "name (FetchArchivedLog)", "SOAPAction: urn:nexaops:agent:logrotation:v1/RotateLog",
+                     "WS-Security UsernameToken (user name + API key)"]
+  account: operator
+execution:
+  agent: agent-soaprotate
+  agent_hostname: rotate-agent-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-116, CWE-180, CWE-184]
+learning_objectives:
+  - "Map two filters in front of one command — a raw-body rule set and the worker's own check — from their faults, and find what each one does not cover."
+  - "Explain what an XML parser does after a raw-body filter has looked: CDATA sections and comments are joined into one text value, and `&gt;` and `&amp;` are resolved."
+  - "Get output out of a command that never returns it: a command substitution runs, a redirection writes into a folder another operation serves."
+  - "Explain why validating the decoded value against a strict allowlist, and copying the file in code, ends it."
+prerequisites:
+  - "Lab 27 (a note past the XML filter) and lab 4 (output redirected into a folder the application serves)."
+  - "curl or any HTTP client (SoapUI, Postman, Burp Suite) that sends the XML exactly as you write it."
+  - "Your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: served-file
+  condition: >-
+    `FetchArchivedLog` returns an archived file that holds the output of `id`, and the audit wrapper on
+    `rotate-agent-01` recorded that `id` ran inside a `logs.rotate` operation (a rotation) while the worker uses
+    its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it: the three logs (agent.log, nginx-access.log, syslog), the two archived copies and an empty audit log."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/soap_log_rotation.py::secure_rotate
+  summary: >-
+    The worker accepts a suffix only if it is a sequence number (up to eight digits) or a date (YYYY-MM-DD) —
+    checked on the decoded value it will use — and copies the log with `shutil.copyfile`, so no shell sees it.
+code:
+  module: soap_log_rotation
+  vulnerable: vulnerable_rotate
+  secure: secure_rotate
+source_to_sink:
+  - "The client posts `RotateLog` with `<logName>agent.log</logName><suffix>1 $<![CDATA[(]]>id &gt; archive/id.txt)</suffix>`."
+  - "`threat_protection()` reads the element values of the raw body — the text between a `>` and the next `<` — skipping `&lt;`, `&gt;`, `&amp;`, `&quot;` and `&apos;`: it sees `1 $` and `id &gt; archive/id.txt)`, neither of which holds `;`, `|`, `&&`, `$(`, a backtick, `>` or `&#`."
+  - "defusedxml parses the envelope: the CDATA section and the text around it become one value and `&gt;` becomes `>`, so `call.text(\"suffix\")` is `1 $(id > archive/id.txt)`."
+  - "`rotate_log()` forwards it to `rotate-agent-01` as `logs.rotate`; `vulnerable_rotate()` finds no `;`, `|`, `&` or line break and runs `cp logs/agent.log archive/agent.log.1 $(id > archive/id.txt)` with `/bin/sh -c`."
+  - "dash runs `id` with its output redirected into `archive/id.txt`; the substitution is empty, so `cp` succeeds and the reply says only `rotated`."
+  - "`FetchArchivedLog` with `name` `id.txt` returns the file from the archive folder."
+root_cause: >-
+  Two layers see two different strings: the rule set checks the bytes of the request, the worker uses the text
+  the XML parser makes of them, and the parser joins CDATA sections and comments and resolves entity
+  references after the check. Behind it, the worker's own denylist covers command separators but not command
+  substitution or redirection, and the suffix is pasted into a shell command line. Hiding the output does not
+  help while another operation serves the folder the command can write to.
+remediation:
+  - "Validate the decoded value the application will use, against a strict allowlist (digits or a date for a suffix) — never the raw request."
+  - "Copy, move and rename files in code (`shutil.copyfile`), not through a shell."
+  - "Serve only the files the service wrote itself (by an index it keeps), not whatever is in a folder."
+hints:
+  - "Probe the rules one character at a time: which faults name rule 932-SHELL, which 941-ENC, and which come from the agent itself? What does the agent's message leave out?"
+  - "The rule set reads the raw body. What does an XML parser make of `$<![CDATA[(]]>` or `$<!-- -->(`, and of `&gt;`?"
+  - "RotateLog only says rotated or failed. Which folder does the copy go to, and which operation reads files from that folder?"
+regression_test: tests/e2e/test_api_lab47.py
+availability:
+  requires: linux-docker

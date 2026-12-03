@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wsdl:definitions name="AgentSchedules"
+    targetNamespace="urn:nexaops:agent:schedules:v1"
+    xmlns:tns="urn:nexaops:agent:schedules:v1"
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+    xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+
+  <wsdl:documentation>
+    NexaOps Agent Schedules service, version 1 (monitoring-agent integration, SOAP 1.1, document/literal).
+    Partner tools schedule recurring checks on a monitoring agent. A schedule is a small file on the agent: a header,
+    an optional comment line for the operators and the check's command. The agent's cron runs it; RunScheduledCheck
+    runs it once now.
+    Every request carries a WS-Security UsernameToken in the SOAP header: Username is your NexaOps user name,
+    Password (PasswordText) is your API key from Developers or My account.
+  </wsdl:documentation>
+
+  <wsdl:types>
+    <xsd:schema targetNamespace="urn:nexaops:agent:schedules:v1" elementFormDefault="unqualified">
+      <xsd:complexType name="Check">
+        <xsd:sequence>
+          <xsd:element name="name" type="xsd:string"/>
+          <xsd:element name="description" type="xsd:string"/>
+        </xsd:sequence>
+      </xsd:complexType>
+      <xsd:complexType name="ArrayOfCheck">
+        <xsd:sequence>
+          <xsd:element name="item" type="tns:Check" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+      <xsd:complexType name="Schedule">
+        <xsd:sequence>
+          <xsd:element name="name" type="xsd:string"/>
+          <xsd:element name="check" type="xsd:string"/>
+        </xsd:sequence>
+      </xsd:complexType>
+      <xsd:complexType name="ArrayOfSchedule">
+        <xsd:sequence>
+          <xsd:element name="item" type="tns:Schedule" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+      <xsd:complexType name="ArrayOfString">
+        <xsd:sequence>
+          <xsd:element name="item" type="xsd:string" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:element name="ListChecks">
+        <xsd:complexType><xsd:sequence/></xsd:complexType>
+      </xsd:element>
+      <xsd:element name="ListChecksResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="checks" type="tns:ArrayOfCheck"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="ListSchedules">
+        <xsd:complexType><xsd:sequence/></xsd:complexType>
+      </xsd:element>
+      <xsd:element name="ListSchedulesResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="schedules" type="tns:ArrayOfSchedule"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="AddScheduledCheck">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="name" type="xsd:string">
+              <xsd:annotation><xsd:documentation>Name of the schedule: lower-case letters, digits and dashes (up to 32).</xsd:documentation></xsd:annotation>
+            </xsd:element>
+            <xsd:element name="check" type="xsd:string">
+              <xsd:annotation><xsd:documentation>One of the checks ListChecks names.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+            <xsd:element name="comment" type="xsd:string" minOccurs="0">
+              <xsd:annotation><xsd:documentation>A line for the operators, up to 120 characters, without quotes or shell characters. Windows paths are fine (C:\ProgramData\NexaOps\agent.conf).</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="AddScheduledCheckResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="name" type="xsd:string"/>
+            <xsd:element name="check" type="xsd:string"/>
+            <xsd:element name="status" type="xsd:string"/>
+            <xsd:element name="lines" type="xsd:int">
+              <xsd:annotation><xsd:documentation>Number of lines in the schedule file.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+            <xsd:element name="agent" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="PreviewSchedule">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="name" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="PreviewScheduleResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="name" type="xsd:string"/>
+            <xsd:element name="lines" type="tns:ArrayOfString"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="RunScheduledCheck">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="name" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="RunScheduledCheckResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="name" type="xsd:string"/>
+            <xsd:element name="exitCode" type="xsd:int"/>
+            <xsd:element name="agent" type="xsd:string"/>
+            <xsd:element name="output" type="tns:ArrayOfString">
+              <xsd:annotation><xsd:documentation>The last 20 lines the schedule printed.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+
+  <wsdl:message name="ListChecksRequest">
+    <wsdl:part name="parameters" element="tns:ListChecks"/>
+  </wsdl:message>
+  <wsdl:message name="ListChecksResponse">
+    <wsdl:part name="parameters" element="tns:ListChecksResponse"/>
+  </wsdl:message>
+  <wsdl:message name="ListSchedulesRequest">
+    <wsdl:part name="parameters" element="tns:ListSchedules"/>
+  </wsdl:message>
+  <wsdl:message name="ListSchedulesResponse">
+    <wsdl:part name="parameters" element="tns:ListSchedulesResponse"/>
+  </wsdl:message>
+  <wsdl:message name="AddScheduledCheckRequest">
+    <wsdl:part name="parameters" element="tns:AddScheduledCheck"/>
+  </wsdl:message>
+  <wsdl:message name="AddScheduledCheckResponse">
+    <wsdl:part name="parameters" element="tns:AddScheduledCheckResponse"/>
+  </wsdl:message>
+  <wsdl:message name="PreviewScheduleRequest">
+    <wsdl:part name="parameters" element="tns:PreviewSchedule"/>
+  </wsdl:message>
+  <wsdl:message name="PreviewScheduleResponse">
+    <wsdl:part name="parameters" element="tns:PreviewScheduleResponse"/>
+  </wsdl:message>
+  <wsdl:message name="RunScheduledCheckRequest">
+    <wsdl:part name="parameters" element="tns:RunScheduledCheck"/>
+  </wsdl:message>
+  <wsdl:message name="RunScheduledCheckResponse">
+    <wsdl:part name="parameters" element="tns:RunScheduledCheckResponse"/>
+  </wsdl:message>
+
+  <wsdl:portType name="AgentSchedulesPortType">
+    <wsdl:operation name="ListChecks">
+      <wsdl:documentation>The checks a schedule can run.</wsdl:documentation>
+      <wsdl:input message="tns:ListChecksRequest"/>
+      <wsdl:output message="tns:ListChecksResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="ListSchedules">
+      <wsdl:documentation>The schedules on the agent and the check each one runs.</wsdl:documentation>
+      <wsdl:input message="tns:ListSchedulesRequest"/>
+      <wsdl:output message="tns:ListSchedulesResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="AddScheduledCheck">
+      <wsdl:documentation>Writes a schedule file: the header, the comment line and the check's command.</wsdl:documentation>
+      <wsdl:input message="tns:AddScheduledCheckRequest"/>
+      <wsdl:output message="tns:AddScheduledCheckResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="PreviewSchedule">
+      <wsdl:documentation>Returns the lines of a schedule file as the agent wrote them.</wsdl:documentation>
+      <wsdl:input message="tns:PreviewScheduleRequest"/>
+      <wsdl:output message="tns:PreviewScheduleResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="RunScheduledCheck">
+      <wsdl:documentation>Runs a schedule once now and returns what it printed.</wsdl:documentation>
+      <wsdl:input message="tns:RunScheduledCheckRequest"/>
+      <wsdl:output message="tns:RunScheduledCheckResponse"/>
+    </wsdl:operation>
+  </wsdl:portType>
+
+  <wsdl:binding name="AgentSchedulesSoap11" type="tns:AgentSchedulesPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="ListChecks">
+      <soap:operation soapAction="urn:nexaops:agent:schedules:v1/ListChecks" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="ListSchedules">
+      <soap:operation soapAction="urn:nexaops:agent:schedules:v1/ListSchedules" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="AddScheduledCheck">
+      <soap:operation soapAction="urn:nexaops:agent:schedules:v1/AddScheduledCheck" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="PreviewSchedule">
+      <soap:operation soapAction="urn:nexaops:agent:schedules:v1/PreviewSchedule" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="RunScheduledCheck">
+      <soap:operation soapAction="urn:nexaops:agent:schedules:v1/RunScheduledCheck" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:service name="AgentSchedules">
+    <wsdl:documentation>NexaOps Agent Schedules service</wsdl:documentation>
+    <wsdl:port name="AgentSchedulesSoap11" binding="tns:AgentSchedulesSoap11">
+      <soap:address location="{address}"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

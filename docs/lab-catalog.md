@@ -3,7 +3,7 @@
 > Generated from `labs/*/lab-manifest.yaml` by `services/academy/tools/generate_lab_catalog.py`.
 > Do not edit by hand. Full walkthroughs live in `labs/<lab-id>/walkthrough.md` and in the Academy.
 
-The range contains **46 labs**. Each runs in its own worker container. Accounts: operator
+The range contains **54 labs**. Each runs in its own worker container. Accounts: operator
 `marcus.chen`, administrator `dana.whitfield`, password from `LAB_ACCOUNT_PASSWORD` (default `NexaOps!2026`).
 
 | # | Lab | Category | Level | Route · parameter | Shell · OS | CWE | Completion |
@@ -54,18 +54,26 @@ The range contains **46 labs**. Each runs in its own worker container. Accounts:
 | 44 | [Automation API: a login banner that bash expands](#rest-login-banner-prompt-chain) | REST API · Environment-specific behaviour | Insane | `/api/v2/fleet/hosts/{host}/banner` · found during the lab (walkthrough) | no command line: execve() of bash scripts/render-banner.sh SITE HOST FQDN; the script prints ${template@P} (GNU bash 5.2 prompt expansion) · linux | CWE-78, CWE-95, CWE-184, CWE-180 | Lab-specific value returned |
 | 45 | [Automation API: a zone import behind a legacy ticket](#rest-zone-import-ticket-chain) | REST API · Blind command injection | Insane | `/api/v2/dns/zones` · found during the lab (walkthrough) | /bin/sh → BusyBox 1.37 ash: sh scripts/zonecheck.sh <zone> "imports/<file name>" · linux | CWE-78, CWE-73, CWE-203 | Lab-specific value returned |
 | 46 | [Automation API: a configuration bundle from the retired v1](#rest-config-bundle-v1-chain) | REST API · Argument injection | Insane | `/api/v2/config/bundles` · found during the lab (walkthrough) | none — execve() argument vector (tar -czf bundles/CB-….tar.gz -C etc PATHS…) · linux | CWE-78, CWE-88, CWE-200 | Lab-specific value returned |
+| 47 | [Legacy agent service: log rotation behind an XML threat filter](#soap-log-rotation-xml-encoding) | SOAP API · Output redirection | Very Hard | `/soap/LogRotation (RotateLog copies a log into the archive, FetchArchivedLog serves the archive)` · found during the lab (walkthrough) | /bin/sh → dash 0.5.12 · linux | CWE-78, CWE-116, CWE-180, CWE-184 | Exfiltrated file served |
+| 48 | [Legacy agent service: an alert rule's WS-Addressing reply address](#soap-alert-rule-replyto) | SOAP API · Second-order injection | Very Hard | `/soap/AlertRules (CreateRule, TestRule)` · found during the lab (walkthrough) | bash -c (GNU bash 5.2): printf '%s\n' "Rule …: test notification" \| sh bin/nxo-notify ADDRESS · linux | CWE-78, CWE-184, CWE-20 | Designated command executed (audit wrapper) |
+| 49 | [Legacy agent service: a schedule comment that dash's echo rewrites](#soap-schedule-comment-dash-echo) | SOAP API · Environment-specific behaviour | Very Hard | `/soap/AgentSchedules (AddScheduledCheck writes the file, PreviewSchedule shows it, RunScheduledCheck runs it)` · found during the lab (walkthrough) | /bin/sh → dash 0.5.12 (its echo builtin decodes backslash escapes) · linux | CWE-78, CWE-116, CWE-150 | Designated command executed (audit wrapper) |
+| 50 | [Legacy agent service: a reachability check behind prefix-bound rules](#soap-snmp-reach-prefix-rules) | SOAP API · Basic command injection | Very Hard | `/soap/SnmpReach (CheckReach)` · found during the lab (walkthrough) | /bin/sh → BusyBox 1.37 ash (ping -c 1 -W 1 HOST) · linux | CWE-78, CWE-184, CWE-436, CWE-697 | Designated command executed (audit wrapper) |
+| 51 | [Legacy agent service: a firmware image staged under its own name](#soap-firmware-stage-filename-chain) | SOAP API · File-based injection | Insane | `/soap/FirmwareStaging (ListImages, GetFirmwareChecksum)` · found during the lab (walkthrough) | /bin/sh → dash 0.5.12 (sha256sum IMAGE \| sed "s\|IMAGE\|NAME\|" > "staging/NAME.sha256") · linux | CWE-78, CWE-73, CWE-200 | Lab-specific value returned |
+| 52 | [Legacy agent service: a package manifest verified option by option](#soap-package-manifest-file-chain) | SOAP API · Argument injection | Insane | `/soap/PackageVerify (VerifyManifest)` · found during the lab (walkthrough) | none — execve() argument vector (file -b --mime-type LINE…) · linux | CWE-78, CWE-88, CWE-209 | Lab-specific value returned |
+| 53 | [Legacy agent service: an inventory sync that only says in sync](#soap-inventory-sync-grep-chain) | SOAP API · Blind command injection | Insane | `/soap/InventorySync (SyncInventory)` · found during the lab (walkthrough) | none — execve() argument vector (grep -c FILTER… inventory/HOST.csv) · linux | CWE-78, CWE-88, CWE-203 | Lab-specific value returned |
+| 54 | [Legacy agent service: a backup label the catalog rebuild runs](#soap-backup-catalog-label-chain) | SOAP API · Second-order injection | Insane | `/soap/BackupCatalog (ListBackupSets, AnnotateBackupSet, GetCatalog)` · found during the lab (walkthrough) | /bin/sh → BusyBox 1.37 ash (echo "SET-ID  LABEL" >> catalog.txt, once per backup set) · linux | CWE-78, CWE-184, CWE-209, CWE-116 | Lab-specific value returned |
 
 ## Coverage
 
-- **Basic command injection** (Visible output, separators, chaining and substitution) — labs 1, 2; through an API: labs 14, 17, 23, 31, 39
-- **Blind command injection** (Execution without output: timing, boolean and asynchronous signals) — labs 3, 9; through an API: labs 22, 26, 30, 34, 40, 45
-- **Output redirection** (Redirecting command output into files the application serves) — labs 4; through an API: labs 15, 24, 32
-- **File-based injection** (File names and processing options reaching a shell) — labs 5; through an API: labs 16, 19, 25, 33, 42
-- **Argument injection** (No shell involved: attacker-controlled options and argument boundaries) — labs 6, 7; through an API: labs 18, 28, 36, 41, 46
-- **Second-order injection** (Input stored safely today, executed by a later operation) — labs 8; through an API: labs 21, 27, 35, 38, 43
-- **Environment-specific behaviour** (Bash, POSIX sh, Linux and Windows interpreters) — labs 10, 11, 12, 13; through an API: labs 20, 29, 37, 44
+- **Basic command injection** (Visible output, separators, chaining and substitution) — labs 1, 2; through an API: labs 14, 17, 23, 31, 39, 50
+- **Blind command injection** (Execution without output: timing, boolean and asynchronous signals) — labs 3, 9; through an API: labs 22, 26, 30, 34, 40, 45, 53
+- **Output redirection** (Redirecting command output into files the application serves) — labs 4; through an API: labs 15, 24, 32, 47
+- **File-based injection** (File names and processing options reaching a shell) — labs 5; through an API: labs 16, 19, 25, 33, 42, 51
+- **Argument injection** (No shell involved: attacker-controlled options and argument boundaries) — labs 6, 7; through an API: labs 18, 28, 36, 41, 46, 52
+- **Second-order injection** (Input stored safely today, executed by a later operation) — labs 8; through an API: labs 21, 27, 35, 38, 43, 48, 54
+- **Environment-specific behaviour** (Bash, POSIX sh, Linux and Windows interpreters) — labs 10, 11, 12, 13; through an API: labs 20, 29, 37, 44, 49
 - **REST API** (The NexaOps Automation API: paths, bodies, versions, cursors, batches) — labs 14, 15, 16, 17, 18, 19, 20, 21, 22, 39, 40, 41, 42, 43, 44, 45, 46
-- **SOAP API** (The legacy monitoring-agent integration: WSDL, SOAPAction, WS-Security, faults) — labs 23, 24, 25, 26, 27, 28, 29, 30
+- **SOAP API** (The legacy monitoring-agent integration: WSDL, SOAPAction, WS-Security, faults) — labs 23, 24, 25, 26, 27, 28, 29, 30, 47, 48, 49, 50, 51, 52, 53, 54
 - **GraphQL API** (The ops console GraphQL: introspection, variables, aliases, batches) — labs 31, 32, 33, 34, 35, 36, 37, 38
 
 <a id="basic-diagnostics-separators"></a>
@@ -2775,3 +2783,491 @@ Configuration bundles are tar.gz archives of a server's configuration files, bui
 - NexaOps datasets restored: none
 
 Walkthrough: [`labs/rest-config-bundle-v1-chain/walkthrough.md`](../labs/rest-config-bundle-v1-chain/walkthrough.md)
+
+<a id="soap-log-rotation-xml-encoding"></a>
+## 47. Legacy agent service: log rotation behind an XML threat filter
+
+`soap-log-rotation-xml-encoding` · SOAP API · Output redirection · **Very Hard** · CWE-78, CWE-116, CWE-180, CWE-184
+
+Log management tools rotate the monitoring agents' logs through the `LogRotation` SOAP service and fetch the archived copies later. After lab 27's note went past the old rule, the XML threat protection rule set was tightened: it now reads every element value of the raw body, refuses shell characters and the redirection sign, and refuses numeric character references outright. The agent checks what it receives once more. A rotation still runs through /bin/sh (dash) on `rotate-agent-01`, and it never returns anything but whether the copy worked.
+
+**Objective:** Make `rotate-agent-01` run `id` while it rotates a log, and read the output back from the agent's archive with `FetchArchivedLog`.
+
+| | |
+|---|---|
+| Feature | Monitoring-agent SOAP service — LogRotation (`POST /soap/LogRotation (RotateLog copies a log into the archive, FetchArchivedLog serves the archive)`) |
+| API | SOAP · entry point `/soap/LogRotation?wsdl` |
+| Vulnerable parameter | found during the lab (walkthrough) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-soaprotate` (rotate-agent-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab |
+| Shell / invocation | /bin/sh → dash 0.5.12 / shell |
+| Completion | `FetchArchivedLog` returns an archived file that holds the output of `id`, and the audit wrapper on `rotate-agent-01` recorded that `id` ran inside a `logs.rotate` operation (a rotation) while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/soap_log_rotation.py::secure_rotate` |
+| Regression test | `tests/e2e/test_api_lab47.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Map two filters in front of one command — a raw-body rule set and the worker's own check — from their faults, and find what each one does not cover.
+- Explain what an XML parser does after a raw-body filter has looked: CDATA sections and comments are joined into one text value, and `&gt;` and `&amp;` are resolved.
+- Get output out of a command that never returns it: a command substitution runs, a redirection writes into a folder another operation serves.
+- Explain why validating the decoded value against a strict allowlist, and copying the file in code, ends it.
+
+**Prerequisites**
+
+- Lab 27 (a note past the XML filter) and lab 4 (output redirected into a folder the application serves).
+- curl or any HTTP client (SoapUI, Postman, Burp Suite) that sends the XML exactly as you write it.
+- Your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. The client posts `RotateLog` with `<logName>agent.log</logName><suffix>1 $<![CDATA[(]]>id &gt; archive/id.txt)</suffix>`.
+2. `threat_protection()` reads the element values of the raw body — the text between a `>` and the next `<` — skipping `&lt;`, `&gt;`, `&amp;`, `&quot;` and `&apos;`: it sees `1 $` and `id &gt; archive/id.txt)`, neither of which holds `;`, `|`, `&&`, `$(`, a backtick, `>` or `&#`.
+3. defusedxml parses the envelope: the CDATA section and the text around it become one value and `&gt;` becomes `>`, so `call.text("suffix")` is `1 $(id > archive/id.txt)`.
+4. `rotate_log()` forwards it to `rotate-agent-01` as `logs.rotate`; `vulnerable_rotate()` finds no `;`, `|`, `&` or line break and runs `cp logs/agent.log archive/agent.log.1 $(id > archive/id.txt)` with `/bin/sh -c`.
+5. dash runs `id` with its output redirected into `archive/id.txt`; the substitution is empty, so `cp` succeeds and the reply says only `rotated`.
+6. `FetchArchivedLog` with `name` `id.txt` returns the file from the archive folder.
+
+**Root cause.** Two layers see two different strings: the rule set checks the bytes of the request, the worker uses the text the XML parser makes of them, and the parser joins CDATA sections and comments and resolves entity references after the check. Behind it, the worker's own denylist covers command separators but not command substitution or redirection, and the suffix is pasted into a shell command line. Hiding the output does not help while another operation serves the folder the command can write to.
+
+**Remediation**
+
+- Validate the decoded value the application will use, against a strict allowlist (digits or a date for a suffix) — never the raw request.
+- Copy, move and rename files in code (`shutil.copyfile`), not through a shell.
+- Serve only the files the service wrote itself (by an index it keeps), not whatever is in a folder.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed it: the three logs (agent.log, nginx-access.log, syslog), the two archived copies and an empty audit log.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/soap-log-rotation-xml-encoding/walkthrough.md`](../labs/soap-log-rotation-xml-encoding/walkthrough.md)
+
+<a id="soap-alert-rule-replyto"></a>
+## 48. Legacy agent service: an alert rule's WS-Addressing reply address
+
+`soap-alert-rule-replyto` · SOAP API · Second-order injection · **Very Hard** · CWE-78, CWE-184, CWE-20
+
+The monitoring agents' `AlertRules` SOAP service creates alert rules — a metric, a threshold, a name — and sends a test notification for a rule on request. Its operation bodies are strictly typed: names, metric names and numbers, nothing else. Where a rule's notifications go was never part of the body. The integration takes it from somewhere else in the request, stores it with the rule, and checks it against a list of characters that the first version of the service considered dangerous. The notifier that reads it later is a bash command line.
+
+**Objective:** Make the alerting agent `alerts-agent-01` execute `whoami` while it sends a rule's test notification.
+
+| | |
+|---|---|
+| Feature | Monitoring-agent SOAP service — AlertRules (`POST /soap/AlertRules (CreateRule, TestRule)`) |
+| API | SOAP · entry point `/soap/AlertRules?wsdl` |
+| Vulnerable parameter | found during the lab (walkthrough) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-soapalerts` (alerts-agent-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab |
+| Shell / invocation | bash -c (GNU bash 5.2): printf '%s\n' "Rule …: test notification" \| sh bin/nxo-notify ADDRESS / shell |
+| Completion | The audit wrapper on `alerts-agent-01` records `whoami` running inside a `rules.test` operation (a rule's test notification) while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/soap_alert_rules.py::secure_create` |
+| Regression test | `tests/e2e/test_api_lab48.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Read a WSDL past its operation bodies: a `soap:header` part in the binding is an input too, and WS-Addressing's `ReplyTo` is a header a client may set freely.
+- Recognise a second-order flow: one operation stores a value without running anything, another one uses it later in a command line.
+- Map a character denylist from its refusals, then find a command separator it does not list — a line break, which XML carries as the character reference `&#10;`.
+- Explain why a strictly typed body does not make a service safe when other parts of the message reach the same sink.
+- Fix it with a whole-value allowlist of real notification addresses and an argument vector, checked again when the stored value is used.
+
+**Prerequisites**
+
+- Lab 26 (a SOAP header value that reaches a shell) and lab 27 (a stored note written with XML character references).
+- curl, Python or any HTTP/SOAP client, and your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. The WSDL's `CreateRule` binding declares a `soap:header` part `wsa:ReplyTo`; its documentation says a rule's notifications go to the ReplyTo address of the request that created it.
+2. The client sends `CreateRule(name, metric, threshold)` with `<wsa:ReplyTo><wsa:Address>urn:nexaops:notify:ops-oncall&#10;whoami</wsa:Address></wsa:ReplyTo>` in the SOAP header. NexaOps validates the typed body, reads the header and forwards the address to `alerts-agent-01` as `rules.create` (`replyTo`).
+3. `vulnerable_create()` checks the address: it starts with `urn:`, contains no space, `;`, `&`, `|`, backtick or `$(` and is under 100 characters. The line break is none of those; the rule is stored (AR-104) with the address as it is.
+4. `TestRule(AR-104)` → `rules.test` → `vulnerable_test()` runs bash `printf '%s\n' "Rule AR-104 (…): test notification" | sh bin/nxo-notify urn:nexaops:notify:ops-oncall⏎whoami`; bash runs the second line as its own command, and its output comes back in the reply's `output`.
+
+**Root cause.** A value from the SOAP header — outside the typed body, so outside its validation — is stored with the rule and later pasted into a bash command line. Its only check is a denylist of the separators the developer thought of; a line break separates commands just as well, and XML carries one as `&#10;`. Storing the value first hides the link between the request that sets it and the operation that runs it.
+
+**Remediation**
+
+- Validate every input of a message — headers included — against what the value really is (a whole-value allowlist), when it is stored and again when it is used.
+- Never build a command line from data: pass the address as an argument (`subprocess.run([...])` or `"$1"` of a fixed script) and the message on standard input.
+- Denylists of shell characters always miss one; a line break, a tab or a redirection is enough.
+- Treat WS-Addressing headers (`ReplyTo`, `FaultTo`, `To`) as attacker-controlled: they are set by the client, not by the service.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed it: the notifier `bin/nxo-notify`, the three seeded rules (AR-101 to AR-103), an empty notification log and an empty audit log.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/soap-alert-rule-replyto/walkthrough.md`](../labs/soap-alert-rule-replyto/walkthrough.md)
+
+<a id="soap-schedule-comment-dash-echo"></a>
+## 49. Legacy agent service: a schedule comment that dash's echo rewrites
+
+`soap-schedule-comment-dash-echo` · SOAP API · Environment-specific behaviour · **Very Hard** · CWE-78, CWE-116, CWE-150
+
+Partner tools schedule recurring checks on `cron-agent-01` through the `AgentSchedules` SOAP service. A schedule is a small file — a header, an optional line for the operators and the check's command — that the agent's cron runs with sh; `PreviewSchedule` shows the file and `RunScheduledCheck` runs it once. Operators' notes are screened strictly: no quotes, no shell characters, one line, 120 characters. Backslashes are allowed, because the Windows team writes paths into them. The agent writes the note line with its shell, inside single quotes; on Debian, /bin/sh is dash.
+
+**Objective:** Add a scheduled check that makes `cron-agent-01` execute `whoami` when the schedule is run with `RunScheduledCheck`.
+
+| | |
+|---|---|
+| Feature | Monitoring-agent SOAP service — AgentSchedules (`POST /soap/AgentSchedules (AddScheduledCheck writes the file, PreviewSchedule shows it, RunScheduledCheck runs it)`) |
+| API | SOAP · entry point `/soap/AgentSchedules?wsdl` |
+| Vulnerable parameter | found during the lab (walkthrough) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-soapcron` (cron-agent-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab |
+| Shell / invocation | /bin/sh → dash 0.5.12 (its echo builtin decodes backslash escapes) / shell |
+| Completion | The audit wrapper on `cron-agent-01` records `whoami` running inside a `schedules.run` operation (a run of a scheduled check) while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/soap_agent_schedules.py::secure_add` |
+| Regression test | `tests/e2e/test_api_lab49.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Recognise when a strict character filter and single quotes really do hold, and look for what the command itself does with the value instead.
+- Fingerprint dash's echo: unlike bash's, it decodes `\n`, `\t` and `\c` in its arguments, even inside single quotes.
+- Turn one line written into a file into two, when the file is later run line by line by a shell.
+- Explain why writing the file in code (or `printf '%s\n'`) fixes it, and why the same schedule is harmless on a bash-based agent.
+
+**Prerequisites**
+
+- Lab 11 (a POSIX shell's own rules: newlines on BusyBox) and lab 23 (WSDL, SOAP envelope, UsernameToken).
+- curl or any HTTP client (SoapUI, Postman, Burp Suite).
+- Your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. The client posts `AddScheduledCheck` with `<name>ops-review</name><check>disk-usage</check><comment>requested by ops\nwhoami</comment>` — a backslash and an `n`, not a line break.
+2. `add_scheduled_check()` forwards the three values to `cron-agent-01` as `schedules.add`.
+3. `vulnerable_add()` checks the note: no `; | & $ ` ' " < >`, no line break, 120 characters — it passes. It writes the header in Python, then runs `echo '# requested by ops\nwhoami' >> schedules/ops-review` with `/bin/sh -c`.
+4. The single quotes hold, but dash's echo decodes `\n` into a line break: the file now has a line `whoami` between the note and the check.
+5. `RunScheduledCheck` runs `sh schedules/ops-review`; sh skips the `#` lines and runs `whoami`, then the check.
+
+**Root cause.** The filter and the single quotes protect the note from the shell's parser, but not from the command that receives it: dash's echo interprets backslash escapes in its arguments (POSIX leaves it to the implementation). A note that is one line in the request becomes two lines in a file that is later run by a shell. The filter allows backslashes on purpose, for Windows paths.
+
+**Remediation**
+
+- Write files in code; when a shell must print user text, use `printf '%s\n' "$value"`, never `echo`.
+- Never build a file that a shell will run from user text; keep notes in a separate file or a structured field.
+- Validate the note's characters where it is used, and keep the run step from running anything but the check.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed the two schedules (nightly-disk, loadwatch); the audit log is cleared.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/soap-schedule-comment-dash-echo/walkthrough.md`](../labs/soap-schedule-comment-dash-echo/walkthrough.md)
+
+<a id="soap-snmp-reach-prefix-rules"></a>
+## 50. Legacy agent service: a reachability check behind prefix-bound rules
+
+`soap-snmp-reach-prefix-rules` · SOAP API · Basic command injection · **Very Hard** · CWE-78, CWE-184, CWE-436, CWE-697
+
+Before a device is added to SNMP polling, monitoring tools ask the `SnmpReach` SOAP service whether the SNMP agent can reach it, and the agent's ping output comes back in the reply. A SOAP rule set screens the device and community elements of every request for shell characters — after decoding CDATA sections and character references — and the agent itself refuses spaces and whole command names. The rule set reads the XML as the integration guide writes it, though, and the service reads it as XML.
+
+**Objective:** Make the SNMP agent `snmp-agent-01` execute `whoami` through `CheckReach` and return its output, past the SOAP rule set.
+
+| | |
+|---|---|
+| Feature | Monitoring-agent SOAP service — SnmpReach (`POST /soap/SnmpReach (CheckReach)`) |
+| API | SOAP · entry point `/soap/SnmpReach?wsdl` |
+| Vulnerable parameter | found during the lab (walkthrough) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-soapsnmp` (snmp-agent-01) |
+| Environment | Linux container — Alpine Linux (python:3.12-alpine), BusyBox userland, no bash; dedicated worker for this lab |
+| Shell / invocation | /bin/sh → BusyBox 1.37 ash (ping -c 1 -W 1 HOST) / shell |
+| Completion | The audit wrapper on `snmp-agent-01` records `whoami` running inside an `snmp.reach` operation while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/soap_snmp_reach.py::secure_reach` |
+| Regression test | `tests/e2e/test_api_lab50.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Explain XML namespaces: an element is identified by its namespace URI and local name; the prefix is only a local alias the sender chooses.
+- Recognise a rule set that matches the raw text of a structured document, and why it and the parser disagree about what an element is.
+- Get past a denylist of command names in BusyBox ash with quote splitting (`who''ami`).
+- Explain why validation belongs in the component that uses the value, with an allowlist, and why an argument vector removes the shell.
+
+**Prerequisites**
+
+- Lab 23 (WSDL, SOAP envelope, UsernameToken), lab 27 (a note past the XML filter) and lab 1 (command separators).
+- curl or any HTTP client (SoapUI, Postman, Burp Suite) that sends the XML exactly as you write it.
+- Your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. The client posts a `CheckReach` body to `/soap/SnmpReach` whose device element is `<x:host xmlns:x="urn:nexaops:agent:snmpreach:v1">127.0.0.1;who''ami</x:host>`.
+2. The SOAP rule set (rule 933-SNMP) searches the raw body for `<t:host>`, `<tns:host>`, `<t:community>` and `<tns:community>`, decodes CDATA and character references inside them and refuses shell characters. `<x:host>` matches none of its patterns, so the request passes.
+3. The XML parser resolves `x:` to the service namespace: `Call.text("host")` returns `127.0.0.1;who''ami`, and NexaOps sends it to `snmp-agent-01` as `snmp.reach`.
+4. `vulnerable_reach()` checks the length (48 at most), whitespace and whole command names: `who''ami` is not the word `whoami`, so it passes.
+5. It formats `ping -c 1 -W 1 127.0.0.1;who''ami` and runs it with `/bin/sh -c`; BusyBox ash pings, removes the empty quotes and runs `whoami`, whose output is returned with the ping output.
+
+**Root cause.** Two components read the same request differently. The rule set treats the XML as text and recognises the screened elements by the prefixes the integration guide uses; the service parses it, and for the parser a prefix is any alias bound to the namespace (or no prefix at all with a default namespace). The SNMP agent trusts the rule set, keeps only a denylist, and pastes the value into a shell command line.
+
+**Remediation**
+
+- Validate in the SNMP agent, on the value it is about to use, with an allowlist: an IP address or an RFC 1123 host name, full match; a community from the configured list.
+- Run ping with an argument vector and `--`; never through a shell.
+- If a gateway screens XML, it must parse it (namespace-aware, on the same document the service sees) — never match prefixes in the raw text.
+- Treat a rule set in front of an application as defence in depth, not as the validation.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed it (SNMP targets and agent configuration); the audit log is cleared.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/soap-snmp-reach-prefix-rules/walkthrough.md`](../labs/soap-snmp-reach-prefix-rules/walkthrough.md)
+
+<a id="soap-firmware-stage-filename-chain"></a>
+## 51. Legacy agent service: a firmware image staged under its own name
+
+`soap-firmware-stage-filename-chain` · SOAP API · File-based injection · **Insane** · CWE-78, CWE-73, CWE-200
+
+Appliance firmware is staged on a firmware agent before each maintenance window. Monitoring reads the staged images and their SHA-256 checksum files through the `FirmwareStaging` SOAP service, as its integration guide describes. How images get there is change management's business, and change management has its own tickets. The agent signs what it stages with a key it keeps to itself; none of the documented operations comes close to it. Somewhere between the service description, the Automation API and the way the agent names its files there is a way to read it.
+
+**Objective:** Read the firmware signing key of the firmware staging agent `fw-agent-01` (`fsk-…`, rotated on every reset).
+
+| | |
+|---|---|
+| Feature | Monitoring-agent SOAP service — FirmwareStaging (and the Automation API's firmware change tickets) (`POST /soap/FirmwareStaging (ListImages, GetFirmwareChecksum)`) |
+| API | SOAP · entry point `/soap/FirmwareStaging?wsdl` |
+| Vulnerable parameter | found during the lab (walkthrough) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-soapfw` (fw-agent-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab |
+| Shell / invocation | /bin/sh → dash 0.5.12 (sha256sum IMAGE \| sed "s\|IMAGE\|NAME\|" > "staging/NAME.sha256") / shell |
+| Completion | A `GetFirmwareChecksum` reply from `fw-agent-01` contains the current firmware signing key — a value rotated on every reset and kept outside the staging area — while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/soap_firmware_stage.py::secure_stage` |
+| Regression test | `tests/e2e/test_api_lab51.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Read a whole WSDL: a service can have several ports, and an operation that only one binding lists is still answered at the same address.
+- Follow a fault message to the ordinary workflow it asks for (a change ticket from the Automation API) and chain two APIs.
+- Fingerprint a blind sink from its side effects: a command substitution in a file name changes the name of the file that appears.
+- Use a feature's own output files as the exfiltration channel: redirect a command into a file another operation serves.
+- Fix it with a strict file-name allowlist, an argument vector and a reader that only serves files it wrote.
+
+**Prerequisites**
+
+- Lab 25 (a SOAP upload written to a file) and lab 45 (a ticket from one API for another).
+- curl, Python or any HTTP/SOAP client, and your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. `/soap/FirmwareStaging?wsdl` documents ListImages and GetFirmwareChecksum, but its service has a second port, `FirmwareAdminPort`, whose binding offers `StageFirmware(ticket, fileName, image)` at the same address.
+2. `StageFirmware` without a ticket faults: "StageFirmware needs a firmware change ticket (Automation API: POST /api/v2/maintenance/firmware-tickets)." The REST route issues `FWT-…` tickets (30 minutes, several images).
+3. `StageFirmware(ticket, fileName, image)` → `firmware.stage` → `vulnerable_stage()` checks the name (a firmware suffix, no leading `/`, no `..`), saves the image as `staging/images/FW-100N.bin` and runs dash `sha256sum staging/images/FW-100N.bin | sed "s|staging/images/FW-100N.bin|NAME|" > "staging/NAME.sha256"`; only `staged` comes back.
+4. The name `x";cat conf/firmware-signing.key>staging/k.bin.sha256;#.bin` closes the double quotes, runs `cat` with its output redirected into a checksum file, and comments out the rest.
+5. `GetFirmwareChecksum(k.bin)` → `firmware.checksum` → `vulnerable_checksum()` returns `staging/k.bin.sha256`: the signing key.
+
+**Root cause.** The client's file name is pasted into a shell command line twice, between double quotes, where `\"`, `$(…)` and backticks keep their meaning. The name check only guards against the path tricks its author expected (an absolute path and `..`). The output never comes back, but the feature itself serves any checksum file by name, so a redirection turns the blind sink into a readable one. An operation left out of the integration guide is not a hidden one: the WSDL publishes it.
+
+**Remediation**
+
+- Never build a command line from a file name; run `sha256sum` (or `hashlib`) without a shell and write the checksum file yourself.
+- Allowlist file names (letters, digits, `.`, `_`, `-`, a known suffix), or better, generate names and keep the client's name as data only.
+- Serve only the files the service wrote and indexed, never any path a name happens to reach.
+- Do not rely on documentation to hide an operation; protect it with authorisation and remove what is not used.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed it: two staged images with their checksum files, the staging index, no tickets, the staging settings and a new signing key.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/soap-firmware-stage-filename-chain/walkthrough.md`](../labs/soap-firmware-stage-filename-chain/walkthrough.md)
+
+<a id="soap-package-manifest-file-chain"></a>
+## 52. Legacy agent service: a package manifest verified option by option
+
+`soap-package-manifest-file-chain` · SOAP API · Argument injection · **Insane** · CWE-78, CWE-88, CWE-209
+
+Before the monitoring agents install a release, the legacy `PackageVerify` SOAP service checks that every file in the release's package manifest is a Debian package and reports the media type of each one. Manifests are uploaded by the release pipeline through an Automation API route that the API reference leaves out. The check runs a program directly, with no shell in between, so the pipeline's developers considered it safe. The agent's package signing key sits next to the packages; NexaOps never shows it.
+
+**Objective:** Make `VerifyManifest` on `pkg-agent-01` return the agent's package signing key (`pks-` and 24 hexadecimal characters).
+
+| | |
+|---|---|
+| Feature | Monitoring-agent SOAP service — PackageVerify (with the release pipeline's manifest upload) (`POST /soap/PackageVerify (VerifyManifest)`) |
+| API | SOAP · entry point `/soap/PackageVerify?wsdl` |
+| Vulnerable parameter | found during the lab (walkthrough) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-soappkg` (pkg-agent-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim) with file 5.46, dedicated worker for this lab |
+| Shell / invocation | none — execve() argument vector (file -b --mime-type LINE…) / argv |
+| Completion | A `VerifyManifest` reply from `pkg-agent-01` carries the current package signing key — a value rotated on every reset and never returned by NexaOps otherwise — while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/soap_package_verify.py::secure_verify` |
+| Regression test | `tests/e2e/test_api_lab52.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Follow a SOAP fault's detail to a second API, and call a REST route that is not in the API reference.
+- Recognise a second-order flaw: what one API stores without harm, another API hands to a program later.
+- Inject an option into an argument vector: a manifest line that starts with a dash is an option to `file`, even though it is relative, has no spaces and no `..`.
+- Read a file with an option that was meant to read a list of names (`file -f`), and use the error message as the output channel.
+- Fix it with an allowlist for package paths and `--` before them.
+
+**Prerequisites**
+
+- Lab 28 or 46 (options inside an argument vector) and lab 23 (SOAP from a WSDL).
+- curl, Python or any HTTP/SOAP client, and your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. SOAP `PackageVerify.VerifyManifest(MF-1001)` verifies a seeded manifest and names the agent's `signingKeyFile`: `conf/pkg-signing.key`.
+2. `VerifyManifest(MF-4242)` for a manifest that does not exist faults with the detail "Upload manifests with PUT /api/v2/packages/manifests/{id}." — a route missing from `/api/openapi.json`.
+3. The client sends `PUT /api/v2/packages/manifests/MF-4242` (text/plain) with the lines `packages/nginx_1.24.0-1_amd64.deb` and `-fconf/pkg-signing.key`; NexaOps forwards the body to `pkg-agent-01` as `manifest.put`.
+4. `vulnerable_put()` checks that no line starts with `/`, contains `..` or whitespace, and stores the manifest.
+5. `VerifyManifest(MF-4242)` reaches `vulnerable_verify()`, which runs `["file", "-b", "--mime-type", "packages/nginx_1.24.0-1_amd64.deb", "-fconf/pkg-signing.key"]`: `-f` makes `file` read the names to check from the key file, and it answers "cannot open `pks-…' (No such file or directory)".
+6. The SOAP reply's `results` carry that line, and with it the signing key.
+
+**Root cause.** The manifest lines are passed to `file` as arguments with no `--` before them, so a line that starts with a dash is an option. The upload check only looked for the path tricks its authors knew (absolute paths, `..`, spaces); `-fconf/pkg-signing.key` is none of them. Running a program without a shell stops shell injection, not option injection, and the check runs later, through another API, than the one that stored the line.
+
+**Remediation**
+
+- Put `--` before positional arguments so that no caller value can be read as an option.
+- Validate stored input against what it must be (an allowlist for package paths), not against a list of known tricks — and check it again where it is used.
+- Do not return a tool's raw output and error messages to the caller; report the result the feature needs.
+- Keep signing keys out of the verification worker's reach.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed it: the package files, the two release manifests, the verification settings and a new signing key.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/soap-package-manifest-file-chain/walkthrough.md`](../labs/soap-package-manifest-file-chain/walkthrough.md)
+
+<a id="soap-inventory-sync-grep-chain"></a>
+## 53. Legacy agent service: an inventory sync that only says in sync
+
+`soap-inventory-sync-grep-chain` · SOAP API · Blind command injection · **Insane** · CWE-78, CWE-88, CWE-203
+
+The monitoring agents ask the legacy `InventorySync` SOAP service whether a host's package and service inventory matches what they expect. The only answer is `inSync`, true or false. Every sync needs a ticket for the host, and the SOAP service does not issue them. The check runs a program directly, with no shell in between. The agent's sync signature is kept in a key file on the agent and never returned; NexaOps can only tell you whether a signature you give it is the right one.
+
+**Objective:** Recover the sync signing key of `sync-agent-01` and have `ConfirmSync` accept it.
+
+| | |
+|---|---|
+| Feature | Monitoring-agent SOAP service — InventorySync (with the ops console's sync tickets) (`POST /soap/InventorySync (SyncInventory)`) |
+| API | SOAP · entry point `/soap/InventorySync?wsdl` |
+| Vulnerable parameter | found during the lab (walkthrough) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-soapsync` (sync-agent-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim) with GNU grep 3.11, dedicated worker for this lab |
+| Shell / invocation | none — execve() argument vector (grep -c FILTER… inventory/HOST.csv) / argv |
+| Completion | `ConfirmSync` is called with the sync signing key of `sync-agent-01` — 12 hexadecimal characters, rotated on every reset and never returned by NexaOps — while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/soap_inventory_sync.py::secure_sync` |
+| Regression test | `tests/e2e/test_api_lab53.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Follow a SOAP fault to a second API, and find a GraphQL field the console never asks for through introspection.
+- Send an array parameter in SOAP and see how each item becomes an argument of a program.
+- Recognise that an argument vector still lets a caller add operands: a filter after the pattern is one more file for grep to read.
+- Turn a true/false answer into a question about a file on the worker, and script a binary search (four questions per hexadecimal character).
+- Fix it with an allowlist, `-e` before every pattern and `--` before the one file grep may read.
+
+**Prerequisites**
+
+- Lab 45 or 22 (blind answers read with a script), lab 28 (SOAP arrays) and lab 31 (GraphQL introspection).
+- Python 3 or any scripting language, and your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. SOAP `InventorySync.SyncInventory` without a ticket faults: "A valid sync ticket is required; the ops console issues sync tickets per host." The WSDL says the same.
+2. GraphQL introspection of `Host` shows `syncTicket`; `{ host(name: "db-01") { syncTicket { ticket } } }` calls `sync.ticket` on `sync-agent-01` and returns `IST-…` (15 minutes, one host).
+3. `ConfirmSync` with a wrong signature faults and names the key file: `conf/sync-signing.key`.
+4. The client sends `SyncInventory` with the ticket and the filters `-e`, `^[01234567][0-9a-f]…[0-9a-f]$` (12 positions) and `conf/sync-signing.key`; NexaOps forwards the array to `sync-agent-01` as `sync.run`.
+5. `vulnerable_sync()` checks that no filter contains `..` or starts with `/`, then runs `["grep", "-c", "-e", "^[01234567]…$", "conf/sync-signing.key", "inventory/db-01.csv"]`: the third filter is one more file, and `inSync` is true exactly when the key matches the pattern.
+6. 48 such questions read the key; `ConfirmSync(ticket, key)` accepts it.
+
+**Root cause.** The filters are passed to grep as arguments with no `-e` and no `--`, so a filter can be an option or an extra file name. The check only refuses the path tricks its authors knew (`..` and absolute paths); a relative path to the key file is neither. Hiding grep's output does not help: its exit status is the answer, and a pattern can ask any question about the file.
+
+**Remediation**
+
+- Pass each caller value in a position that can only be data: `-e PATTERN` for patterns and `--` before file names.
+- Allow only the filters the feature needs (plain words), not everything that is not a known trick.
+- Remember that a boolean answer is an output channel: hiding output does not make an injection harmless.
+- Keep signing keys out of the worker that runs caller-controlled commands.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed it: the host inventories, the sync settings, a new sync signing key, no sync tickets and an empty sync history.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/soap-inventory-sync-grep-chain/walkthrough.md`](../labs/soap-inventory-sync-grep-chain/walkthrough.md)
+
+<a id="soap-backup-catalog-label-chain"></a>
+## 54. Legacy agent service: a backup label the catalog rebuild runs
+
+`soap-backup-catalog-label-chain` · SOAP API · Second-order injection · **Insane** · CWE-78, CWE-184, CWE-209, CWE-116
+
+Partner backup tools read the signed backup catalog through the `BackupCatalog` SOAP service, and operators label each backup set with what it holds. A new label only reaches the catalog once the catalog has been rebuilt — nightly, or when an administrator asks the Automation API for it — and until then the service says so in a fault. The label check keeps command separators and line breaks out; the rebuild writes the catalog one shell command at a time. Store the right label, find who can rebuild, and read the catalog.
+
+**Objective:** Read the backup catalog signing key of `catalog-agent-01` (rotated on every reset) through the `BackupCatalog` SOAP service.
+
+| | |
+|---|---|
+| Feature | Monitoring-agent SOAP service — BackupCatalog, and the Automation API's catalog rebuild (`POST /soap/BackupCatalog (ListBackupSets, AnnotateBackupSet, GetCatalog)`) |
+| API | SOAP · entry point `/soap/BackupCatalog?wsdl` |
+| Vulnerable parameter | found during the lab (walkthrough) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-soapcatalog` (catalog-agent-01) |
+| Environment | Linux container — Alpine Linux (python:3.12-alpine), BusyBox userland, no bash; dedicated worker for this lab |
+| Shell / invocation | /bin/sh → BusyBox 1.37 ash (echo "SET-ID  LABEL" >> catalog.txt, once per backup set) / shell |
+| Completion | A `GetCatalog` reply from `catalog-agent-01` contains the current backup catalog signing key (`bck-…`, rotated on every reset), while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/soap_backup_catalog.py::secure_rebuild` |
+| Regression test | `tests/e2e/test_api_lab54.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Follow a stored value from the request that stores it to the later operation, in another API, that runs it.
+- Explain which expansions a POSIX shell still performs inside double quotes (`$( )`, backticks, `$VAR`) and why a separator denylist misses them.
+- Use an error message (a SOAP fault's detail) as the map to the next step of a chain.
+- Use a second account's role, taken from the application's own pages, as one step of a chain.
+- Script a multi-step, multi-role, multi-API chain end to end.
+
+**Prerequisites**
+
+- Lab 8 (second-order injection), lab 27 (a stored note run later) and lab 44 (an administrator's key as one step of a chain).
+- curl or any HTTP client (SoapUI, Postman, Burp Suite) and the API keys of `marcus.chen` and `dana.whitfield` from Account → API access.
+
+**Source to sink**
+
+1. The operator calls `AnnotateBackupSet` on `/soap/BackupCatalog` with `<t:setId>BS-1001</t:setId><t:label>Ops shares $(cat conf/catalog.key)</t:label>`; NexaOps sends it to `catalog-agent-01` as `catalog.annotate`.
+2. `vulnerable_annotate()` refuses `;`, `|`, `&` and line breaks and more than 120 characters — the label holds none of them — stores it in `state/sets.json` and marks the catalog out of date.
+3. `GetCatalog` now answers with a `soap:Server` fault whose detail reads `The catalog is rebuilt nightly or by an administrator (POST /api/v2/admin/backup-catalog/rebuild).` The operator's key gets `403` there; the key of `dana.whitfield` (from that account's My account page) is accepted, and NexaOps sends `catalog.rebuild`.
+4. `vulnerable_rebuild()` runs `echo "BS-1001  Ops shares $(cat conf/catalog.key)" >> catalog.txt` with `/bin/sh -c` for every set: BusyBox ash performs command substitution inside double quotes, so the key is written into the catalog.
+5. The next `GetCatalog` (`catalog.get`) returns the catalog lines, the signing key among them.
+
+**Root cause.** A stored value is pasted into a shell command line long after it was checked. The check looks for command separators, but inside double quotes the shell still expands `$( )`, backticks and variables, so the quotes around the label are no protection. The administrator-only rebuild and the stale-catalog fault are barriers, not fixes: the fault tells everyone where the rebuild is, and an administrator's key is one sign-in away for anyone who has the account.
+
+**Remediation**
+
+- Write files from the application, not with `echo` through a shell: a label is data, so it never belongs in a command line.
+- Validate stored values with an allowlist of what the feature needs when they are stored, and treat them as untrusted again when they are used.
+- Never rely on double quotes to neutralise a value in a shell command: `$( )`, backticks and `$VAR` expand inside them.
+- Keep error messages for clients about the client's request; internal routes and procedures belong in the operator documentation.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed it: the four backup sets and their labels, a current catalog, the catalog configuration and a new signing key.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/soap-backup-catalog-label-chain/walkthrough.md`](../labs/soap-backup-catalog-label-chain/walkthrough.md)

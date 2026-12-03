@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wsdl:definitions name="FirmwareStaging"
+    targetNamespace="urn:nexaops:agent:firmware:v1"
+    xmlns:tns="urn:nexaops:agent:firmware:v1"
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+    xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+
+  <wsdl:documentation>
+    NexaOps Firmware Staging service, version 1 (monitoring-agent integration, SOAP 1.1, document/literal).
+    Appliance firmware images are staged on the firmware agent (fw-agent-01) before a maintenance window.
+    ListImages lists the staged images; GetFirmwareChecksum returns the SHA-256 checksum file of an image
+    (the line "&lt;sha256&gt;  &lt;file name&gt;" that sha256sum -c reads on the appliance).
+    Every request carries a WS-Security UsernameToken in the SOAP header: Username is your NexaOps user name,
+    Password (PasswordText) is your API key from Developers or My account.
+  </wsdl:documentation>
+
+  <wsdl:types>
+    <xsd:schema targetNamespace="urn:nexaops:agent:firmware:v1" elementFormDefault="unqualified">
+      <xsd:complexType name="FirmwareImage">
+        <xsd:sequence>
+          <xsd:element name="fileName" type="xsd:string"/>
+          <xsd:element name="size" type="xsd:int"/>
+          <xsd:element name="sha256" type="xsd:string"/>
+          <xsd:element name="stagedAt" type="xsd:dateTime"/>
+          <xsd:element name="stagedBy" type="xsd:string"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="ArrayOfFirmwareImage">
+        <xsd:sequence>
+          <xsd:element name="item" type="tns:FirmwareImage" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:element name="ListImages">
+        <xsd:complexType><xsd:sequence/></xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="ListImagesResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="images" type="tns:ArrayOfFirmwareImage"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="GetFirmwareChecksum">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="fileName" type="xsd:string">
+              <xsd:annotation><xsd:documentation>The file name of a staged image, as ListImages returns it.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="GetFirmwareChecksumResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="fileName" type="xsd:string"/>
+            <xsd:element name="checksum" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="StageFirmware">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="ticket" type="xsd:string">
+              <xsd:annotation><xsd:documentation>A firmware change ticket (FWT-…).</xsd:documentation></xsd:annotation>
+            </xsd:element>
+            <xsd:element name="fileName" type="xsd:string">
+              <xsd:annotation><xsd:documentation>The image's file name on the appliance, ending in .bin, .img or .fw.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+            <xsd:element name="image" type="xsd:base64Binary">
+              <xsd:annotation><xsd:documentation>The firmware image, up to 1 MB.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="StageFirmwareResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="status" type="xsd:string"/>
+            <xsd:element name="fileName" type="xsd:string"/>
+            <xsd:element name="size" type="xsd:int"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+
+  <wsdl:message name="ListImagesRequest">
+    <wsdl:part name="parameters" element="tns:ListImages"/>
+  </wsdl:message>
+  <wsdl:message name="ListImagesResponse">
+    <wsdl:part name="parameters" element="tns:ListImagesResponse"/>
+  </wsdl:message>
+  <wsdl:message name="GetFirmwareChecksumRequest">
+    <wsdl:part name="parameters" element="tns:GetFirmwareChecksum"/>
+  </wsdl:message>
+  <wsdl:message name="GetFirmwareChecksumResponse">
+    <wsdl:part name="parameters" element="tns:GetFirmwareChecksumResponse"/>
+  </wsdl:message>
+  <wsdl:message name="StageFirmwareRequest">
+    <wsdl:part name="parameters" element="tns:StageFirmware"/>
+  </wsdl:message>
+  <wsdl:message name="StageFirmwareResponse">
+    <wsdl:part name="parameters" element="tns:StageFirmwareResponse"/>
+  </wsdl:message>
+
+  <wsdl:portType name="FirmwareStagingPortType">
+    <wsdl:operation name="ListImages">
+      <wsdl:documentation>Lists the staged firmware images.</wsdl:documentation>
+      <wsdl:input message="tns:ListImagesRequest"/>
+      <wsdl:output message="tns:ListImagesResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="GetFirmwareChecksum">
+      <wsdl:documentation>Returns the SHA-256 checksum file of a staged image.</wsdl:documentation>
+      <wsdl:input message="tns:GetFirmwareChecksumRequest"/>
+      <wsdl:output message="tns:GetFirmwareChecksumResponse"/>
+    </wsdl:operation>
+  </wsdl:portType>
+
+  <wsdl:portType name="FirmwareAdminPortType">
+    <wsdl:operation name="StageFirmware">
+      <wsdl:documentation>Stages a firmware image under its file name and writes its checksum file. Needs a firmware change ticket.</wsdl:documentation>
+      <wsdl:input message="tns:StageFirmwareRequest"/>
+      <wsdl:output message="tns:StageFirmwareResponse"/>
+    </wsdl:operation>
+  </wsdl:portType>
+
+  <wsdl:binding name="FirmwareStagingSoap11" type="tns:FirmwareStagingPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="ListImages">
+      <soap:operation soapAction="urn:nexaops:agent:firmware:v1/ListImages" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="GetFirmwareChecksum">
+      <soap:operation soapAction="urn:nexaops:agent:firmware:v1/GetFirmwareChecksum" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:binding name="FirmwareAdminSoap11" type="tns:FirmwareAdminPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="StageFirmware">
+      <soap:operation soapAction="urn:nexaops:agent:firmware:v1/StageFirmware" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:service name="FirmwareStaging">
+    <wsdl:documentation>NexaOps Firmware Staging service</wsdl:documentation>
+    <wsdl:port name="FirmwareStagingPort" binding="tns:FirmwareStagingSoap11">
+      <soap:address location="{address}"/>
+    </wsdl:port>
+    <wsdl:port name="FirmwareAdminPort" binding="tns:FirmwareAdminSoap11">
+      <soap:address location="{address}"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

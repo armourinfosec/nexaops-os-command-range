@@ -1,0 +1,88 @@
+id: soap-snmp-reach-prefix-rules
+number: 50
+title: "Legacy agent service: a reachability check behind prefix-bound rules"
+category: soap-api
+api: soap
+technique: basic
+techniques: [command-separators, xml-namespaces, namespace-prefixes, waf-rule-set, filter-bypass, quote-splitting, visible-output]
+difficulty: very-hard
+summary: >-
+  Before a device is added to SNMP polling, monitoring tools ask the `SnmpReach` SOAP service whether the SNMP
+  agent can reach it, and the agent's ping output comes back in the reply. A SOAP rule set screens the device
+  and community elements of every request for shell characters — after decoding CDATA sections and character
+  references — and the agent itself refuses spaces and whole command names. The rule set reads the XML as the
+  integration guide writes it, though, and the service reads it as XML.
+objective: >-
+  Make the SNMP agent `snmp-agent-01` execute `whoami` through `CheckReach` and return its output, past the SOAP
+  rule set.
+application:
+  feature: Monitoring-agent SOAP service — SnmpReach
+  entry_point: /soap/SnmpReach?wsdl
+  route: /soap/SnmpReach (CheckReach)
+  method: POST
+  vulnerable_parameter: "host (CheckReach body element, sent under a namespace prefix other than t: or tns:)"
+  other_parameters: ["community", "SOAPAction: urn:nexaops:agent:snmpreach:v1/CheckReach",
+                     "WS-Security UsernameToken (user name + API key)"]
+  account: operator
+execution:
+  agent: agent-soapsnmp
+  agent_hostname: snmp-agent-01
+  environment: "Linux container — Alpine Linux (python:3.12-alpine), BusyBox userland, no bash; dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → BusyBox 1.37 ash (ping -c 1 -W 1 HOST)"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-184, CWE-436, CWE-697]
+learning_objectives:
+  - "Explain XML namespaces: an element is identified by its namespace URI and local name; the prefix is only a local alias the sender chooses."
+  - "Recognise a rule set that matches the raw text of a structured document, and why it and the parser disagree about what an element is."
+  - "Get past a denylist of command names in BusyBox ash with quote splitting (`who''ami`)."
+  - "Explain why validation belongs in the component that uses the value, with an allowlist, and why an argument vector removes the shell."
+prerequisites:
+  - "Lab 23 (WSDL, SOAP envelope, UsernameToken), lab 27 (a note past the XML filter) and lab 1 (command separators)."
+  - "curl or any HTTP client (SoapUI, Postman, Burp Suite) that sends the XML exactly as you write it."
+  - "Your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `snmp-agent-01` records `whoami` running inside an `snmp.reach` operation while the
+    worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it (SNMP targets and agent configuration); the audit log is cleared."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/soap_snmp_reach.py::secure_reach
+  summary: >-
+    The SNMP agent accepts only an IP address or an RFC 1123 host name (full match) and runs
+    `["ping", "-c", "1", "-W", "1", "--", host]` as an argument vector, so no shell ever parses the value — however
+    the request reached it and whatever the rule set missed.
+code:
+  module: soap_snmp_reach
+  vulnerable: vulnerable_reach
+  secure: secure_reach
+source_to_sink:
+  - "The client posts a `CheckReach` body to `/soap/SnmpReach` whose device element is `<x:host xmlns:x=\"urn:nexaops:agent:snmpreach:v1\">127.0.0.1;who''ami</x:host>`."
+  - "The SOAP rule set (rule 933-SNMP) searches the raw body for `<t:host>`, `<tns:host>`, `<t:community>` and `<tns:community>`, decodes CDATA and character references inside them and refuses shell characters. `<x:host>` matches none of its patterns, so the request passes."
+  - "The XML parser resolves `x:` to the service namespace: `Call.text(\"host\")` returns `127.0.0.1;who''ami`, and NexaOps sends it to `snmp-agent-01` as `snmp.reach`."
+  - "`vulnerable_reach()` checks the length (48 at most), whitespace and whole command names: `who''ami` is not the word `whoami`, so it passes."
+  - "It formats `ping -c 1 -W 1 127.0.0.1;who''ami` and runs it with `/bin/sh -c`; BusyBox ash pings, removes the empty quotes and runs `whoami`, whose output is returned with the ping output."
+root_cause: >-
+  Two components read the same request differently. The rule set treats the XML as text and recognises the
+  screened elements by the prefixes the integration guide uses; the service parses it, and for the parser a
+  prefix is any alias bound to the namespace (or no prefix at all with a default namespace). The SNMP agent
+  trusts the rule set, keeps only a denylist, and pastes the value into a shell command line.
+remediation:
+  - "Validate in the SNMP agent, on the value it is about to use, with an allowlist: an IP address or an RFC 1123 host name, full match; a community from the configured list."
+  - "Run ping with an argument vector and `--`; never through a shell."
+  - "If a gateway screens XML, it must parse it (namespace-aware, on the same document the service sees) — never match prefixes in the raw text."
+  - "Treat a rule set in front of an application as defence in depth, not as the validation."
+hints:
+  - "Map the rule set: send a separator in `<t:host>`, then in `<t:community>`, then encoded as `&#59;` or in a CDATA section. Every refusal names its rule and the element it matched."
+  - "The refusal quotes the element exactly as you wrote it — prefix included. What does the XML parser care about: the prefix, or the namespace the prefix stands for?"
+  - "Declare your own prefix for the service namespace on the host element. Then the SNMP agent answers instead — it refuses whole command names, and BusyBox ash ignores an empty pair of quotes."
+regression_test: tests/e2e/test_api_lab50.py
+availability:
+  requires: linux-docker

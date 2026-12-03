@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wsdl:definitions name="PackageVerify"
+    targetNamespace="urn:nexaops:agent:packages:v1"
+    xmlns:tns="urn:nexaops:agent:packages:v1"
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+    xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+
+  <wsdl:documentation>
+    NexaOps Package Verification service, version 1 (monitoring-agent integration, SOAP 1.1, document/literal).
+    Before the agents install a release, VerifyManifest checks that every file listed in the release's package
+    manifest is a Debian package (application/vnd.debian.binary-package). Manifests are kept on the service and
+    uploaded by the release pipeline. ListPackages lists the package files and the manifests.
+    Every request carries a WS-Security UsernameToken in the SOAP header: Username is your NexaOps user name,
+    Password (PasswordText) is your API key from Developers or My account.
+  </wsdl:documentation>
+
+  <wsdl:types>
+    <xsd:schema targetNamespace="urn:nexaops:agent:packages:v1" elementFormDefault="unqualified">
+      <xsd:complexType name="ArrayOfString">
+        <xsd:sequence>
+          <xsd:element name="item" type="xsd:string" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="PackageFile">
+        <xsd:sequence>
+          <xsd:element name="file" type="xsd:string"/>
+          <xsd:element name="size" type="xsd:int"/>
+          <xsd:element name="sha256" type="xsd:string"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="ArrayOfPackageFile">
+        <xsd:sequence>
+          <xsd:element name="item" type="tns:PackageFile" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="Manifest">
+        <xsd:sequence>
+          <xsd:element name="manifestId" type="xsd:string"/>
+          <xsd:element name="name" type="xsd:string"/>
+          <xsd:element name="lines" type="xsd:int"/>
+          <xsd:element name="uploadedBy" type="xsd:string"/>
+          <xsd:element name="uploadedAt" type="xsd:dateTime"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="ArrayOfManifest">
+        <xsd:sequence>
+          <xsd:element name="item" type="tns:Manifest" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:element name="ListPackages">
+        <xsd:complexType><xsd:sequence/></xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="ListPackagesResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="packages" type="tns:ArrayOfPackageFile"/>
+            <xsd:element name="manifests" type="tns:ArrayOfManifest"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="VerifyManifest">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="manifestId" type="xsd:string">
+              <xsd:annotation><xsd:documentation>A manifest id, for example MF-1001.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="VerifyManifestResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="manifestId" type="xsd:string"/>
+            <xsd:element name="name" type="xsd:string"/>
+            <xsd:element name="files" type="tns:ArrayOfString"/>
+            <xsd:element name="results" type="tns:ArrayOfString">
+              <xsd:annotation><xsd:documentation>The checker's answer for the manifest, one line per file.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+            <xsd:element name="verified" type="xsd:boolean"/>
+            <xsd:element name="signingKeyFile" type="xsd:string">
+              <xsd:annotation><xsd:documentation>The key file the verified packages are signed with on the service.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+
+  <wsdl:message name="ListPackagesRequest">
+    <wsdl:part name="parameters" element="tns:ListPackages"/>
+  </wsdl:message>
+  <wsdl:message name="ListPackagesResponse">
+    <wsdl:part name="parameters" element="tns:ListPackagesResponse"/>
+  </wsdl:message>
+  <wsdl:message name="VerifyManifestRequest">
+    <wsdl:part name="parameters" element="tns:VerifyManifest"/>
+  </wsdl:message>
+  <wsdl:message name="VerifyManifestResponse">
+    <wsdl:part name="parameters" element="tns:VerifyManifestResponse"/>
+  </wsdl:message>
+
+  <wsdl:portType name="PackageVerifyPortType">
+    <wsdl:operation name="ListPackages">
+      <wsdl:documentation>Lists the package files and the manifests kept on the service.</wsdl:documentation>
+      <wsdl:input message="tns:ListPackagesRequest"/>
+      <wsdl:output message="tns:ListPackagesResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="VerifyManifest">
+      <wsdl:documentation>Checks that every file of a manifest is a Debian package.</wsdl:documentation>
+      <wsdl:input message="tns:VerifyManifestRequest"/>
+      <wsdl:output message="tns:VerifyManifestResponse"/>
+    </wsdl:operation>
+  </wsdl:portType>
+
+  <wsdl:binding name="PackageVerifySoap11" type="tns:PackageVerifyPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="ListPackages">
+      <soap:operation soapAction="urn:nexaops:agent:packages:v1/ListPackages" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="VerifyManifest">
+      <soap:operation soapAction="urn:nexaops:agent:packages:v1/VerifyManifest" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:service name="PackageVerify">
+    <wsdl:documentation>NexaOps Package Verification service</wsdl:documentation>
+    <wsdl:port name="PackageVerifySoap11" binding="tns:PackageVerifySoap11">
+      <soap:address location="{address}"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

@@ -1,0 +1,87 @@
+id: soap-alert-rule-replyto
+number: 48
+title: "Legacy agent service: an alert rule's WS-Addressing reply address"
+category: soap-api
+api: soap
+technique: second-order
+techniques: [second-order, soap-headers, ws-addressing, stored-value, xml-character-references, newline-separator, denylist-bypass, layered-defences, visible-output]
+difficulty: very-hard
+summary: >-
+  The monitoring agents' `AlertRules` SOAP service creates alert rules — a metric, a threshold, a name — and sends
+  a test notification for a rule on request. Its operation bodies are strictly typed: names, metric names and
+  numbers, nothing else. Where a rule's notifications go was never part of the body. The integration takes it from
+  somewhere else in the request, stores it with the rule, and checks it against a list of characters that the
+  first version of the service considered dangerous. The notifier that reads it later is a bash command line.
+objective: "Make the alerting agent `alerts-agent-01` execute `whoami` while it sends a rule's test notification."
+application:
+  feature: Monitoring-agent SOAP service — AlertRules
+  entry_point: /soap/AlertRules?wsdl
+  route: /soap/AlertRules (CreateRule, TestRule)
+  method: POST
+  vulnerable_parameter: "wsa:ReplyTo/wsa:Address (SOAP header of CreateRule, stored with the rule)"
+  other_parameters: ["CreateRule: name, metric, threshold", "TestRule: ruleId",
+                     "SOAPAction: urn:nexaops:agent:alertrules:v1/<Operation>",
+                     "WS-Security UsernameToken (user name + API key)"]
+  account: operator
+execution:
+  agent: agent-soapalerts
+  agent_hostname: alerts-agent-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "bash -c (GNU bash 5.2): printf '%s\\n' \"Rule …: test notification\" | sh bin/nxo-notify ADDRESS"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-184, CWE-20]
+learning_objectives:
+  - "Read a WSDL past its operation bodies: a `soap:header` part in the binding is an input too, and WS-Addressing's `ReplyTo` is a header a client may set freely."
+  - "Recognise a second-order flow: one operation stores a value without running anything, another one uses it later in a command line."
+  - "Map a character denylist from its refusals, then find a command separator it does not list — a line break, which XML carries as the character reference `&#10;`."
+  - "Explain why a strictly typed body does not make a service safe when other parts of the message reach the same sink."
+  - "Fix it with a whole-value allowlist of real notification addresses and an argument vector, checked again when the stored value is used."
+prerequisites:
+  - "Lab 26 (a SOAP header value that reaches a shell) and lab 27 (a stored note written with XML character references)."
+  - "curl, Python or any HTTP/SOAP client, and your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `alerts-agent-01` records `whoami` running inside a `rules.test` operation (a rule's test
+    notification) while the worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it: the notifier `bin/nxo-notify`, the three seeded rules (AR-101 to AR-103), an empty notification log and an empty audit log."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/soap_alert_rules.py::secure_create
+  summary: >-
+    Accepts only whole addresses of the form `urn:nexaops:notify:<channel>` or a plain `http://host[:port]/path`
+    (letters, digits, `.`, `_`, `~`, `-`, `/`), checks a stored address again before using it, and passes it to the
+    notifier as one argument (`"$1"` of a fixed script) with the message on standard input — no command line is
+    ever built from it.
+code:
+  module: soap_alert_rules
+  vulnerable: vulnerable_create
+  secure: secure_create
+source_to_sink:
+  - "The WSDL's `CreateRule` binding declares a `soap:header` part `wsa:ReplyTo`; its documentation says a rule's notifications go to the ReplyTo address of the request that created it."
+  - "The client sends `CreateRule(name, metric, threshold)` with `<wsa:ReplyTo><wsa:Address>urn:nexaops:notify:ops-oncall&#10;whoami</wsa:Address></wsa:ReplyTo>` in the SOAP header. NexaOps validates the typed body, reads the header and forwards the address to `alerts-agent-01` as `rules.create` (`replyTo`)."
+  - "`vulnerable_create()` checks the address: it starts with `urn:`, contains no space, `;`, `&`, `|`, backtick or `$(` and is under 100 characters. The line break is none of those; the rule is stored (AR-104) with the address as it is."
+  - "`TestRule(AR-104)` → `rules.test` → `vulnerable_test()` runs bash `printf '%s\\n' \"Rule AR-104 (…): test notification\" | sh bin/nxo-notify urn:nexaops:notify:ops-oncall⏎whoami`; bash runs the second line as its own command, and its output comes back in the reply's `output`."
+root_cause: >-
+  A value from the SOAP header — outside the typed body, so outside its validation — is stored with the rule and
+  later pasted into a bash command line. Its only check is a denylist of the separators the developer thought of;
+  a line break separates commands just as well, and XML carries one as `&#10;`. Storing the value first hides the
+  link between the request that sets it and the operation that runs it.
+remediation:
+  - "Validate every input of a message — headers included — against what the value really is (a whole-value allowlist), when it is stored and again when it is used."
+  - "Never build a command line from data: pass the address as an argument (`subprocess.run([...])` or `\"$1\"` of a fixed script) and the message on standard input."
+  - "Denylists of shell characters always miss one; a line break, a tab or a redirection is enough."
+  - "Treat WS-Addressing headers (`ReplyTo`, `FaultTo`, `To`) as attacker-controlled: they are set by the client, not by the service."
+hints:
+  - "The operation bodies are strict. Read the binding in the WSDL, not just the messages: is every input of CreateRule in the body?"
+  - "Create a rule with a reply address of your own, then list the rules and test it. Where does the address show up, and what does the test print?"
+  - "Map which characters the address may not contain. Which separator between two commands is not on the list, and how do you write it inside XML?"
+regression_test: tests/e2e/test_api_lab48.py
+availability:
+  requires: linux-docker

@@ -59,6 +59,14 @@ AGENTS = {
     "apibanner": "Automation API login banner service",
     "apizone": "Automation API DNS zone import",
     "apibundle": "Automation API configuration bundles",
+    "soaprotate": "Monitoring agent service (log rotation)",
+    "soapalerts": "Monitoring agent service (alert rules)",
+    "soapcron": "Monitoring agent service (scheduled checks)",
+    "soapsnmp": "Monitoring agent service (SNMP reachability)",
+    "soapfw": "Monitoring agent service (firmware staging)",
+    "soappkg": "Monitoring agent service (package verification)",
+    "soapsync": "Monitoring agent service (inventory sync)",
+    "soapcatalog": "Monitoring agent service (backup catalog)",
 }
 
 _DEFAULT_OFF = {"win"}

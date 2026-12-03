@@ -407,9 +407,11 @@ that only the last step reveals, and the walkthrough ends with the solution scri
 - **51** file-based + output-redirection · way in: `/soap/FirmwareStaging?wsdl` has a second port
   (`FirmwareAdminPort`) with `StageFirmware`, which the integration guide never mentions.
   1. REST (other API) `POST /api/v2/maintenance/firmware-tickets` → a change ticket. 2. SOAP `StageFirmware(ticket,
-  fileName, image)` → dash `sha256sum staging/{fileName} > staging/{fileName}.sha256`; only "staged" comes back.
-  3. The file name carries `;cat conf/firmware-signing.key>staging/k.sha256;#` (names may contain anything but `/`).
-  4. SOAP `GetFirmwareChecksum(fileName)` returns the `.sha256` file → the signing key.
+  fileName, image)` saves the image under a generated name and builds its checksum file with dash
+  `sha256sum {stored} | sed "s|{stored}|{fileName}|" > "staging/{fileName}.sha256"`; only "staged" comes back.
+  3. The file name (a `.bin`, `.img` or `.fw` suffix, no leading `/`, no `..`) carries
+  `x";cat conf/firmware-signing.key>staging/k.bin.sha256;#.bin`. 4. SOAP `GetFirmwareChecksum("k.bin")` returns
+  that file → the signing key.
 - **52** argument-injection + second-order · way in: `VerifyManifest(manifestId)` faults with "upload manifests
   with PUT /api/v2/packages/manifests/{id}" — a route not in the OpenAPI document.
   1. REST (other API) `PUT /api/v2/packages/manifests/{id}` (text/plain, one package file per line) — stored; lines
@@ -426,7 +428,7 @@ that only the last step reveals, and the walkthrough ends with the solution scri
   administrator (POST /api/v2/admin/backup-catalog/rebuild)" — an admin-only route.
   1. SOAP `AnnotateBackupSet(setId, label)` (operator) — stored; the label refuses `;|&` and line breaks.
   2. Normal pages: sign in as `dana.whitfield` and copy the admin key. 3. REST (other API, admin) rebuild →
-  BusyBox ash `echo "{label}" >> catalog.txt` for every set: `$(cat conf/catalog.key)` expands.
+  BusyBox ash `echo "{setId}  {label}" >> catalog.txt` for every set: `$(cat conf/catalog.key)` expands.
   4. SOAP `GetCatalog()` → the catalog key.
 - **59** basic + second-order · way in: the mutation `importHostFacts` is deprecated and hidden from default
   introspection; `fields(includeDeprecated: true)` shows it.

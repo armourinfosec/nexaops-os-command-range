@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wsdl:definitions name="BackupCatalog"
+    targetNamespace="urn:nexaops:agent:backupcatalog:v1"
+    xmlns:tns="urn:nexaops:agent:backupcatalog:v1"
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+    xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+
+  <wsdl:documentation>
+    NexaOps Backup Catalog service, version 1 (backup-tool integration, SOAP 1.1, document/literal).
+    Partner backup tools read the signed backup catalog with GetCatalog: one line per backup set, with the label
+    operators gave it. AnnotateBackupSet changes a set's label. The catalog is rebuilt from the sets and their
+    labels every night at 05:00, or at once by an administrator; while a new label is waiting for the rebuild,
+    GetCatalog answers with a soap:Server fault saying so.
+    Every request carries a WS-Security UsernameToken in the SOAP header: Username is your NexaOps user name,
+    Password (PasswordText) is your API key from Developers or My account.
+    Elements are namespace-qualified. Example body:
+      &lt;t:AnnotateBackupSet xmlns:t="urn:nexaops:agent:backupcatalog:v1"&gt;
+        &lt;t:setId&gt;BS-1002&lt;/t:setId&gt;&lt;t:label&gt;PostgreSQL dumps (ask the DBA team)&lt;/t:label&gt;
+      &lt;/t:AnnotateBackupSet&gt;
+  </wsdl:documentation>
+
+  <wsdl:types>
+    <xsd:schema targetNamespace="urn:nexaops:agent:backupcatalog:v1" elementFormDefault="qualified">
+      <xsd:complexType name="BackupSet">
+        <xsd:sequence>
+          <xsd:element name="id" type="xsd:string"/>
+          <xsd:element name="name" type="xsd:string"/>
+          <xsd:element name="schedule" type="xsd:string"/>
+          <xsd:element name="retention" type="xsd:string"/>
+          <xsd:element name="label" type="xsd:string"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="ArrayOfBackupSet">
+        <xsd:sequence>
+          <xsd:element name="item" type="tns:BackupSet" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="ArrayOfString">
+        <xsd:sequence>
+          <xsd:element name="item" type="xsd:string" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:element name="ListBackupSets">
+        <xsd:complexType><xsd:sequence/></xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="ListBackupSetsResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="agent" type="xsd:string"/>
+            <xsd:element name="sets" type="tns:ArrayOfBackupSet"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="AnnotateBackupSet">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="setId" type="xsd:string">
+              <xsd:annotation><xsd:documentation>A backup set id from ListBackupSets, for example BS-1002.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+            <xsd:element name="label" type="xsd:string">
+              <xsd:annotation><xsd:documentation>What the set holds and who to ask, up to 120 characters on one line.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="AnnotateBackupSetResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="set" type="tns:BackupSet"/>
+            <xsd:element name="labelledBy" type="xsd:string"/>
+            <xsd:element name="catalogStale" type="xsd:boolean">
+              <xsd:annotation><xsd:documentation>true until the catalog has been rebuilt with the new label.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="GetCatalog">
+        <xsd:complexType><xsd:sequence/></xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="GetCatalogResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="agent" type="xsd:string"/>
+            <xsd:element name="lines" type="tns:ArrayOfString">
+              <xsd:annotation><xsd:documentation>The catalog, one line per item: a header, then each set id and its label.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+
+  <wsdl:message name="ListBackupSetsRequest">
+    <wsdl:part name="parameters" element="tns:ListBackupSets"/>
+  </wsdl:message>
+  <wsdl:message name="ListBackupSetsResponse">
+    <wsdl:part name="parameters" element="tns:ListBackupSetsResponse"/>
+  </wsdl:message>
+  <wsdl:message name="AnnotateBackupSetRequest">
+    <wsdl:part name="parameters" element="tns:AnnotateBackupSet"/>
+  </wsdl:message>
+  <wsdl:message name="AnnotateBackupSetResponse">
+    <wsdl:part name="parameters" element="tns:AnnotateBackupSetResponse"/>
+  </wsdl:message>
+  <wsdl:message name="GetCatalogRequest">
+    <wsdl:part name="parameters" element="tns:GetCatalog"/>
+  </wsdl:message>
+  <wsdl:message name="GetCatalogResponse">
+    <wsdl:part name="parameters" element="tns:GetCatalogResponse"/>
+  </wsdl:message>
+
+  <wsdl:portType name="BackupCatalogPortType">
+    <wsdl:operation name="ListBackupSets">
+      <wsdl:documentation>Lists the backup sets with their schedules, retention and labels.</wsdl:documentation>
+      <wsdl:input message="tns:ListBackupSetsRequest"/>
+      <wsdl:output message="tns:ListBackupSetsResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="AnnotateBackupSet">
+      <wsdl:documentation>Changes a backup set's label. The catalog shows it after the next rebuild.</wsdl:documentation>
+      <wsdl:input message="tns:AnnotateBackupSetRequest"/>
+      <wsdl:output message="tns:AnnotateBackupSetResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="GetCatalog">
+      <wsdl:documentation>Returns the current backup catalog (a soap:Server fault while it is out of date).</wsdl:documentation>
+      <wsdl:input message="tns:GetCatalogRequest"/>
+      <wsdl:output message="tns:GetCatalogResponse"/>
+    </wsdl:operation>
+  </wsdl:portType>
+
+  <wsdl:binding name="BackupCatalogSoap11" type="tns:BackupCatalogPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="ListBackupSets">
+      <soap:operation soapAction="urn:nexaops:agent:backupcatalog:v1/ListBackupSets" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="AnnotateBackupSet">
+      <soap:operation soapAction="urn:nexaops:agent:backupcatalog:v1/AnnotateBackupSet" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="GetCatalog">
+      <soap:operation soapAction="urn:nexaops:agent:backupcatalog:v1/GetCatalog" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:service name="BackupCatalog">
+    <wsdl:documentation>NexaOps Backup Catalog service</wsdl:documentation>
+    <wsdl:port name="BackupCatalogSoap11" binding="tns:BackupCatalogSoap11">
+      <soap:address location="{address}"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

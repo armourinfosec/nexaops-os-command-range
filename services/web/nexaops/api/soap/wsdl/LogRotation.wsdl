@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wsdl:definitions name="LogRotation"
+    targetNamespace="urn:nexaops:agent:logrotation:v1"
+    xmlns:tns="urn:nexaops:agent:logrotation:v1"
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+    xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+
+  <wsdl:documentation>
+    NexaOps Log Rotation service, version 1 (monitoring-agent integration, SOAP 1.1, document/literal).
+    Log management tools rotate an agent's logs into its archive folder (logName.suffix) and fetch the archived
+    copies. The agent keeps 14 archived copies of each log.
+    Every request carries a WS-Security UsernameToken in the SOAP header: Username is your NexaOps user name,
+    Password (PasswordText) is your API key from Developers or My account.
+    Requests pass the XML threat protection rule set before they are processed (rule 932-SHELL: shell
+    metacharacters in element values; rule 941-ENC: numeric character references). A refused request gets a
+    soap:Client fault naming the rule.
+  </wsdl:documentation>
+
+  <wsdl:types>
+    <xsd:schema targetNamespace="urn:nexaops:agent:logrotation:v1" elementFormDefault="unqualified">
+      <xsd:complexType name="LogFile">
+        <xsd:sequence>
+          <xsd:element name="name" type="xsd:string"/>
+          <xsd:element name="size" type="xsd:int"/>
+        </xsd:sequence>
+      </xsd:complexType>
+      <xsd:complexType name="ArrayOfLogFile">
+        <xsd:sequence>
+          <xsd:element name="item" type="tns:LogFile" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:element name="ListLogs">
+        <xsd:complexType><xsd:sequence/></xsd:complexType>
+      </xsd:element>
+      <xsd:element name="ListLogsResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="agent" type="xsd:string"/>
+            <xsd:element name="logs" type="tns:ArrayOfLogFile"/>
+            <xsd:element name="archived" type="tns:ArrayOfLogFile"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="RotateLog">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="logName" type="xsd:string">
+              <xsd:annotation><xsd:documentation>One of the logs ListLogs names.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+            <xsd:element name="suffix" type="xsd:string">
+              <xsd:annotation><xsd:documentation>Suffix of the archived copy: a date (2026-12-03) or a sequence number (20261203). Up to 80 characters.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="RotateLogResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="logName" type="xsd:string"/>
+            <xsd:element name="archivedAs" type="xsd:string"/>
+            <xsd:element name="status" type="xsd:string">
+              <xsd:annotation><xsd:documentation>rotated or failed.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+            <xsd:element name="size" type="xsd:int"/>
+            <xsd:element name="agent" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="FetchArchivedLog">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="name" type="xsd:string">
+              <xsd:annotation><xsd:documentation>A file in the archive folder (ListLogs returns them).</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="FetchArchivedLogResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="name" type="xsd:string"/>
+            <xsd:element name="size" type="xsd:int"/>
+            <xsd:element name="content" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+
+  <wsdl:message name="ListLogsRequest">
+    <wsdl:part name="parameters" element="tns:ListLogs"/>
+  </wsdl:message>
+  <wsdl:message name="ListLogsResponse">
+    <wsdl:part name="parameters" element="tns:ListLogsResponse"/>
+  </wsdl:message>
+  <wsdl:message name="RotateLogRequest">
+    <wsdl:part name="parameters" element="tns:RotateLog"/>
+  </wsdl:message>
+  <wsdl:message name="RotateLogResponse">
+    <wsdl:part name="parameters" element="tns:RotateLogResponse"/>
+  </wsdl:message>
+  <wsdl:message name="FetchArchivedLogRequest">
+    <wsdl:part name="parameters" element="tns:FetchArchivedLog"/>
+  </wsdl:message>
+  <wsdl:message name="FetchArchivedLogResponse">
+    <wsdl:part name="parameters" element="tns:FetchArchivedLogResponse"/>
+  </wsdl:message>
+
+  <wsdl:portType name="LogRotationPortType">
+    <wsdl:operation name="ListLogs">
+      <wsdl:documentation>Names the agent's logs and the archived copies, with their sizes.</wsdl:documentation>
+      <wsdl:input message="tns:ListLogsRequest"/>
+      <wsdl:output message="tns:ListLogsResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="RotateLog">
+      <wsdl:documentation>Copies a log into the archive folder as logName.suffix. Returns whether the copy succeeded.</wsdl:documentation>
+      <wsdl:input message="tns:RotateLogRequest"/>
+      <wsdl:output message="tns:RotateLogResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="FetchArchivedLog">
+      <wsdl:documentation>Returns a file from the archive folder.</wsdl:documentation>
+      <wsdl:input message="tns:FetchArchivedLogRequest"/>
+      <wsdl:output message="tns:FetchArchivedLogResponse"/>
+    </wsdl:operation>
+  </wsdl:portType>
+
+  <wsdl:binding name="LogRotationSoap11" type="tns:LogRotationPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="ListLogs">
+      <soap:operation soapAction="urn:nexaops:agent:logrotation:v1/ListLogs" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="RotateLog">
+      <soap:operation soapAction="urn:nexaops:agent:logrotation:v1/RotateLog" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="FetchArchivedLog">
+      <soap:operation soapAction="urn:nexaops:agent:logrotation:v1/FetchArchivedLog" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:service name="LogRotation">
+    <wsdl:documentation>NexaOps Log Rotation service</wsdl:documentation>
+    <wsdl:port name="LogRotationSoap11" binding="tns:LogRotationSoap11">
+      <soap:address location="{address}"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

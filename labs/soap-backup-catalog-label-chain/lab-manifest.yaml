@@ -1,0 +1,90 @@
+id: soap-backup-catalog-label-chain
+number: 54
+title: "Legacy agent service: a backup label the catalog rebuild runs"
+category: soap-api
+api: soap
+technique: second-order
+techniques: [second-order, stored-input, command-substitution, double-quoted-strings, fault-disclosure, role-switch, chained-apis, busybox-ash]
+difficulty: insane
+summary: >-
+  Partner backup tools read the signed backup catalog through the `BackupCatalog` SOAP service, and operators
+  label each backup set with what it holds. A new label only reaches the catalog once the catalog has been
+  rebuilt — nightly, or when an administrator asks the Automation API for it — and until then the service says
+  so in a fault. The label check keeps command separators and line breaks out; the rebuild writes the catalog
+  one shell command at a time. Store the right label, find who can rebuild, and read the catalog.
+objective: >-
+  Read the backup catalog signing key of `catalog-agent-01` (rotated on every reset) through the `BackupCatalog`
+  SOAP service.
+application:
+  feature: Monitoring-agent SOAP service — BackupCatalog, and the Automation API's catalog rebuild
+  entry_point: /soap/BackupCatalog?wsdl
+  route: /soap/BackupCatalog (ListBackupSets, AnnotateBackupSet, GetCatalog)
+  method: POST
+  vulnerable_parameter: "label (AnnotateBackupSet body element, run later by the catalog rebuild)"
+  other_parameters: ["setId", "POST /api/v2/admin/backup-catalog/rebuild (administrators)",
+                     "an administrator's API key (My account)", "SOAPAction: urn:nexaops:agent:backupcatalog:v1/AnnotateBackupSet",
+                     "WS-Security UsernameToken (user name + API key)"]
+  account: operator
+execution:
+  agent: agent-soapcatalog
+  agent_hostname: catalog-agent-01
+  environment: "Linux container — Alpine Linux (python:3.12-alpine), BusyBox userland, no bash; dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → BusyBox 1.37 ash (echo \"SET-ID  LABEL\" >> catalog.txt, once per backup set)"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-184, CWE-209, CWE-116]
+learning_objectives:
+  - "Follow a stored value from the request that stores it to the later operation, in another API, that runs it."
+  - "Explain which expansions a POSIX shell still performs inside double quotes (`$( )`, backticks, `$VAR`) and why a separator denylist misses them."
+  - "Use an error message (a SOAP fault's detail) as the map to the next step of a chain."
+  - "Use a second account's role, taken from the application's own pages, as one step of a chain."
+  - "Script a multi-step, multi-role, multi-API chain end to end."
+prerequisites:
+  - "Lab 8 (second-order injection), lab 27 (a stored note run later) and lab 44 (an administrator's key as one step of a chain)."
+  - "curl or any HTTP client (SoapUI, Postman, Burp Suite) and the API keys of `marcus.chen` and `dana.whitfield` from Account → API access."
+completion:
+  type: returned-value
+  condition: >-
+    A `GetCatalog` reply from `catalog-agent-01` contains the current backup catalog signing key (`bck-…`,
+    rotated on every reset), while the worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it: the four backup sets and their labels, a current catalog, the catalog configuration and a new signing key."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/soap_backup_catalog.py::secure_rebuild
+  summary: >-
+    The agent writes the catalog itself, in Python: a label is a line of text in a file, never part of a command
+    line. Labels are accepted only from an allowlist (letters, digits, spaces and `. , : ( ) / @ + _ -`, up to 120
+    characters), so no `$`, quote or backtick is stored either.
+code:
+  module: soap_backup_catalog
+  vulnerable: vulnerable_rebuild
+  secure: secure_rebuild
+source_to_sink:
+  - "The operator calls `AnnotateBackupSet` on `/soap/BackupCatalog` with `<t:setId>BS-1001</t:setId><t:label>Ops shares $(cat conf/catalog.key)</t:label>`; NexaOps sends it to `catalog-agent-01` as `catalog.annotate`."
+  - "`vulnerable_annotate()` refuses `;`, `|`, `&` and line breaks and more than 120 characters — the label holds none of them — stores it in `state/sets.json` and marks the catalog out of date."
+  - "`GetCatalog` now answers with a `soap:Server` fault whose detail reads `The catalog is rebuilt nightly or by an administrator (POST /api/v2/admin/backup-catalog/rebuild).` The operator's key gets `403` there; the key of `dana.whitfield` (from that account's My account page) is accepted, and NexaOps sends `catalog.rebuild`."
+  - "`vulnerable_rebuild()` runs `echo \"BS-1001  Ops shares $(cat conf/catalog.key)\" >> catalog.txt` with `/bin/sh -c` for every set: BusyBox ash performs command substitution inside double quotes, so the key is written into the catalog."
+  - "The next `GetCatalog` (`catalog.get`) returns the catalog lines, the signing key among them."
+root_cause: >-
+  A stored value is pasted into a shell command line long after it was checked. The check looks for command
+  separators, but inside double quotes the shell still expands `$( )`, backticks and variables, so the quotes
+  around the label are no protection. The administrator-only rebuild and the stale-catalog fault are barriers,
+  not fixes: the fault tells everyone where the rebuild is, and an administrator's key is one sign-in away for
+  anyone who has the account.
+remediation:
+  - "Write files from the application, not with `echo` through a shell: a label is data, so it never belongs in a command line."
+  - "Validate stored values with an allowlist of what the feature needs when they are stored, and treat them as untrusted again when they are used."
+  - "Never rely on double quotes to neutralise a value in a shell command: `$( )`, backticks and `$VAR` expand inside them."
+  - "Keep error messages for clients about the client's request; internal routes and procedures belong in the operator documentation."
+hints:
+  - "Label a set, then read the catalog. What does the fault's detail tell you — and who can do what it says?"
+  - "The label check refuses separators and line breaks. Which shell syntax runs a command without any of them, even between double quotes?"
+  - "The catalog is rebuilt one `echo` per backup set. Store `$(ls conf)` first, rebuild with the administrator's key from My account, and read the catalog as the operator."
+regression_test: tests/e2e/test_api_lab54.py
+availability:
+  requires: linux-docker

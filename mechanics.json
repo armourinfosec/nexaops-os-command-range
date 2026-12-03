@@ -4,14 +4,14 @@
   {
    "name": "labs total",
    "group": "labs",
-   "value": 46,
+   "value": 54,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml"
   },
   {
    "name": "labs runnable on a Linux Docker host",
    "group": "labs",
-   "value": 45,
+   "value": 53,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (availability.requires)"
   },
@@ -74,7 +74,7 @@
   {
    "name": "SOAP API labs",
    "group": "labs",
-   "value": 8,
+   "value": 16,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (category, api)"
   },
@@ -88,49 +88,49 @@
   {
    "name": "API labs teaching basic",
    "group": "labs",
-   "value": 5,
+   "value": 6,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching blind",
    "group": "labs",
-   "value": 6,
+   "value": 7,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching output redirection",
    "group": "labs",
-   "value": 3,
+   "value": 4,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching file-based",
    "group": "labs",
-   "value": 5,
+   "value": 6,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching argument injection",
    "group": "labs",
-   "value": 5,
+   "value": 6,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching second-order",
    "group": "labs",
-   "value": 5,
+   "value": 7,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching environment-specific",
    "group": "labs",
-   "value": 4,
+   "value": 5,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
@@ -158,14 +158,14 @@
   {
    "name": "very hard labs",
    "group": "labs",
-   "value": 4,
+   "value": 8,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (difficulty)"
   },
   {
    "name": "insane labs",
    "group": "labs",
-   "value": 4,
+   "value": 8,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (difficulty)"
   },
@@ -649,14 +649,14 @@
   {
    "name": "agent regression tests passing",
    "group": "tests",
-   "value": 447,
+   "value": 521,
    "unit": "tests",
    "source": "services/agent/tests (99 Debian + 18 Alpine runs; the Windows-only test is deselected on Linux, not skipped)"
   },
   {
    "name": "NexaOps application tests passing",
    "group": "tests",
-   "value": 206,
+   "value": 276,
    "unit": "tests",
    "source": "services/web/tests"
   },
@@ -670,7 +670,7 @@
   {
    "name": "end-to-end tests passing",
    "group": "tests",
-   "value": 108,
+   "value": 116,
    "unit": "tests",
    "source": "tests/e2e (65) + tests/e2e/restart (2)"
   },
@@ -833,8 +833,82 @@
   {
    "name": "Very Hard / Insane solution scripts",
    "group": "very hard and insane labs",
-   "value": "Python standard library only, run end to end by tests/e2e/test_api_lab39-46.py",
+   "value": "Python standard library only, run end to end by tests/e2e/test_api_lab39-54.py",
    "source": "labs/<id>/solve.py"
+  },
+  {
+   "name": "lab 47 rotation value length",
+   "group": "very hard and insane labs",
+   "value": 80,
+   "unit": "characters",
+   "source": "services/agent/nexaops_agent/labs/soap_log_rotation.py (MAX_VALUE)"
+  },
+  {
+   "name": "lab 48 WS-Addressing reply address length",
+   "group": "very hard and insane labs",
+   "value": 100,
+   "unit": "characters",
+   "source": "services/agent/nexaops_agent/labs/soap_alert_rules.py (MAX_ADDRESS)"
+  },
+  {
+   "name": "lab 48 alert rules kept",
+   "group": "very hard and insane labs",
+   "value": 40,
+   "unit": "rules",
+   "source": "services/agent/nexaops_agent/labs/soap_alert_rules.py (MAX_RULES)"
+  },
+  {
+   "name": "lab 49 schedule comment length",
+   "group": "very hard and insane labs",
+   "value": 120,
+   "unit": "characters",
+   "source": "services/agent/nexaops_agent/labs/soap_agent_schedules.py (MAX_COMMENT)"
+  },
+  {
+   "name": "lab 50 reachability host length",
+   "group": "very hard and insane labs",
+   "value": 48,
+   "unit": "characters",
+   "source": "services/agent/nexaops_agent/labs/soap_snmp_reach.py (MAX_HOST)"
+  },
+  {
+   "name": "lab 51 firmware ticket lifetime",
+   "group": "very hard and insane labs",
+   "value": 1800,
+   "unit": "seconds",
+   "source": "services/agent/nexaops_agent/labs/soap_firmware_stage.py (TICKET_TTL_S)"
+  },
+  {
+   "name": "lab 51 firmware image size / file name length",
+   "group": "very hard and insane labs",
+   "value": "1 MB / 120 characters",
+   "source": "services/agent/nexaops_agent/labs/soap_firmware_stage.py (MAX_IMAGE, MAX_NAME)"
+  },
+  {
+   "name": "lab 52 manifest lines / line length",
+   "group": "very hard and insane labs",
+   "value": "20 / 200 characters",
+   "source": "services/agent/nexaops_agent/labs/soap_package_verify.py (MAX_LINES, MAX_LINE)"
+  },
+  {
+   "name": "lab 53 sync ticket lifetime",
+   "group": "very hard and insane labs",
+   "value": 900,
+   "unit": "seconds",
+   "source": "services/agent/nexaops_agent/labs/soap_inventory_sync.py (TICKET_TTL_S)"
+  },
+  {
+   "name": "lab 53 filters per sync / filter length",
+   "group": "very hard and insane labs",
+   "value": "8 / 128 characters",
+   "source": "services/agent/nexaops_agent/labs/soap_inventory_sync.py (MAX_FILTERS, MAX_FILTER)"
+  },
+  {
+   "name": "lab 54 backup set label length",
+   "group": "very hard and insane labs",
+   "value": 120,
+   "unit": "characters",
+   "source": "services/agent/nexaops_agent/labs/soap_backup_catalog.py (MAX_LABEL)"
   }
  ]
 }

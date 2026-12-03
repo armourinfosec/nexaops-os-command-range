@@ -1,0 +1,89 @@
+id: soap-inventory-sync-grep-chain
+number: 53
+title: "Legacy agent service: an inventory sync that only says in sync"
+category: soap-api
+api: soap
+technique: blind
+techniques: [legacy-soap-wsdl, graphql-introspection, hidden-field, soap-arrays, argument-vector, extra-operand, boolean-oracle, scripted-extraction]
+difficulty: insane
+summary: >-
+  The monitoring agents ask the legacy `InventorySync` SOAP service whether a host's package and service inventory
+  matches what they expect. The only answer is `inSync`, true or false. Every sync needs a ticket for the host,
+  and the SOAP service does not issue them. The check runs a program directly, with no shell in between. The
+  agent's sync signature is kept in a key file on the agent and never returned; NexaOps can only tell you whether
+  a signature you give it is the right one.
+objective: >-
+  Recover the sync signing key of `sync-agent-01` and have `ConfirmSync` accept it.
+application:
+  feature: Monitoring-agent SOAP service — InventorySync (with the ops console's sync tickets)
+  entry_point: /soap/InventorySync?wsdl
+  route: /soap/InventorySync (SyncInventory)
+  method: POST
+  vulnerable_parameter: "the items of the filters array (SyncInventory body element)"
+  other_parameters: ["ticket (from GraphQL host(name) { syncTicket })", "ConfirmSync (ticket, signature)",
+                     "SOAPAction: urn:nexaops:agent:inventory:v1/SyncInventory",
+                     "WS-Security UsernameToken (user name + API key)", "Authorization: Bearer <API key> (GraphQL)"]
+  account: operator
+execution:
+  agent: agent-soapsync
+  agent_hostname: sync-agent-01
+  environment: "Linux container — Debian 13 (python:3.12-slim) with GNU grep 3.11, dedicated worker for this lab"
+  operating_system: linux
+  shell: "none — execve() argument vector (grep -c FILTER… inventory/HOST.csv)"
+  invocation: argv
+cwe:
+  primary: CWE-78
+  related: [CWE-88, CWE-203]
+learning_objectives:
+  - "Follow a SOAP fault to a second API, and find a GraphQL field the console never asks for through introspection."
+  - "Send an array parameter in SOAP and see how each item becomes an argument of a program."
+  - "Recognise that an argument vector still lets a caller add operands: a filter after the pattern is one more file for grep to read."
+  - "Turn a true/false answer into a question about a file on the worker, and script a binary search (four questions per hexadecimal character)."
+  - "Fix it with an allowlist, `-e` before every pattern and `--` before the one file grep may read."
+prerequisites:
+  - "Lab 45 or 22 (blind answers read with a script), lab 28 (SOAP arrays) and lab 31 (GraphQL introspection)."
+  - "Python 3 or any scripting language, and your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: returned-value
+  condition: >-
+    `ConfirmSync` is called with the sync signing key of `sync-agent-01` — 12 hexadecimal characters, rotated on
+    every reset and never returned by NexaOps — while the worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it: the host inventories, the sync settings, a new sync signing key, no sync tickets and an empty sync history."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/soap_inventory_sync.py::secure_sync
+  summary: >-
+    Accepts a filter only when it is a plain word (letters, digits, `._-`, at most 64 characters), passes each one
+    after `-e` so it is always a pattern, and puts `--` before the inventory file, so grep reads that file and no
+    other.
+code:
+  module: soap_inventory_sync
+  vulnerable: vulnerable_sync
+  secure: secure_sync
+source_to_sink:
+  - "SOAP `InventorySync.SyncInventory` without a ticket faults: \"A valid sync ticket is required; the ops console issues sync tickets per host.\" The WSDL says the same."
+  - "GraphQL introspection of `Host` shows `syncTicket`; `{ host(name: \"db-01\") { syncTicket { ticket } } }` calls `sync.ticket` on `sync-agent-01` and returns `IST-…` (15 minutes, one host)."
+  - "`ConfirmSync` with a wrong signature faults and names the key file: `conf/sync-signing.key`."
+  - "The client sends `SyncInventory` with the ticket and the filters `-e`, `^[01234567][0-9a-f]…[0-9a-f]$` (12 positions) and `conf/sync-signing.key`; NexaOps forwards the array to `sync-agent-01` as `sync.run`."
+  - "`vulnerable_sync()` checks that no filter contains `..` or starts with `/`, then runs `[\"grep\", \"-c\", \"-e\", \"^[01234567]…$\", \"conf/sync-signing.key\", \"inventory/db-01.csv\"]`: the third filter is one more file, and `inSync` is true exactly when the key matches the pattern."
+  - "48 such questions read the key; `ConfirmSync(ticket, key)` accepts it."
+root_cause: >-
+  The filters are passed to grep as arguments with no `-e` and no `--`, so a filter can be an option or an extra
+  file name. The check only refuses the path tricks its authors knew (`..` and absolute paths); a relative path to
+  the key file is neither. Hiding grep's output does not help: its exit status is the answer, and a pattern can ask
+  any question about the file.
+remediation:
+  - "Pass each caller value in a position that can only be data: `-e PATTERN` for patterns and `--` before file names."
+  - "Allow only the filters the feature needs (plain words), not everything that is not a known trick."
+  - "Remember that a boolean answer is an output channel: hiding output does not make an injection harmless."
+  - "Keep signing keys out of the worker that runs caller-controlled commands."
+hints:
+  - "The SOAP service does not issue sync tickets. Which other API does its fault mean, and what does that API's schema show on a host?"
+  - "Filters are sent as an array. How does grep read an argument after its pattern — and what does `ConfirmSync` tell you about where the signature is kept?"
+  - "Make one filter the pattern (`-e`, then an anchored pattern such as `^[01234567]` followed by eleven `[0-9a-f]` and `$`) and another the key file: `inSync` answers whether the key matches. Script 48 questions and confirm the key."
+regression_test: tests/e2e/test_api_lab53.py
+availability:
+  requires: linux-docker

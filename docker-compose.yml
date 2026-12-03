@@ -77,6 +77,14 @@ x-agent-urls: &agent-urls
   AGENT_APIBANNER_URL: http://agent-apibanner:8700
   AGENT_APIZONE_URL: http://agent-apizone:8700
   AGENT_APIBUNDLE_URL: http://agent-apibundle:8700
+  AGENT_SOAPROTATE_URL: http://agent-soaprotate:8700
+  AGENT_SOAPALERTS_URL: http://agent-soapalerts:8700
+  AGENT_SOAPCRON_URL: http://agent-soapcron:8700
+  AGENT_SOAPSNMP_URL: http://agent-soapsnmp:8700
+  AGENT_SOAPFW_URL: http://agent-soapfw:8700
+  AGENT_SOAPPKG_URL: http://agent-soappkg:8700
+  AGENT_SOAPSYNC_URL: http://agent-soapsync:8700
+  AGENT_SOAPCATALOG_URL: http://agent-soapcatalog:8700
 
 # One isolated execution environment per lab.
 x-agent: &agent
@@ -484,6 +492,53 @@ services:
     hostname: bundle-api-01
     environment: { <<: *tokens, LAB_MODULE: api_config_bundles, AGENT_NAME: bundle-api-01 }
 
+  # Very Hard and Insane API labs: SOAP
+  agent-soaprotate: # lab 47 soap-log-rotation-xml-encoding     (dash)
+    <<: *agent
+    hostname: rotate-agent-01
+    environment: { <<: *tokens, LAB_MODULE: soap_log_rotation, AGENT_NAME: rotate-agent-01 }
+
+  agent-soapalerts: # lab 48 soap-alert-rule-replyto            (bash)
+    <<: *agent
+    hostname: alerts-agent-01
+    environment: { <<: *tokens, LAB_MODULE: soap_alert_rules, AGENT_NAME: alerts-agent-01 }
+
+  agent-soapcron:   # lab 49 soap-schedule-comment-dash-echo    (dash)
+    <<: *agent
+    hostname: cron-agent-01
+    environment: { <<: *tokens, LAB_MODULE: soap_agent_schedules, AGENT_NAME: cron-agent-01 }
+
+  agent-soapsnmp:   # lab 50 soap-snmp-reach-prefix-rules       (BusyBox ash)
+    <<: *agent
+    build: { context: ., dockerfile: services/agent/Dockerfile.alpine, network: "${BUILD_NETWORK:-host}" }
+    image: nexaops-osci-lab/agent-alpine:1.0
+    pull_policy: missing
+    hostname: snmp-agent-01
+    environment: { <<: *tokens, LAB_MODULE: soap_snmp_reach, AGENT_NAME: snmp-agent-01 }
+
+  agent-soapfw:     # lab 51 soap-firmware-stage-filename-chain (dash)
+    <<: *agent
+    hostname: fw-agent-01
+    environment: { <<: *tokens, LAB_MODULE: soap_firmware_stage, AGENT_NAME: fw-agent-01 }
+
+  agent-soappkg:    # lab 52 soap-package-manifest-file-chain   (argv: file)
+    <<: *agent
+    hostname: pkg-agent-01
+    environment: { <<: *tokens, LAB_MODULE: soap_package_verify, AGENT_NAME: pkg-agent-01 }
+
+  agent-soapsync:   # lab 53 soap-inventory-sync-grep-chain     (argv: grep)
+    <<: *agent
+    hostname: sync-agent-01
+    environment: { <<: *tokens, LAB_MODULE: soap_inventory_sync, AGENT_NAME: sync-agent-01 }
+
+  agent-soapcatalog: # lab 54 soap-backup-catalog-label-chain   (BusyBox ash)
+    <<: *agent
+    build: { context: ., dockerfile: services/agent/Dockerfile.alpine, network: "${BUILD_NETWORK:-host}" }
+    image: nexaops-osci-lab/agent-alpine:1.0
+    pull_policy: missing
+    hostname: catalog-agent-01
+    environment: { <<: *tokens, LAB_MODULE: soap_backup_catalog, AGENT_NAME: catalog-agent-01 }
+
   # ------------------------------------------------------------------ tests (profile "test")
   agent-tests:
     <<: *agent
@@ -499,7 +554,8 @@ services:
               "/opt/nexaops/tests",
               "--ignore=/opt/nexaops/tests/test_lab_edge.py", "--ignore=/opt/nexaops/tests/test_api_file_ingest.py",
               "--ignore=/opt/nexaops/tests/test_api_soap_history.py", "--ignore=/opt/nexaops/tests/test_api_gql_export.py",
-              "--ignore=/opt/nexaops/tests/test_api_metrics_push.py", "--ignore=/opt/nexaops/tests/test_api_zone_import.py"]
+              "--ignore=/opt/nexaops/tests/test_api_metrics_push.py", "--ignore=/opt/nexaops/tests/test_api_zone_import.py",
+              "--ignore=/opt/nexaops/tests/test_api_soap_snmp_reach.py", "--ignore=/opt/nexaops/tests/test_api_soap_backup_catalog.py"]
     environment: { <<: *tokens, AGENT_NAME: agent-tests, FLEET_HOST: web-01.nexaops.internal }
 
   agent-tests-alpine:
@@ -516,7 +572,8 @@ services:
               "/opt/nexaops/tests/test_framework.py", "/opt/nexaops/tests/test_lab_edge.py",
               "/opt/nexaops/tests/test_api_file_ingest.py", "/opt/nexaops/tests/test_api_soap_history.py",
               "/opt/nexaops/tests/test_api_gql_export.py",
-              "/opt/nexaops/tests/test_api_metrics_push.py", "/opt/nexaops/tests/test_api_zone_import.py"]
+              "/opt/nexaops/tests/test_api_metrics_push.py", "/opt/nexaops/tests/test_api_zone_import.py",
+              "/opt/nexaops/tests/test_api_soap_snmp_reach.py", "/opt/nexaops/tests/test_api_soap_backup_catalog.py"]
     environment: { <<: *tokens, AGENT_NAME: agent-tests-alpine, FLEET_HOST: web-01.nexaops.internal }
 
   e2e:

@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wsdl:definitions name="InventorySync"
+    targetNamespace="urn:nexaops:agent:inventory:v1"
+    xmlns:tns="urn:nexaops:agent:inventory:v1"
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+    xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+
+  <wsdl:documentation>
+    NexaOps Inventory Sync service, version 1 (monitoring-agent integration, SOAP 1.1, document/literal).
+    SyncInventory looks for the given filters in a host's package and service inventory and answers inSync true
+    when the inventory has a matching entry. ConfirmSync closes a sync with the agent's sync signature.
+    Every call needs a sync ticket for the host. Sync tickets are issued per host by the ops console and are valid
+    for 15 minutes.
+    Every request carries a WS-Security UsernameToken in the SOAP header: Username is your NexaOps user name,
+    Password (PasswordText) is your API key from Developers or My account.
+  </wsdl:documentation>
+
+  <wsdl:types>
+    <xsd:schema targetNamespace="urn:nexaops:agent:inventory:v1" elementFormDefault="unqualified">
+      <xsd:complexType name="ArrayOfString">
+        <xsd:sequence>
+          <xsd:element name="item" type="xsd:string" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:element name="SyncInventory">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="ticket" type="xsd:string">
+              <xsd:annotation><xsd:documentation>The host's sync ticket from the ops console.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+            <xsd:element name="filters" type="tns:ArrayOfString">
+              <xsd:annotation><xsd:documentation>What to look for in the host's inventory, for example postgresql or nginx (up to 8 items).</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="SyncInventoryResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="inSync" type="xsd:boolean"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="ConfirmSync">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="ticket" type="xsd:string"/>
+            <xsd:element name="signature" type="xsd:string">
+              <xsd:annotation><xsd:documentation>The agent's sync signature (12 hexadecimal characters).</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="ConfirmSyncResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="host" type="xsd:string"/>
+            <xsd:element name="confirmed" type="xsd:boolean"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+
+  <wsdl:message name="SyncInventoryRequest">
+    <wsdl:part name="parameters" element="tns:SyncInventory"/>
+  </wsdl:message>
+  <wsdl:message name="SyncInventoryResponse">
+    <wsdl:part name="parameters" element="tns:SyncInventoryResponse"/>
+  </wsdl:message>
+  <wsdl:message name="ConfirmSyncRequest">
+    <wsdl:part name="parameters" element="tns:ConfirmSync"/>
+  </wsdl:message>
+  <wsdl:message name="ConfirmSyncResponse">
+    <wsdl:part name="parameters" element="tns:ConfirmSyncResponse"/>
+  </wsdl:message>
+
+  <wsdl:portType name="InventorySyncPortType">
+    <wsdl:operation name="SyncInventory">
+      <wsdl:documentation>Answers whether the host's inventory has an entry matching the filters.</wsdl:documentation>
+      <wsdl:input message="tns:SyncInventoryRequest"/>
+      <wsdl:output message="tns:SyncInventoryResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="ConfirmSync">
+      <wsdl:documentation>Closes a sync with the agent's sync signature.</wsdl:documentation>
+      <wsdl:input message="tns:ConfirmSyncRequest"/>
+      <wsdl:output message="tns:ConfirmSyncResponse"/>
+    </wsdl:operation>
+  </wsdl:portType>
+
+  <wsdl:binding name="InventorySyncSoap11" type="tns:InventorySyncPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="SyncInventory">
+      <soap:operation soapAction="urn:nexaops:agent:inventory:v1/SyncInventory" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="ConfirmSync">
+      <soap:operation soapAction="urn:nexaops:agent:inventory:v1/ConfirmSync" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:service name="InventorySync">
+    <wsdl:documentation>NexaOps Inventory Sync service</wsdl:documentation>
+    <wsdl:port name="InventorySyncSoap11" binding="tns:InventorySyncSoap11">
+      <soap:address location="{address}"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

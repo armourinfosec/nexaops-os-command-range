@@ -1,0 +1,88 @@
+id: soap-schedule-comment-dash-echo
+number: 49
+title: "Legacy agent service: a schedule comment that dash's echo rewrites"
+category: soap-api
+api: soap
+technique: environment-specific
+techniques: [environment-specific, dash-echo-escapes, layered-defences, quoted-context, second-order, visible-output]
+difficulty: very-hard
+summary: >-
+  Partner tools schedule recurring checks on `cron-agent-01` through the `AgentSchedules` SOAP service. A
+  schedule is a small file — a header, an optional line for the operators and the check's command — that the
+  agent's cron runs with sh; `PreviewSchedule` shows the file and `RunScheduledCheck` runs it once. Operators'
+  notes are screened strictly: no quotes, no shell characters, one line, 120 characters. Backslashes are
+  allowed, because the Windows team writes paths into them. The agent writes the note line with its shell,
+  inside single quotes; on Debian, /bin/sh is dash.
+objective: >-
+  Add a scheduled check that makes `cron-agent-01` execute `whoami` when the schedule is run with
+  `RunScheduledCheck`.
+application:
+  feature: Monitoring-agent SOAP service — AgentSchedules
+  entry_point: /soap/AgentSchedules?wsdl
+  route: /soap/AgentSchedules (AddScheduledCheck writes the file, PreviewSchedule shows it, RunScheduledCheck runs it)
+  method: POST
+  vulnerable_parameter: comment (AddScheduledCheck body element)
+  other_parameters: ["name", "check", "name (PreviewSchedule, RunScheduledCheck)",
+                     "SOAPAction: urn:nexaops:agent:schedules:v1/AddScheduledCheck",
+                     "WS-Security UsernameToken (user name + API key)"]
+  account: operator
+execution:
+  agent: agent-soapcron
+  agent_hostname: cron-agent-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12 (its echo builtin decodes backslash escapes)"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-116, CWE-150]
+learning_objectives:
+  - "Recognise when a strict character filter and single quotes really do hold, and look for what the command itself does with the value instead."
+  - "Fingerprint dash's echo: unlike bash's, it decodes `\\n`, `\\t` and `\\c` in its arguments, even inside single quotes."
+  - "Turn one line written into a file into two, when the file is later run line by line by a shell."
+  - "Explain why writing the file in code (or `printf '%s\\n'`) fixes it, and why the same schedule is harmless on a bash-based agent."
+prerequisites:
+  - "Lab 11 (a POSIX shell's own rules: newlines on BusyBox) and lab 23 (WSDL, SOAP envelope, UsernameToken)."
+  - "curl or any HTTP client (SoapUI, Postman, Burp Suite)."
+  - "Your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `cron-agent-01` records `whoami` running inside a `schedules.run` operation (a run of a
+    scheduled check) while the worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed the two schedules (nightly-disk, loadwatch); the audit log is cleared."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/soap_agent_schedules.py::secure_add
+  summary: >-
+    The worker writes the schedule file in Python: the operators' note is one literal line, backslashes and all,
+    and no shell ever reads it before the schedule runs.
+code:
+  module: soap_agent_schedules
+  vulnerable: vulnerable_add
+  secure: secure_add
+source_to_sink:
+  - "The client posts `AddScheduledCheck` with `<name>ops-review</name><check>disk-usage</check><comment>requested by ops\\nwhoami</comment>` — a backslash and an `n`, not a line break."
+  - "`add_scheduled_check()` forwards the three values to `cron-agent-01` as `schedules.add`."
+  - "`vulnerable_add()` checks the note: no `; | & $ ` ' \" < >`, no line break, 120 characters — it passes. It writes the header in Python, then runs `echo '# requested by ops\\nwhoami' >> schedules/ops-review` with `/bin/sh -c`."
+  - "The single quotes hold, but dash's echo decodes `\\n` into a line break: the file now has a line `whoami` between the note and the check."
+  - "`RunScheduledCheck` runs `sh schedules/ops-review`; sh skips the `#` lines and runs `whoami`, then the check."
+root_cause: >-
+  The filter and the single quotes protect the note from the shell's parser, but not from the command that
+  receives it: dash's echo interprets backslash escapes in its arguments (POSIX leaves it to the
+  implementation). A note that is one line in the request becomes two lines in a file that is later run by a
+  shell. The filter allows backslashes on purpose, for Windows paths.
+remediation:
+  - "Write files in code; when a shell must print user text, use `printf '%s\\n' \"$value\"`, never `echo`."
+  - "Never build a file that a shell will run from user text; keep notes in a separate file or a structured field."
+  - "Validate the note's characters where it is used, and keep the run step from running anything but the check."
+hints:
+  - "Map the note rules from the faults. What is still allowed, and why would operators need it?"
+  - "Look at the seeded `loadwatch` schedule, then add one with a Windows path like `C:\\new\\data` in its note. What does PreviewSchedule show?"
+  - "On Debian, /bin/sh is dash. What does dash's `echo` do with `\\n`, and what runs the schedule file?"
+regression_test: tests/e2e/test_api_lab49.py
+availability:
+  requires: linux-docker

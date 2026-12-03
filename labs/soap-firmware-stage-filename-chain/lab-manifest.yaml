@@ -1,0 +1,88 @@
+id: soap-firmware-stage-filename-chain
+number: 51
+title: "Legacy agent service: a firmware image staged under its own name"
+category: soap-api
+api: soap
+technique: file-based
+techniques: [file-based, output-redirection, wsdl-ports, undocumented-operation, change-ticket, rest-to-soap, command-substitution, chain]
+difficulty: insane
+summary: >-
+  Appliance firmware is staged on a firmware agent before each maintenance window. Monitoring reads the staged
+  images and their SHA-256 checksum files through the `FirmwareStaging` SOAP service, as its integration guide
+  describes. How images get there is change management's business, and change management has its own tickets.
+  The agent signs what it stages with a key it keeps to itself; none of the documented operations comes close to
+  it. Somewhere between the service description, the Automation API and the way the agent names its files there
+  is a way to read it.
+objective: "Read the firmware signing key of the firmware staging agent `fw-agent-01` (`fsk-…`, rotated on every reset)."
+application:
+  feature: Monitoring-agent SOAP service — FirmwareStaging (and the Automation API's firmware change tickets)
+  entry_point: /soap/FirmwareStaging?wsdl
+  route: /soap/FirmwareStaging (ListImages, GetFirmwareChecksum)
+  method: POST
+  vulnerable_parameter: "fileName (StageFirmware, FirmwareAdminPort)"
+  other_parameters: ["StageFirmware: ticket, image (xsd:base64Binary)", "GetFirmwareChecksum: fileName",
+                     "REST POST /api/v2/maintenance/firmware-tickets", "WS-Security UsernameToken (user name + API key)"]
+  account: operator
+execution:
+  agent: agent-soapfw
+  agent_hostname: fw-agent-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12 (sha256sum IMAGE | sed \"s|IMAGE|NAME|\" > \"staging/NAME.sha256\")"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-73, CWE-200]
+learning_objectives:
+  - "Read a whole WSDL: a service can have several ports, and an operation that only one binding lists is still answered at the same address."
+  - "Follow a fault message to the ordinary workflow it asks for (a change ticket from the Automation API) and chain two APIs."
+  - "Fingerprint a blind sink from its side effects: a command substitution in a file name changes the name of the file that appears."
+  - "Use a feature's own output files as the exfiltration channel: redirect a command into a file another operation serves."
+  - "Fix it with a strict file-name allowlist, an argument vector and a reader that only serves files it wrote."
+prerequisites:
+  - "Lab 25 (a SOAP upload written to a file) and lab 45 (a ticket from one API for another)."
+  - "curl, Python or any HTTP/SOAP client, and your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: returned-value
+  condition: >-
+    A `GetFirmwareChecksum` reply from `fw-agent-01` contains the current firmware signing key — a value rotated on
+    every reset and kept outside the staging area — while the worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it: two staged images with their checksum files, the staging index, no tickets, the staging settings and a new signing key."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/soap_firmware_stage.py::secure_stage
+  summary: >-
+    Accepts only file names of letters, digits, `.`, `_` and `-` ending in `.bin`, `.img` or `.fw`, runs
+    `sha256sum` from an argument vector, writes the checksum file from Python, and `GetFirmwareChecksum` only
+    serves the checksum files of images it staged itself.
+code:
+  module: soap_firmware_stage
+  vulnerable: vulnerable_stage
+  secure: secure_stage
+source_to_sink:
+  - "`/soap/FirmwareStaging?wsdl` documents ListImages and GetFirmwareChecksum, but its service has a second port, `FirmwareAdminPort`, whose binding offers `StageFirmware(ticket, fileName, image)` at the same address."
+  - "`StageFirmware` without a ticket faults: \"StageFirmware needs a firmware change ticket (Automation API: POST /api/v2/maintenance/firmware-tickets).\" The REST route issues `FWT-…` tickets (30 minutes, several images)."
+  - "`StageFirmware(ticket, fileName, image)` → `firmware.stage` → `vulnerable_stage()` checks the name (a firmware suffix, no leading `/`, no `..`), saves the image as `staging/images/FW-100N.bin` and runs dash `sha256sum staging/images/FW-100N.bin | sed \"s|staging/images/FW-100N.bin|NAME|\" > \"staging/NAME.sha256\"`; only `staged` comes back."
+  - "The name `x\";cat conf/firmware-signing.key>staging/k.bin.sha256;#.bin` closes the double quotes, runs `cat` with its output redirected into a checksum file, and comments out the rest."
+  - "`GetFirmwareChecksum(k.bin)` → `firmware.checksum` → `vulnerable_checksum()` returns `staging/k.bin.sha256`: the signing key."
+root_cause: >-
+  The client's file name is pasted into a shell command line twice, between double quotes, where `\"`, `$(…)` and
+  backticks keep their meaning. The name check only guards against the path tricks its author expected (an
+  absolute path and `..`). The output never comes back, but the feature itself serves any checksum file by name,
+  so a redirection turns the blind sink into a readable one. An operation left out of the integration guide is
+  not a hidden one: the WSDL publishes it.
+remediation:
+  - "Never build a command line from a file name; run `sha256sum` (or `hashlib`) without a shell and write the checksum file yourself."
+  - "Allowlist file names (letters, digits, `.`, `_`, `-`, a known suffix), or better, generate names and keep the client's name as data only."
+  - "Serve only the files the service wrote and indexed, never any path a name happens to reach."
+  - "Do not rely on documentation to hide an operation; protect it with authorisation and remove what is not used."
+hints:
+  - "Read the whole WSDL, down to the `wsdl:service` element. How many ports does it have, and what does the second one offer?"
+  - "Every refusal says what it wants. Where do change tickets come from, and what does a staged image's checksum file contain?"
+  - "Nothing a stage prints comes back. What changes on the agent when the file name holds `$(echo probe)` — and which operation would show it?"
+regression_test: tests/e2e/test_api_lab51.py
+availability:
+  requires: linux-docker

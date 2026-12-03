@@ -8,13 +8,13 @@ the file it comes from. None are estimated.
 
 | Value | Amount | Source |
 |---|---|---|
-| Labs | 46 (45 run on a Linux Docker host, lab 13 needs Windows containers) | `labs/*/lab-manifest.yaml` |
+| Labs | 54 (53 run on a Linux Docker host, lab 13 needs Windows containers) | `labs/*/lab-manifest.yaml` |
 | Basic / blind / output redirection / file-based | 2 / 2 / 1 / 1 | manifest `category` |
 | Argument injection / second-order / environment-specific | 2 / 1 / 4 | manifest `category` |
-| REST / SOAP / GraphQL API labs | 17 / 8 / 8 | manifest `category` and `api` |
-| API labs by technique: basic / blind / output redirection / file-based | 5 / 6 / 3 / 5 | manifest `technique` |
-| API labs by technique: argument injection / second-order / environment-specific | 5 / 5 / 4 | manifest `technique` |
-| Beginner / intermediate / advanced / very hard / insane | 10 / 14 / 14 / 4 / 4 | manifest `difficulty` |
+| REST / SOAP / GraphQL API labs | 17 / 16 / 8 | manifest `category` and `api` |
+| API labs by technique: basic / blind / output redirection / file-based | 6 / 7 / 4 / 6 | manifest `technique` |
+| API labs by technique: argument injection / second-order / environment-specific | 6 / 7 / 5 | manifest `technique` |
+| Beginner / intermediate / advanced / very hard / insane | 10 / 14 / 14 / 8 / 8 | manifest `difficulty` |
 | Hints per lab | 3, revealed one at a time | manifest `hints` |
 | Labs per agent container | 1 (one isolated worker per lab) | `docker-compose.yml` |
 
@@ -53,7 +53,18 @@ the file it comes from. None are estimated.
 | Lab 45 zone import ticket lifetime | 900 seconds | `services/agent/nexaops_agent/labs/api_zone_import.py` |
 | Lab 45 zone file size | 256 KB | `services/web/nexaops/api/rest/zone_imports.py` |
 | Lab 46 v1 bundle paths per request | 8 paths | `services/agent/nexaops_agent/labs/api_config_bundles.py` |
-| Very Hard / Insane solution scripts | Python standard library only, run end to end by tests/e2e/test_api_lab39-46.py | `labs/<id>/solve.py` |
+| Very Hard / Insane solution scripts | Python standard library only, run end to end by tests/e2e/test_api_lab39-54.py | `labs/<id>/solve.py` |
+| Lab 47 rotation value length | 80 characters | `services/agent/nexaops_agent/labs/soap_log_rotation.py` |
+| Lab 48 WS-Addressing reply address length | 100 characters | `services/agent/nexaops_agent/labs/soap_alert_rules.py` |
+| Lab 48 alert rules kept | 40 rules | `services/agent/nexaops_agent/labs/soap_alert_rules.py` |
+| Lab 49 schedule comment length | 120 characters | `services/agent/nexaops_agent/labs/soap_agent_schedules.py` |
+| Lab 50 reachability host length | 48 characters | `services/agent/nexaops_agent/labs/soap_snmp_reach.py` |
+| Lab 51 firmware ticket lifetime | 1800 seconds | `services/agent/nexaops_agent/labs/soap_firmware_stage.py` |
+| Lab 51 firmware image size / file name length | 1 MB / 120 characters | `services/agent/nexaops_agent/labs/soap_firmware_stage.py` |
+| Lab 52 manifest lines / line length | 20 / 200 characters | `services/agent/nexaops_agent/labs/soap_package_verify.py` |
+| Lab 53 sync ticket lifetime | 900 seconds | `services/agent/nexaops_agent/labs/soap_inventory_sync.py` |
+| Lab 53 filters per sync / filter length | 8 / 128 characters | `services/agent/nexaops_agent/labs/soap_inventory_sync.py` |
+| Lab 54 backup set label length | 120 characters | `services/agent/nexaops_agent/labs/soap_backup_catalog.py` |
 
 ## Isolation
 
@@ -91,9 +102,9 @@ the file it comes from. None are estimated.
 
 | Suite | Count | Source |
 |---|---|---|
-| Agent regression (vulnerable works, exploit solves, secure blocks) | 387 Debian + 60 Alpine (the Windows-only test is deselected on Linux and runs on a Windows container host) | `services/agent/tests` |
-| NexaOps application | 206 | `services/web/tests` |
+| Agent regression (vulnerable works, exploit solves, secure blocks) | 443 Debian + 78 Alpine (the Windows-only test is deselected on Linux and runs on a Windows container host) | `services/agent/tests` |
+| NexaOps application | 276 | `services/web/tests` |
 | Academy (incl. shared layout, themes, brand, CSP-safe markup, published address, solve notification) | 43 | `services/academy/tests` |
-| End-to-end (every Linux lab through NexaOps, isolation, roles, academy-only branding, solve notification through the gateway) | 106 + 2 (switch survives an Academy restart) | `tests/e2e` |
+| End-to-end (every Linux lab through NexaOps, isolation, roles, academy-only branding, solve notification through the gateway) | 114 + 2 (switch survives an Academy restart) | `tests/e2e` |
 | Launcher (address switch, refused addresses, .env untouched; suite totals, platform selection) | 18 | `tests/launcher` |
 | Browser (headless Chromium: NexaOps pill on the first launch only, solve in a later tab, picking On or Off removes the pill) | 5 | `tests/browser` |

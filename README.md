@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src=".github/banner.png" alt="NexaOps OS Command Injection Training Range — 46 hands-on OS command injection labs in a realistic IT operations platform, each backed by its own isolated worker container" width="100%">
+  <img src=".github/banner.png" alt="NexaOps OS Command Injection Training Range — 54 hands-on OS command injection labs in a realistic IT operations platform, each backed by its own isolated worker container" width="100%">
 </p>
 
 # NexaOps — OS Command Injection Training Range
@@ -62,8 +62,8 @@ hostnames and addresses that are not on this machine. The Academy's links follow
 
 ## Labs
 
-46 labs: 13 through NexaOps' pages and 33 through its APIs — 17 REST, 8 SOAP and 8 GraphQL (see
-[API labs](#api-labs)). Labs 39–46 are the [Very Hard and Insane](#very-hard-and-insane-labs) API labs.
+54 labs: 13 through NexaOps' pages and 41 through its APIs — 17 REST, 16 SOAP and 8 GraphQL (see
+[API labs](#api-labs)). Labs 39–54 are the [Very Hard and Insane](#very-hard-and-insane-labs) API labs.
 
 ### Command injection labs
 
@@ -157,6 +157,14 @@ Two levels above Advanced, for learners who have finished the Advanced labs. All
 | 44 | Automation API: a login banner that bash expands | REST | Environment | Insane | `GET /api/v2/fleet/hosts/{host}/banner` |
 | 45 | Automation API: a zone import behind a legacy ticket | REST | Blind | Insane | `POST /api/v2/dns/zones/{zone}/imports` |
 | 46 | Automation API: a configuration bundle from the retired v1 | REST | Argument injection | Insane | `POST /api/v2/config/bundles` |
+| 47 | Legacy agent service: log rotation behind an XML threat filter | SOAP | Output redirection | Very Hard | `/soap/LogRotation` · `RotateLog`, `FetchArchivedLog` |
+| 48 | Legacy agent service: an alert rule's WS-Addressing reply address | SOAP | Second-order | Very Hard | `/soap/AlertRules` · `CreateRule`, `TestRule` |
+| 49 | Legacy agent service: a schedule comment that dash's echo rewrites | SOAP | Environment | Very Hard | `/soap/AgentSchedules` · `AddScheduledCheck` |
+| 50 | Legacy agent service: a reachability check behind prefix-bound rules | SOAP | Basic | Very Hard | `/soap/SnmpReach` · `CheckReach` |
+| 51 | Legacy agent service: a firmware image staged under its own name | SOAP | File-based | Insane | `/soap/FirmwareStaging` · `ListImages` |
+| 52 | Legacy agent service: a package manifest verified option by option | SOAP | Argument injection | Insane | `/soap/PackageVerify` · `VerifyManifest` |
+| 53 | Legacy agent service: an inventory sync that only says in sync | SOAP | Blind | Insane | `/soap/InventorySync` · `SyncInventory` |
+| 54 | Legacy agent service: a backup label the catalog rebuild runs | SOAP | Second-order | Insane | `/soap/BackupCatalog` · `ListBackupSets` |
 
 Each lab has:
 - a manifest (`labs/<id>/lab-manifest.yaml`) with its objective, prerequisites, completion condition, reset
@@ -265,10 +273,10 @@ Content-Security-Policy, and the script and its stylesheet are same-origin files
 
 This starts a throwaway copy of the range and runs every suite where it can run:
 - the launcher tests (18, on the host);
-- the agents' regression tests: 387 in the Debian worker image and 60 in the Alpine (BusyBox) image, each
+- the agents' regression tests: 443 in the Debian worker image and 78 in the Alpine (BusyBox) image, each
   image running its own labs;
-- the NexaOps tests (206) and the Academy tests (43; the shared templates are mounted read-only);
-- 106 end-to-end tests (plus a check that the solve-notification switch survives an Academy restart) and
+- the NexaOps tests (276) and the Academy tests (43; the shared templates are mounted read-only);
+- 114 end-to-end tests (plus a check that the solve-notification switch survives an Academy restart) and
   5 browser tests in a real headless Chromium (the NexaOps pill on the first launch only; a later tab still
   gets the toast and banner; picking On or Off in the pill sets the switch and the pill goes, also after a
   reload, and after On a solve still shows the toast and banner).
@@ -278,7 +286,7 @@ This starts a throwaway copy of the range and runs every suite where it can run:
 
 It ends with one line across all suites, `TOTAL: <n> passed, <n> failed, <n> skipped`, and exits 0 only when
 nothing failed and nothing was skipped (a crashed suite counts as a failure). On Linux it currently ends with
-`TOTAL: 827 passed, 0 failed, 0 skipped`.
+`TOTAL: 979 passed, 0 failed, 0 skipped`.
 
 Tests that belong to another platform are **selected out, not skipped**. Lab 13's
 `services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami` is marked `windows`. It needs a Windows

@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wsdl:definitions name="AlertRules"
+    targetNamespace="urn:nexaops:agent:alertrules:v1"
+    xmlns:tns="urn:nexaops:agent:alertrules:v1"
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+    xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+    xmlns:wsa="http://www.w3.org/2005/08/addressing">
+
+  <wsdl:documentation>
+    NexaOps Alert Rules service, version 1 (monitoring-agent integration, SOAP 1.1, document/literal).
+    An alert rule watches one agent metric against a threshold and sends a notification when it fires.
+    Notifications go to the WS-Addressing ReplyTo endpoint of the request that created the rule
+    (wsa:ReplyTo/wsa:Address: urn:nexaops:notify:&lt;channel&gt; or an http:// webhook). Without a ReplyTo header,
+    or with the anonymous address, they go to urn:nexaops:notify:ops-oncall. TestRule sends a test notification
+    through the agent's notifier now and returns what the notifier printed.
+    Every request carries a WS-Security UsernameToken in the SOAP header: Username is your NexaOps user name,
+    Password (PasswordText) is your API key from Developers or My account.
+  </wsdl:documentation>
+
+  <wsdl:types>
+    <xsd:schema targetNamespace="urn:nexaops:agent:alertrules:v1" elementFormDefault="unqualified">
+      <xsd:import namespace="http://www.w3.org/2005/08/addressing"
+                  schemaLocation="http://www.w3.org/2006/03/addressing/ws-addr.xsd"/>
+
+      <xsd:simpleType name="Metric">
+        <xsd:restriction base="xsd:string">
+          <xsd:enumeration value="cpu_percent"/>
+          <xsd:enumeration value="memory_percent"/>
+          <xsd:enumeration value="disk_used_percent"/>
+          <xsd:enumeration value="load_15m"/>
+          <xsd:enumeration value="http_5xx_rate"/>
+          <xsd:enumeration value="queue_depth"/>
+        </xsd:restriction>
+      </xsd:simpleType>
+
+      <xsd:simpleType name="RuleName">
+        <xsd:restriction base="xsd:string">
+          <xsd:pattern value="[A-Za-z0-9][A-Za-z0-9 ._\-]{0,59}"/>
+        </xsd:restriction>
+      </xsd:simpleType>
+
+      <xsd:simpleType name="RuleId">
+        <xsd:restriction base="xsd:string">
+          <xsd:pattern value="AR-[0-9]{3}"/>
+        </xsd:restriction>
+      </xsd:simpleType>
+
+      <xsd:complexType name="ArrayOfString">
+        <xsd:sequence>
+          <xsd:element name="item" type="xsd:string" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="AlertRule">
+        <xsd:sequence>
+          <xsd:element name="ruleId" type="tns:RuleId"/>
+          <xsd:element name="name" type="tns:RuleName"/>
+          <xsd:element name="metric" type="tns:Metric"/>
+          <xsd:element name="threshold" type="xsd:int"/>
+          <xsd:element name="notifyAddress" type="xsd:string"/>
+          <xsd:element name="createdBy" type="xsd:string"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="ArrayOfAlertRule">
+        <xsd:sequence>
+          <xsd:element name="item" type="tns:AlertRule" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:element name="ListRules">
+        <xsd:complexType><xsd:sequence/></xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="ListRulesResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="rules" type="tns:ArrayOfAlertRule"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="CreateRule">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="name" type="tns:RuleName"/>
+            <xsd:element name="metric" type="tns:Metric"/>
+            <xsd:element name="threshold" type="xsd:int">
+              <xsd:annotation><xsd:documentation>0 to 100000, in the unit of the metric.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="CreateRuleResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="rule" type="tns:AlertRule"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="TestRule">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="ruleId" type="tns:RuleId"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="TestRuleResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="ruleId" type="tns:RuleId"/>
+            <xsd:element name="notifyAddress" type="xsd:string"/>
+            <xsd:element name="delivered" type="xsd:boolean"/>
+            <xsd:element name="exitCode" type="xsd:int"/>
+            <xsd:element name="output" type="tns:ArrayOfString"/>
+            <xsd:element name="agent" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+
+  <wsdl:message name="ListRulesRequest">
+    <wsdl:part name="parameters" element="tns:ListRules"/>
+  </wsdl:message>
+  <wsdl:message name="ListRulesResponse">
+    <wsdl:part name="parameters" element="tns:ListRulesResponse"/>
+  </wsdl:message>
+  <wsdl:message name="CreateRuleRequest">
+    <wsdl:part name="parameters" element="tns:CreateRule"/>
+  </wsdl:message>
+  <wsdl:message name="CreateRuleResponse">
+    <wsdl:part name="parameters" element="tns:CreateRuleResponse"/>
+  </wsdl:message>
+  <wsdl:message name="TestRuleRequest">
+    <wsdl:part name="parameters" element="tns:TestRule"/>
+  </wsdl:message>
+  <wsdl:message name="TestRuleResponse">
+    <wsdl:part name="parameters" element="tns:TestRuleResponse"/>
+  </wsdl:message>
+  <wsdl:message name="AddressingHeader">
+    <wsdl:part name="ReplyTo" element="wsa:ReplyTo"/>
+  </wsdl:message>
+
+  <wsdl:portType name="AlertRulesPortType">
+    <wsdl:operation name="ListRules">
+      <wsdl:documentation>Lists the alert rules of the agent with their notification addresses.</wsdl:documentation>
+      <wsdl:input message="tns:ListRulesRequest"/>
+      <wsdl:output message="tns:ListRulesResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="CreateRule">
+      <wsdl:documentation>Creates an alert rule. Its notifications go to the request's wsa:ReplyTo address.</wsdl:documentation>
+      <wsdl:input message="tns:CreateRuleRequest"/>
+      <wsdl:output message="tns:CreateRuleResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="TestRule">
+      <wsdl:documentation>Sends a test notification for a rule now and returns the notifier's output.</wsdl:documentation>
+      <wsdl:input message="tns:TestRuleRequest"/>
+      <wsdl:output message="tns:TestRuleResponse"/>
+    </wsdl:operation>
+  </wsdl:portType>
+
+  <wsdl:binding name="AlertRulesSoap11" type="tns:AlertRulesPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="ListRules">
+      <soap:operation soapAction="urn:nexaops:agent:alertrules:v1/ListRules" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="CreateRule">
+      <soap:operation soapAction="urn:nexaops:agent:alertrules:v1/CreateRule" style="document"/>
+      <wsdl:input>
+        <soap:body use="literal"/>
+        <soap:header message="tns:AddressingHeader" part="ReplyTo" use="literal"/>
+      </wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="TestRule">
+      <soap:operation soapAction="urn:nexaops:agent:alertrules:v1/TestRule" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:service name="AlertRules">
+    <wsdl:documentation>NexaOps Alert Rules service</wsdl:documentation>
+    <wsdl:port name="AlertRulesSoap11" binding="tns:AlertRulesSoap11">
+      <soap:address location="{address}"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>
