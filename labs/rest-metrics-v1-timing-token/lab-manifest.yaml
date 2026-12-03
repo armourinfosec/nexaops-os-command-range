@@ -1,0 +1,84 @@
+id: rest-metrics-v1-timing-token
+number: 40
+title: "Automation API: a retired metrics push that only answers in time"
+category: rest-api
+api: rest
+technique: blind
+techniques: [blind, time-based, data-extraction, retired-api-version, content-type, prometheus-exposition-format, scripted-oracle]
+difficulty: very-hard
+summary: >-
+  CI pipelines push custom metrics to NexaOps' metrics relay through the Automation API. The current version takes
+  JSON checked against its schema; the version retired in 2025 still answers old exporters in their own text
+  format. A push is fire-and-forget: whatever happens on the relay, the answer is `202 accepted`, with no output
+  and no errors. The relay authenticates upstream with a token NexaOps never shows — but it will tell you
+  whether a token you found is the right one.
+objective: >-
+  Recover the 8-character relay token of `metrics-api-01` (rotated on every reset, never returned by any operation)
+  from the relay's response times, and prove it with `POST /api/v2/metrics/relay-token/verify`.
+application:
+  feature: Automation API — custom metrics and the metrics relay
+  entry_point: /api/v2
+  route: /api/v2/metrics
+  method: POST
+  vulnerable_parameter: "label values of the retired v1 text-format push (POST /api/v1/metrics, text/plain)"
+  other_parameters: ["metric name and value", "X-API-Key or Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-apimetrics
+  agent_hostname: metrics-api-01
+  environment: "Linux container — Alpine Linux (python:3.12-alpine), BusyBox userland, no bash; dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → BusyBox 1.37 ash (echo \"LINE\" >> spool/metrics.prom)"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-20, CWE-208, CWE-1059]
+learning_objectives:
+  - "Find a retired API version in its own reference (/api/v1/openapi.json) and speak its content type (text/plain exposition format)."
+  - "Confirm execution when nothing comes back but time: calibrate a baseline and a sleep, choose a threshold."
+  - "Turn a one-bit timing oracle into data extraction with a script (bisection over a known alphabet)."
+  - "Explain why escaping double quotes does not stop `$( )` inside a double-quoted shell string, and how the relay should write samples instead."
+prerequisites:
+  - "Labs 18 (a retired API version) and 22 or 26 (time-based blind injection)."
+  - "Python 3 (or any scripting language) to automate the requests, and your NexaOps API key from My account → API access."
+completion:
+  type: returned-value
+  condition: >-
+    `POST /api/v2/metrics/relay-token/verify` is called with the correct relay token of `metrics-api-01` — a value
+    rotated on every reset and never returned by any operation — while the worker uses its vulnerable
+    implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it: a new relay token, the spool and an empty audit log."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/api_metrics_push.py::secure_push
+  summary: >-
+    The relay checks every label value against an allowlist (up to 64 letters, digits and `. _ : / @ + -`) and
+    appends the samples to its spool in Python, so no shell ever sees a sample, from whichever API version it came.
+code:
+  module: api_metrics_push
+  vulnerable: vulnerable_push
+  secure: secure_push
+source_to_sink:
+  - "The client sends `POST /api/v1/metrics` with `Content-Type: text/plain` and the line `nxo_relay_selftest{site=\"$(cut -c1 conf/relay.token|grep -q [01234567]&&sleep 2)\"} 1`."
+  - "`legacy_push_metrics()` parses the exposition format (a label value is anything between two double quotes) without the v2 schema and label checks, forwards the sample to `metrics-api-01` and answers `202 {\"accepted\": 1}` whatever happens."
+  - "`vulnerable_push()` escapes the double quotes in the line and runs `echo \"…\" >> spool/metrics.prom` with BusyBox ash: the command substitution in the label value runs, and only the response time shows whether it slept."
+  - "Bisection over `0-9a-f` reads each of the 8 characters; `relay.verify` with the token completes the lab."
+root_cause: >-
+  The relay builds a shell command line out of sample data and relies on escaping one character (`"`) instead of
+  keeping data out of the shell. Inside double quotes, `$( )` and backticks still expand. The label check that would
+  have stopped it lives only in the v2 route, and the retired v1 route still feeds the same relay.
+remediation:
+  - "Never write data through a shell: append to files with the language's file API."
+  - "Validate in the service every route uses (the relay), not in one route of one API version."
+  - "Retire old API versions for real, or route them through the current validation."
+  - "Keep secrets out of what injected commands can read, and rate-limit token verification."
+hints:
+  - "The current version checks label values; is it the only version? The retired one has its own reference and its own content type."
+  - "Every answer is `202`. Time is the only signal: compare a normal push with one whose label value is `$(sleep 2)`."
+  - "`GET /api/v2/metrics/relay` says where the token lives. One bit per request: `$(cut -c1 conf/relay.token|grep -q [01234567]&&sleep 2)` — script a bisection over 0-9a-f, then verify."
+regression_test: tests/e2e/test_api_lab40.py
+availability:
+  requires: linux-docker

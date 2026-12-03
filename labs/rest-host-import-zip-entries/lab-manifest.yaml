@@ -1,0 +1,84 @@
+id: rest-host-import-zip-entries
+number: 42
+title: "Automation API: entry names inside a host import archive"
+category: rest-api
+api: rest
+technique: file-based
+techniques: [multipart-upload, zip-archive, layered-input-checks, single-quote-breakout, newline-command-separator, bash]
+difficulty: very-hard
+summary: >-
+  Inventory teams import new hosts through `POST /api/v2/inventory/imports`: a ZIP archive of CSV host lists sent
+  as multipart/form-data. NexaOps checks the upload (a plain `.zip` name, at most 1 MB, a ZIP signature), and the
+  import service checks again before it unpacks the archive and identifies every file with bash and `file`. Each
+  layer blocks what its author expected; the reply lists the files, their type, their row count and the checker's
+  output.
+objective: "Make the import service `import-api-01` execute `whoami` while it processes a host import."
+application:
+  feature: Automation API — host imports (inventory)
+  entry_point: /api/v2
+  route: /api/v2/inventory/imports
+  method: POST
+  vulnerable_parameter: "names of the files inside the uploaded ZIP (multipart field archive)"
+  other_parameters: ["multipart/form-data upload name (*.zip)", "GET /api/v2/inventory/imports",
+                     "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-apiimport
+  agent_hostname: import-api-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "bash -c (GNU bash 5.2): file -b --mime-type 'imports/<id>/<entry>'"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-73, CWE-184]
+learning_objectives:
+  - "Upload a file with multipart/form-data from a script, and build a ZIP whose entry names you choose."
+  - "Map layered input checks — the upload's own name, size and signature in NexaOps, the entry names in the import service — and find what each layer does not cover."
+  - "Recognise that an archive's entry names are input as much as the upload's own name, and that they reach a shell later."
+  - "Break out of single quotes with a quote and use a line break as a command separator where `;`, `&`, `|` and `$` are blocked."
+  - "Explain why generated storage names and an argument vector remove the bug, where more blocked characters would not."
+prerequisites:
+  - "Labs 5 and 16 (file names reaching a shell) and lab 14 (API key, OpenAPI document)."
+  - "Python (zipfile) or `zip` to build the archive; curl, or any HTTP client that sends multipart/form-data, and your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `import-api-01` records `whoami` running inside an `imports.process` operation (a host
+    import) while the service uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it: the earlier import IMP-1001, the import history and an empty audit log."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/api_host_import.py::secure_process
+  summary: >-
+    Accepts entry names only from an allowlist (letters, digits, dots, dashes, underscores, `.csv`), stores every
+    entry under a generated name (`entry-N.csv`) and runs `file` with an argument vector, so the entry name never
+    reaches a command line.
+code:
+  module: api_host_import
+  vulnerable: vulnerable_process
+  secure: secure_process
+source_to_sink:
+  - "The client posts `multipart/form-data` to `/api/v2/inventory/imports` with the field `archive`: `hosts-2026-12.zip`, a ZIP whose second entry is named `a'⏎whoami⏎'.csv`."
+  - "NexaOps checks the upload: the name `hosts-2026-12.zip` matches `[A-Za-z0-9._-]+\\.zip`, the size is under 1 MB and the body starts with `PK\\x03\\x04`. It forwards the archive (base64) to `import-api-01` as `imports.process`."
+  - "`vulnerable_process()` reads the archive and checks each entry name: no `/`, `\\`, `..`, spaces, `;`, `&`, `|`, `$`, backticks, `<` or `>`, a `.csv` suffix, at most 64 characters. A quote and line breaks are not on the list."
+  - "It unpacks each entry under its own name and runs `bash -c \"file -b --mime-type 'imports/IMP-1002/a'⏎whoami⏎'.csv'\"`: the quote closes the quoting, the line break ends the `file` command, and `whoami` runs as the next command."
+root_cause: >-
+  A name taken from inside an uploaded archive is pasted into a command line. The checks were written in layers
+  and each one is a denylist of the characters its author thought of; none of them makes the name safe for a
+  shell, because quoting and line breaks were never part of the list and the name is still code to bash.
+remediation:
+  - "Never build a command line from a file name, an upload's or an archive entry's: store files under generated names and keep the original name as data."
+  - "Run tools with an argument vector (`subprocess.run([\"file\", \"-b\", \"--mime-type\", \"--\", path])`), or do the work in the application (`zipfile`, `csv`)."
+  - "Validate names with an allowlist, not a denylist; a denylist misses the next character (a quote, a newline, a Unicode look-alike)."
+  - "Treat archive contents — entry names, paths, symlinks — as untrusted input at every layer, not only the upload around them."
+hints:
+  - "NexaOps checks the upload you send. What inside the upload does it not look at? Try an archive with several files and read what the reply says about each one."
+  - "The reply's `type` field is the output of a command that names each file. Which characters does the entry-name rule block — and which ones does it forget? A single quote and a line break are both valid in a ZIP entry name."
+  - "Build the ZIP in Python: `zipfile.ZipFile(buf, 'w').writestr(\"a'\\nwhoami\\n'.csv\", data)`, then upload it as multipart field `archive` with a plain `.zip` name."
+regression_test: tests/e2e/test_api_lab42.py
+availability:
+  requires: linux-docker

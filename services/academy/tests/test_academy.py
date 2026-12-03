@@ -139,8 +139,8 @@ def _csrf(client, path="/"):
 # ---------------------------------------------------------------------------
 def test_manifests_validate_and_are_complete():
     catalog = Catalog(_labs_dir())
-    assert len(catalog.labs) == 38
-    assert [lab.number for lab in catalog.labs] == list(range(1, 39))
+    assert len(catalog.labs) == 46
+    assert [lab.number for lab in catalog.labs] == list(range(1, 47))
     for lab in catalog.labs:
         for key in REQUIRED_KEYS:
             assert key in lab.data, (lab.id, key)
@@ -186,6 +186,42 @@ def test_api_lab_manifests_need_api_technique_and_entry_point():
         validate_manifest({**copy.deepcopy(base), "technique": "basic"})
 
 
+def test_two_levels_above_advanced():
+    import copy
+
+    import yaml
+
+    from academy.catalog import DIFFICULTIES, DIFFICULTY_LABELS, HIDDEN_INPUT_LEVELS
+
+    assert DIFFICULTIES == ("beginner", "intermediate", "advanced", "very-hard", "insane")
+    assert [DIFFICULTY_LABELS[d] for d in DIFFICULTIES] == ["Beginner", "Intermediate", "Advanced", "Very Hard",
+                                                            "Insane"]
+    assert HIDDEN_INPUT_LEVELS == ("very-hard", "insane")
+    base = yaml.safe_load((_labs_dir() / "basic-diagnostics-separators" / "lab-manifest.yaml").read_text())
+    for level in ("very-hard", "insane"):
+        validate_manifest({**copy.deepcopy(base), "difficulty": level})
+    for wrong in ("hard", "Very Hard", "expert"):
+        with pytest.raises(ManifestError, match="unknown difficulty"):
+            validate_manifest({**copy.deepcopy(base), "difficulty": wrong})
+
+
+def test_hard_level_labs_are_api_labs_that_do_not_name_their_input():
+    catalog = Catalog(_labs_dir())
+    hard = [lab for lab in catalog.labs if lab.difficulty in ("very-hard", "insane")]
+    assert hard, "no Very Hard or Insane labs"
+    for lab in hard:
+        assert lab.is_api, lab.id
+        parameter = lab.application["vulnerable_parameter"]
+        assert parameter not in lab.summary and parameter not in lab.objective, lab.id
+        assert (lab.path / "solve.py").is_file(), f"{lab.id} has no solution script"
+        script = (lab.path / "solve.py").read_text(encoding="utf-8").strip()
+        # The walkthrough ends with the complete solution script, identical to solve.py.
+        tail = lab.walkthrough_md.rstrip()
+        assert tail.endswith("```"), lab.id
+        block = tail[:-3].rstrip().rsplit("```python\n", 1)[-1].strip()
+        assert block == script, f"{lab.id}: the walkthrough's solution script differs from solve.py"
+
+
 def test_agent_env_names():
     assert agent_env_name("agent-diag") == "AGENT_DIAG_URL"
     assert agent_env_name("agent-logsearch") == "AGENT_LOGSEARCH_URL"
@@ -193,13 +229,14 @@ def test_agent_env_names():
 
 
 LAB_CARD = 'class="card lab-card"'
+HARD_LABS = {"very-hard": 4, "insane": 4}      # per API type built so far
 
 
 def test_catalog_renders_all_labs(env):
     app, _, _ = env
     client = app.test_client()
     html = client.get("/").get_data(as_text=True)
-    assert html.count(LAB_CARD) == 38
+    assert html.count(LAB_CARD) == 46
     assert "Intentionally vulnerable training environment" in html
     assert "Unavailable" in html  # Windows lab on a Linux host
     filtered = client.get("/?category=argument-injection").get_data(as_text=True)
@@ -221,17 +258,53 @@ def test_catalog_uses_shared_academy_layout(env):
     assert brand.index(BRAND_LOGO) < brand.index("brand-sep") < brand.index("OpsRange Academy<small>")
     assert "brand-mark" not in html and "favicon.svg" not in html
     assert '<nav class="top-links"' in html and 'class="active">Labs</a>' in html
-    assert '<div class="env">' in html and "NexaOps: online" in html and "Lab workers: 37/37 online" in html
+    assert '<div class="env">' in html and "NexaOps: online" in html and "Lab workers: 45/45 online" in html
     assert "Open NexaOps ↗" in html and '<main class="container">' in html and '<footer class="footer container">' in html
     # hero, filters and one flat grid in lab order (no per-category headings)
-    assert '<section class="hero">' in html and 'class="ring"' in html and html.count('class="bar-line"') == 10 + 3   # 7 categories + 3 API categories, 3 difficulties
+    assert '<section class="hero">' in html and 'class="ring"' in html and html.count('class="bar-line"') == 10 + 5   # 7 categories + 3 API categories, 5 difficulties
     assert 'class="chip on"' in html and "Argument injection (2)" in html
     assert 'id="f-difficulty"' in html and 'id="f-status"' in html and 'placeholder="Search labs, routes, CWE…"' in html
     assert '<div class="grid labs" id="lab-grid">' in html and "category-head" not in html
     numbers = re.findall(r'<span class="lab-num">LAB (\d\d)</span>', html)
-    assert numbers == [f"{n:02d}" for n in range(1, 39)]
+    assert numbers == [f"{n:02d}" for n in range(1, 47)]
     assert 'class="badge b-not_started">Not started' in html and 'class="badge b-unavailable">Unavailable' in html
     assert 'class="badge b-cwe">CWE-78' in html and 'class="badge b-beginner">Beginner' in html
+
+
+def test_catalog_shows_the_two_hard_levels(env):
+    app, _, _ = env
+    client = app.test_client()
+    html = client.get("/").get_data(as_text=True)
+    hero = html.split('<section class="hero">', 1)[1].split("</section>", 1)[0]
+    levels = re.findall(r'<div class="bar-line"><span>([^<]+)</span>', hero)[-5:]
+    assert levels == ["Beginner", "Intermediate", "Advanced", "Very Hard", "Insane"]
+    options = re.findall(r'<option value="([a-z-]+)"\s*>([^<]+)</option>',
+                         html.split('id="f-difficulty"', 1)[1].split("</select>", 1)[0])
+    assert options == [("beginner", "Beginner"), ("intermediate", "Intermediate"), ("advanced", "Advanced"),
+                       ("very-hard", "Very Hard"), ("insane", "Insane")]
+    for level, label in (("very-hard", "Very Hard"), ("insane", "Insane")):
+        page = client.get(f"/?difficulty={level}").get_data(as_text=True)
+        assert page.count(LAB_CARD) == HARD_LABS[level]
+        assert page.count(f'class="badge b-{level}">{label}</span>') == HARD_LABS[level]
+        assert f'<option value="{level}" selected>{label}</option>' in page
+    progress = client.get("/progress").get_data(as_text=True)
+    assert 'class="badge b-very-hard">Very Hard' in progress and 'class="badge b-insane">Insane' in progress
+
+
+def test_hard_level_lab_page_hides_the_vulnerable_input(env):
+    app, _, _ = env
+    client = app.test_client()
+    catalog = Catalog(_labs_dir())
+    for lab in catalog.labs:
+        html = client.get(f"/labs/{lab.id}").get_data(as_text=True)
+        facts = html.split("<h2>Lab details</h2>", 1)[1].split("</dl>", 1)[0]
+        if lab.difficulty in ("very-hard", "insane"):
+            assert lab.application["vulnerable_parameter"] not in facts, lab.id
+            assert "Found during the lab" in facts, lab.id
+            label = {"very-hard": "Very Hard", "insane": "Insane"}[lab.difficulty]
+            assert f'class="badge b-{lab.difficulty}">{label}</span>' in html
+        else:
+            assert "Found during the lab" not in facts, lab.id
 
 
 def test_catalog_status_and_search_filters(env):
@@ -367,7 +440,7 @@ def test_environment_and_docs_pages(env):
     assert "./nexaops down" in html and "agent-diag" in html
     assert client.get("/docs").status_code == 200
     assert client.get("/docs/../../etc/passwd").status_code == 404
-    assert client.get("/healthz").get_json()["labs"] == 38
+    assert client.get("/healthz").get_json()["labs"] == 46
 
 
 def test_code_extraction_and_missing_module(tmp_path):
@@ -672,7 +745,7 @@ def test_server_side_check_announces_a_solve_with_no_page_open(env):
     agent = FakeAgent()
     agents["agent-diag"] = agent
     feed = app.extensions["solve_feed"]
-    assert solve_module.check_once(app) == 37           # every deployed lab (the Windows probe is not deployed)
+    assert solve_module.check_once(app) == 45           # every deployed lab (the Windows probe is not deployed)
     assert feed.recent()[0] == []
     agent.solved = True
     solve_module.check_once(app)                          # no request to any academy page

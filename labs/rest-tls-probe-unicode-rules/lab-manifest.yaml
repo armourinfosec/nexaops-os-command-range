@@ -1,0 +1,82 @@
+id: rest-tls-probe-unicode-rules
+number: 39
+title: "Automation API: a TLS probe behind normalising edge rules"
+category: rest-api
+api: rest
+technique: basic
+techniques: [command-separators, waf-rule-set, unicode-normalisation, nfkc, full-width-characters, validate-then-normalise]
+difficulty: very-hard
+summary: >-
+  The Automation API can probe a TLS endpoint from the core datacenter before a certificate scan is scheduled,
+  and it shows the probe's output. NexaOps puts an edge rule set in front of the route, like a web application
+  firewall: shell separators, substitutions, redirections, whitespace, command names (even split with quotes)
+  and long values are refused with 403. Internationalised host names are welcome, though — and the order in
+  which NexaOps checks and tidies them decides what the probe finally runs.
+objective: "Make the TLS probe `tls-api-01` execute `whoami` and return its output, past the edge rule set."
+application:
+  feature: Automation API — TLS endpoint probe
+  entry_point: /api/v2
+  route: /api/v2/network/tls-probe
+  method: POST
+  vulnerable_parameter: "host (JSON body, NFKC-normalised after the edge rules)"
+  other_parameters: ["port (JSON body)", "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-apitls
+  agent_hostname: tls-api-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12 (nc -vz -w 2 HOST PORT)"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-180, CWE-176, CWE-184]
+learning_objectives:
+  - "Map a rule set from its 403 answers: which characters, words and lengths it refuses, and on which form of the value."
+  - "Fingerprint a transformation the application applies to your input (here Unicode NFKC normalisation) from what it echoes back."
+  - "Use characters that only become shell metacharacters after normalisation (full-width `；` U+FF1B, full-width letters)."
+  - "Explain why validation must run on the final, canonical value (CWE-180: validate before canonicalize)."
+prerequisites:
+  - "Lab 14 or 17 (calling the Automation API) and lab 1 (command separators)."
+  - "curl or any HTTP client, a way to type or encode Unicode characters, and your NexaOps API key from My account → API access."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `tls-api-01` records `whoami` running inside a `tls.probe` operation while the worker
+    uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it; the audit log is cleared."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/api_tls_probe.py::secure_probe
+  summary: >-
+    The worker validates the value it is about to use — the normalised host — as an IP address or an RFC 1123
+    host name, and runs `["nc", "-vz", "-w", "2", "--", host, port]` as an argument vector, so no shell ever
+    parses it, whatever the edge rules missed.
+code:
+  module: api_tls_probe
+  vulnerable: vulnerable_probe
+  secure: secure_probe
+source_to_sink:
+  - "The client sends `POST /api/v2/network/tls-probe` with `{\"host\": \"ｇａｔｅｗａｙ；ｗｈｏａｍｉ；\", \"port\": 8480}` (full-width letters and a full-width semicolon)."
+  - "The edge rule set checks the raw value: no ASCII separator, substitution, redirection or whitespace (NX-932110, NX-932105), no ASCII command name after removing quotes and backslashes (NX-932160), 40 characters at most (NX-920300). It passes."
+  - "`normalise_host()` applies NFKC and lower case for internationalised names: the value becomes `gateway;whoami;`."
+  - "`vulnerable_probe()` on `tls-api-01` formats `nc -vz -w 2 gateway;whoami; 8480 2>&1` and runs it with `/bin/sh -c`; dash runs `whoami`."
+root_cause: >-
+  The input is checked in one form and used in another. The rule set inspects the raw request; normalisation runs
+  afterwards and turns compatibility characters into the very ASCII characters the rules refuse. The worker trusts
+  the value because "the edge rules checked it", and pastes it into a shell command line.
+remediation:
+  - "Canonicalise first, validate last: run every check on the exact value that will be used."
+  - "Validate in the worker with an allowlist (IP address or RFC 1123 host name, full match), not a denylist in front of it."
+  - "Run nc with an argument vector and `--`; never through a shell."
+  - "Treat a WAF-style rule set as defence in depth, never as the validation."
+hints:
+  - "Map the rule set: every refusal names its rule. Which characters, words and lengths does it block — and does it look at what you sent or at what is probed?"
+  - "The reply shows the host that was probed. Send a host written with full-width letters (U+FF41 … U+FF5A) and compare."
+  - "Normalisation runs after the rules: the full-width semicolon `；` (U+FF1B) becomes `;`. Write the command name in full-width letters too, and end with another `；` so the port is not whoami's operand."
+regression_test: tests/e2e/test_api_lab39.py
+availability:
+  requires: linux-docker

@@ -1,0 +1,82 @@
+id: rest-restore-options-abbrev
+number: 41
+title: "Automation API: restore options past an option denylist"
+category: rest-api
+api: rest
+technique: argument-injection
+techniques: [argument-injection, tar-options, getopt-long-abbreviations, denylist-bypass, layered-defences, no-shell, visible-output]
+difficulty: very-hard
+summary: >-
+  Engineers restore configuration backups through the Automation API to compare them with the live files, and a
+  restore may add a few settings for tar. After an incident in 2025 a restore policy was put in front of tar:
+  long options only, a denylist of the options that run programs or change paths, a character set for values and
+  at most four settings. tar still runs from an argument vector — no shell — and the policy compares option names
+  exactly as the manual spells them. GNU tar does not.
+objective: "Make the restore service `restore-api-01` execute `whoami` while it restores a configuration backup."
+application:
+  feature: Automation API — configuration backup restores
+  entry_point: /api/v2
+  route: /api/v2/backups/{set}/restores
+  method: POST
+  vulnerable_parameter: options (JSON body array)
+  other_parameters: ["archive (JSON body)", "set (path)", "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-apirestore
+  agent_hostname: restore-api-01
+  environment: "Linux container — Debian 13 (python:3.12-slim) with GNU tar 1.35, dedicated worker for this lab"
+  operating_system: linux
+  shell: "none — execve() argument vector (tar -xzf ARCHIVE -C DIR OPTIONS…); tar --to-command runs its command via /bin/sh (dash)"
+  invocation: argv
+cwe:
+  primary: CWE-78
+  related: [CWE-88, CWE-184]
+learning_objectives:
+  - "Map a layered input policy rule by rule from its error messages before attacking it."
+  - "Fingerprint the parser behind a policy: GNU getopt_long accepts any unambiguous prefix of a long option, and tar's own ambiguity error lists the full names."
+  - "Explain why a denylist of option names is incomplete by construction when the program accepts abbreviations, aliases and short forms."
+  - "Recognise that an argument vector stops shell injection but not option injection, and that tar can run programs (--to-command, --checkpoint-action, --use-compress-program)."
+  - "Replace the denylist with an exact allowlist of spellings, so that whatever tar would make of a string never matters."
+prerequisites:
+  - "Lab 28 (tar options from a SOAP array) or lab 7 (tar options from a form)."
+  - "curl or any HTTP client, and your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `restore-api-01` records `whoami` running inside a `restore.run` operation (a backup
+    restore) while the worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it: the two backup sets and their archives, an empty restore area and an empty audit log."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/api_backup_restore.py::secure_restore
+  summary: >-
+    Accepts only an exact allowlist of spellings — `--strip-components=0-3`, `--exclude=GLOB` with a strict glob,
+    `--wildcards` and `--keep-old-files` — so no abbreviation, alias or short form of any other option reaches tar.
+code:
+  module: api_backup_restore
+  vulnerable: vulnerable_restore
+  secure: secure_restore
+source_to_sink:
+  - "The client posts `{\"archive\": \"ops-config-20261129.tar.gz\", \"options\": [\"--to-comm=whoami\"]}` to `/api/v2/backups/operations/restores`."
+  - "NexaOps validates the body against the OpenAPI schema (an array of strings) and forwards it to `restore-api-01` as `restore.run`."
+  - "`vulnerable_restore()` applies the restore policy: `--to-comm=whoami` has the shape of a long option, its value uses allowed characters, and the name `to-comm` is not on the denylist (`to-command` is)."
+  - "The worker runs `[\"tar\", \"-xzf\", \"backups/operations/…\", \"-C\", \"restore/RST-…\", \"--to-comm=whoami\"]`; GNU getopt expands the unambiguous prefix to `--to-command=whoami`, and tar pipes every extracted file to `/bin/sh -c whoami`."
+root_cause: >-
+  The policy decides what an option means by its spelling, while tar decides by GNU getopt's rules, which accept
+  any unambiguous abbreviation of a long option. A denylist of names written out in full cannot cover every
+  prefix, alias and short form a program accepts, so the program's own options reach it.
+remediation:
+  - "Allowlist exact option spellings (and strict values); never denylist option names."
+  - "Better: expose typed settings (`stripComponents: 1`, `exclude: [\"*.bak\"]`) and build the argument vector yourself."
+  - "End options with `--` before positional arguments, so caller data can never be read as an option."
+  - "Prefer a library (Python's tarfile with its extraction filter) to a program whose options can run commands."
+hints:
+  - "Read every refusal: which rules does the restore policy apply, and in what order? Which value characters pass?"
+  - "Send an option name that is too short to mean anything. Whose error message comes back, and what does it list?"
+  - "GNU tools accept any unambiguous prefix of a long option. Does the policy compare the name you send, or the option tar will use?"
+regression_test: tests/e2e/test_api_lab41.py
+availability:
+  requires: linux-docker

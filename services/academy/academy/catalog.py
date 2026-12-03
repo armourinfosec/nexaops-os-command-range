@@ -41,7 +41,11 @@ CATEGORY_ORDER = list(CATEGORIES)
 API_CATEGORIES = {"rest-api": "rest", "soap-api": "soap", "graphql-api": "graphql"}
 TECHNIQUES = [key for key in CATEGORY_ORDER if key not in API_CATEGORIES]
 API_LABELS = {"rest": "REST", "soap": "SOAP", "graphql": "GraphQL"}
-DIFFICULTIES = ("beginner", "intermediate", "advanced")
+DIFFICULTIES = ("beginner", "intermediate", "advanced", "very-hard", "insane")
+DIFFICULTY_LABELS = {"beginner": "Beginner", "intermediate": "Intermediate", "advanced": "Advanced",
+                     "very-hard": "Very Hard", "insane": "Insane"}
+# The two levels above Advanced (templates/hard-labs.md): their lab page does not name the vulnerable input.
+HIDDEN_INPUT_LEVELS = ("very-hard", "insane")
 COMPLETION_TYPES = ("audit-command", "returned-value", "marker-file", "served-file", "job-state", "timing")
 ACCOUNTS = ("operator", "admin")
 ACCOUNT_USERS = {"operator": "marcus.chen", "admin": "dana.whitfield"}
@@ -87,6 +91,15 @@ class Lab:
     @property
     def api_label(self) -> str:
         return API_LABELS.get(self.data.get("api", ""), "")
+
+    @property
+    def difficulty_label(self) -> str:
+        return DIFFICULTY_LABELS.get(self.data["difficulty"], self.data["difficulty"])
+
+    @property
+    def hides_input(self) -> bool:
+        """Very Hard and Insane labs leave finding the vulnerable input to the learner."""
+        return self.data["difficulty"] in HIDDEN_INPUT_LEVELS
 
     @property
     def requires_windows(self) -> bool:

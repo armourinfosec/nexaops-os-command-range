@@ -11,7 +11,7 @@ from flask import (Blueprint, abort, current_app, flash, jsonify, redirect, rend
 from markupsafe import Markup
 
 from . import mdrender
-from .catalog import CATEGORIES, CATEGORY_ORDER, DIFFICULTIES
+from .catalog import CATEGORIES, CATEGORY_ORDER, DIFFICULTIES, DIFFICULTY_LABELS
 from .clients import ServiceError
 from .codeview import render_function
 
@@ -215,6 +215,7 @@ def catalog():
     return render_template(
         "catalog.html", cards=cards, statuses=statuses, status_labels=STATUS_LABELS,
         category_stats=category_stats, difficulty_stats=difficulty_stats, difficulties=DIFFICULTIES,
+        difficulty_labels=DIFFICULTY_LABELS,
         active_category=category if category in CATEGORIES else "",
         active_difficulty=difficulty if difficulty in DIFFICULTIES else "",
         active_status=status_filter, query=query, total=len(catalog.labs), available=len(available),

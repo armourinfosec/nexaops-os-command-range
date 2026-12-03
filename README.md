@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src=".github/banner.png" alt="NexaOps OS Command Injection Training Range — 38 hands-on OS command injection labs in a realistic IT operations platform, each backed by its own isolated worker container" width="100%">
+  <img src=".github/banner.png" alt="NexaOps OS Command Injection Training Range — 46 hands-on OS command injection labs in a realistic IT operations platform, each backed by its own isolated worker container" width="100%">
 </p>
 
 # NexaOps — OS Command Injection Training Range
@@ -62,8 +62,8 @@ hostnames and addresses that are not on this machine. The Academy's links follow
 
 ## Labs
 
-38 labs: 13 through NexaOps' pages and 25 through its APIs — 9 REST, 8 SOAP and 8 GraphQL (see
-[API labs](#api-labs)).
+46 labs: 13 through NexaOps' pages and 33 through its APIs — 17 REST, 8 SOAP and 8 GraphQL (see
+[API labs](#api-labs)). Labs 39–46 are the [Very Hard and Insane](#very-hard-and-insane-labs) API labs.
 
 ### Command injection labs
 
@@ -129,6 +129,34 @@ Category **GraphQL API**: the ops console's GraphQL backend (`/graphql`) and the
 | 36 | Ops console GraphQL: arguments on a nested field | Argument injection | Advanced | `Host.logFiles(namePattern)` |
 | 37 | Fleet GraphQL: a hidden field named by suggestions | Environment | Advanced | `/graphql/fleet` · `agentDiagnostics` |
 | 38 | Ops console GraphQL: a runbook note in a batched request | Second-order | Advanced | batched `addRunbookNote`, then `renderRunbook` |
+
+### Very Hard and Insane labs
+
+Two levels above Advanced, for learners who have finished the Advanced labs. All of them are API labs.
+
+- **Very Hard** labs combine at least two of: layered defences (a filter plus normalisation plus a limit, or a
+  rule set in front of the API the way a WAF sits in front of an application), a weak oracle (one bit or timing
+  only, so extraction needs a script), a quirk to identify first (a parser, tool or shell behaviour), and an
+  unusual way in (a header, an import file, a retired API version, a value stored by one request and used by
+  another).
+- **Insane** labs are chains of at least three steps, each needing the result of the one before, using at least
+  two command injection techniques. The lab's own API carries the key step, and another API or NexaOps' pages
+  carry at least one other. Finding the way in is part of the lab, and the objective is a secret that only the
+  last step reveals.
+- Hard, not unfair: solvable the same way every time, no guessing, no luck. Their lab pages do not name the
+  vulnerable input (the hints lead to it), and every walkthrough ends with a complete solution script
+  (`labs/<id>/solve.py`, Python standard library only), which the end-to-end tests run.
+
+| # | Lab | API | Technique | Level | Starts at |
+|---|---|---|---|---|---|
+| 39 | Automation API: a TLS probe behind normalising edge rules | REST | Basic | Very Hard | `POST /api/v2/network/tls-probe` |
+| 40 | Automation API: a retired metrics push that only answers in time | REST | Blind | Very Hard | `POST /api/v2/metrics` |
+| 41 | Automation API: restore options past an option denylist | REST | Argument injection | Very Hard | `POST /api/v2/backups/{set}/restores` |
+| 42 | Automation API: entry names inside a host import archive | REST | File-based | Very Hard | `POST /api/v2/inventory/imports` |
+| 43 | Automation API: a report schedule patched, run and collected | REST | Second-order | Insane | `GET /api/v2/reports/schedules` |
+| 44 | Automation API: a login banner that bash expands | REST | Environment | Insane | `GET /api/v2/fleet/hosts/{host}/banner` |
+| 45 | Automation API: a zone import behind a legacy ticket | REST | Blind | Insane | `POST /api/v2/dns/zones/{zone}/imports` |
+| 46 | Automation API: a configuration bundle from the retired v1 | REST | Argument injection | Insane | `POST /api/v2/config/bundles` |
 
 Each lab has:
 - a manifest (`labs/<id>/lab-manifest.yaml`) with its objective, prerequisites, completion condition, reset
@@ -237,10 +265,10 @@ Content-Security-Policy, and the script and its stylesheet are same-origin files
 
 This starts a throwaway copy of the range and runs every suite where it can run:
 - the launcher tests (18, on the host);
-- the agents' regression tests: 322 in the Debian worker image and 43 in the Alpine (BusyBox) image, each
+- the agents' regression tests: 387 in the Debian worker image and 60 in the Alpine (BusyBox) image, each
   image running its own labs;
-- the NexaOps tests (157) and the Academy tests (39; the shared templates are mounted read-only);
-- 98 end-to-end tests (plus a check that the solve-notification switch survives an Academy restart) and
+- the NexaOps tests (206) and the Academy tests (43; the shared templates are mounted read-only);
+- 106 end-to-end tests (plus a check that the solve-notification switch survives an Academy restart) and
   5 browser tests in a real headless Chromium (the NexaOps pill on the first launch only; a later tab still
   gets the toast and banner; picking On or Off in the pill sets the switch and the pill goes, also after a
   reload, and after On a solve still shows the toast and banner).
@@ -250,7 +278,7 @@ This starts a throwaway copy of the range and runs every suite where it can run:
 
 It ends with one line across all suites, `TOTAL: <n> passed, <n> failed, <n> skipped`, and exits 0 only when
 nothing failed and nothing was skipped (a crashed suite counts as a failure). On Linux it currently ends with
-`TOTAL: 684 passed, 0 failed, 0 skipped`.
+`TOTAL: 827 passed, 0 failed, 0 skipped`.
 
 Tests that belong to another platform are **selected out, not skipped**. Lab 13's
 `services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami` is marked `windows`. It needs a Windows

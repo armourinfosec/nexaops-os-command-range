@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wsdl:definitions name="ZoneTickets"
+    targetNamespace="urn:nexaops:dns:zonetickets:v1"
+    xmlns:tns="urn:nexaops:dns:zonetickets:v1"
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+    xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+
+  <wsdl:documentation>
+    NexaOps DNS Zone Tickets service, version 1 (monitoring-agent integration, SOAP 1.1, document/literal).
+    Issues the import tickets that zone imports need: a ticket is valid for one zone for 15 minutes and is sent in
+    the X-Zone-Ticket header of POST /api/v2/dns/zones/{zone}/imports (Automation API).
+    Every request carries a WS-Security UsernameToken in the SOAP header: Username is your NexaOps user name,
+    Password (PasswordText) is your API key from Developers or My account.
+  </wsdl:documentation>
+
+  <wsdl:types>
+    <xsd:schema targetNamespace="urn:nexaops:dns:zonetickets:v1" elementFormDefault="unqualified">
+      <xsd:element name="IssueImportTicket">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="zone" type="xsd:string">
+              <xsd:annotation><xsd:documentation>The zone to import, for example fra1.nexaops.internal.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="IssueImportTicketResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="ticket" type="xsd:string"/>
+            <xsd:element name="zone" type="xsd:string"/>
+            <xsd:element name="expiresAt" type="xsd:dateTime"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+
+  <wsdl:message name="IssueImportTicketRequest">
+    <wsdl:part name="parameters" element="tns:IssueImportTicket"/>
+  </wsdl:message>
+  <wsdl:message name="IssueImportTicketResponse">
+    <wsdl:part name="parameters" element="tns:IssueImportTicketResponse"/>
+  </wsdl:message>
+
+  <wsdl:portType name="ZoneTicketsPortType">
+    <wsdl:operation name="IssueImportTicket">
+      <wsdl:documentation>Issues an import ticket for a zone (valid for 15 minutes).</wsdl:documentation>
+      <wsdl:input message="tns:IssueImportTicketRequest"/>
+      <wsdl:output message="tns:IssueImportTicketResponse"/>
+    </wsdl:operation>
+  </wsdl:portType>
+
+  <wsdl:binding name="ZoneTicketsSoap11" type="tns:ZoneTicketsPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="IssueImportTicket">
+      <soap:operation soapAction="urn:nexaops:dns:zonetickets:v1/IssueImportTicket" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:service name="ZoneTickets">
+    <wsdl:documentation>NexaOps DNS Zone Tickets service</wsdl:documentation>
+    <wsdl:port name="ZoneTicketsSoap11" binding="tns:ZoneTicketsSoap11">
+      <soap:address location="{address}"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

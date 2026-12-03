@@ -69,6 +69,14 @@ x-agent-urls: &agent-urls
   AGENT_GQLFILES_URL: http://agent-gqlfiles:8700
   AGENT_GQLFLEET_URL: http://agent-gqlfleet:8700
   AGENT_GQLRUNBOOK_URL: http://agent-gqlrunbook:8700
+  AGENT_APITLS_URL: http://agent-apitls:8700
+  AGENT_APIMETRICS_URL: http://agent-apimetrics:8700
+  AGENT_APIRESTORE_URL: http://agent-apirestore:8700
+  AGENT_APIIMPORT_URL: http://agent-apiimport:8700
+  AGENT_APISCHED_URL: http://agent-apisched:8700
+  AGENT_APIBANNER_URL: http://agent-apibanner:8700
+  AGENT_APIZONE_URL: http://agent-apizone:8700
+  AGENT_APIBUNDLE_URL: http://agent-apibundle:8700
 
 # One isolated execution environment per lab.
 x-agent: &agent
@@ -429,6 +437,53 @@ services:
     hostname: runbook-gql-01
     environment: { <<: *tokens, LAB_MODULE: gql_runbook_notes, AGENT_NAME: runbook-gql-01 }
 
+  # Very Hard and Insane API labs (templates/hard-labs.md): REST
+  agent-apitls:     # lab 39 rest-tls-probe-unicode-rules       (dash)
+    <<: *agent
+    hostname: tls-api-01
+    environment: { <<: *tokens, LAB_MODULE: api_tls_probe, AGENT_NAME: tls-api-01 }
+
+  agent-apimetrics: # lab 40 rest-metrics-v1-timing-token       (BusyBox ash)
+    <<: *agent
+    build: { context: ., dockerfile: services/agent/Dockerfile.alpine, network: "${BUILD_NETWORK:-host}" }
+    image: nexaops-osci-lab/agent-alpine:1.0
+    pull_policy: missing
+    hostname: metrics-api-01
+    environment: { <<: *tokens, LAB_MODULE: api_metrics_push, AGENT_NAME: metrics-api-01 }
+
+  agent-apirestore: # lab 41 rest-restore-options-abbrev        (argv: tar)
+    <<: *agent
+    hostname: restore-api-01
+    environment: { <<: *tokens, LAB_MODULE: api_backup_restore, AGENT_NAME: restore-api-01 }
+
+  agent-apiimport:  # lab 42 rest-host-import-zip-entries       (bash)
+    <<: *agent
+    hostname: import-api-01
+    environment: { <<: *tokens, LAB_MODULE: api_host_import, AGENT_NAME: import-api-01 }
+
+  agent-apisched:   # lab 43 rest-report-schedule-patch-chain   (dash)
+    <<: *agent
+    hostname: sched-api-01
+    environment: { <<: *tokens, LAB_MODULE: api_report_schedules, AGENT_NAME: sched-api-01 }
+
+  agent-apibanner:  # lab 44 rest-login-banner-prompt-chain     (bash)
+    <<: *agent
+    hostname: banner-api-01
+    environment: { <<: *tokens, LAB_MODULE: api_login_banners, AGENT_NAME: banner-api-01 }
+
+  agent-apizone:    # lab 45 rest-zone-import-ticket-chain      (BusyBox ash)
+    <<: *agent
+    build: { context: ., dockerfile: services/agent/Dockerfile.alpine, network: "${BUILD_NETWORK:-host}" }
+    image: nexaops-osci-lab/agent-alpine:1.0
+    pull_policy: missing
+    hostname: zone-api-01
+    environment: { <<: *tokens, LAB_MODULE: api_zone_import, AGENT_NAME: zone-api-01 }
+
+  agent-apibundle:  # lab 46 rest-config-bundle-v1-chain        (argv: tar)
+    <<: *agent
+    hostname: bundle-api-01
+    environment: { <<: *tokens, LAB_MODULE: api_config_bundles, AGENT_NAME: bundle-api-01 }
+
   # ------------------------------------------------------------------ tests (profile "test")
   agent-tests:
     <<: *agent
@@ -443,7 +498,8 @@ services:
     command: ["python", "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", "-o", "tmp_path_retention_policy=failed",
               "/opt/nexaops/tests",
               "--ignore=/opt/nexaops/tests/test_lab_edge.py", "--ignore=/opt/nexaops/tests/test_api_file_ingest.py",
-              "--ignore=/opt/nexaops/tests/test_api_soap_history.py", "--ignore=/opt/nexaops/tests/test_api_gql_export.py"]
+              "--ignore=/opt/nexaops/tests/test_api_soap_history.py", "--ignore=/opt/nexaops/tests/test_api_gql_export.py",
+              "--ignore=/opt/nexaops/tests/test_api_metrics_push.py", "--ignore=/opt/nexaops/tests/test_api_zone_import.py"]
     environment: { <<: *tokens, AGENT_NAME: agent-tests, FLEET_HOST: web-01.nexaops.internal }
 
   agent-tests-alpine:
@@ -459,7 +515,8 @@ services:
     command: ["python", "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", "-o", "tmp_path_retention_policy=failed",
               "/opt/nexaops/tests/test_framework.py", "/opt/nexaops/tests/test_lab_edge.py",
               "/opt/nexaops/tests/test_api_file_ingest.py", "/opt/nexaops/tests/test_api_soap_history.py",
-              "/opt/nexaops/tests/test_api_gql_export.py"]
+              "/opt/nexaops/tests/test_api_gql_export.py",
+              "/opt/nexaops/tests/test_api_metrics_push.py", "/opt/nexaops/tests/test_api_zone_import.py"]
     environment: { <<: *tokens, AGENT_NAME: agent-tests-alpine, FLEET_HOST: web-01.nexaops.internal }
 
   e2e:

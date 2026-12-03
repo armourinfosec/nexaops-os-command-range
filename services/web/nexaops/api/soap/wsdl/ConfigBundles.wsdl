@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<wsdl:definitions name="ConfigBundles"
+    targetNamespace="urn:nexaops:agent:configbundles:v1"
+    xmlns:tns="urn:nexaops:agent:configbundles:v1"
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+    xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+
+  <wsdl:documentation>
+    NexaOps Configuration Bundles service, version 1 (monitoring-agent integration, SOAP 1.1, document/literal).
+    The download channel for configuration bundles built with the Automation API (POST /api/v2/config/bundles):
+    FetchBundle returns a bundle (tar.gz) as base64.
+    Every request carries a WS-Security UsernameToken in the SOAP header: Username is your NexaOps user name,
+    Password (PasswordText) is your API key from Developers or My account.
+  </wsdl:documentation>
+
+  <wsdl:types>
+    <xsd:schema targetNamespace="urn:nexaops:agent:configbundles:v1" elementFormDefault="unqualified">
+      <xsd:complexType name="ArrayOfString">
+        <xsd:sequence>
+          <xsd:element name="item" type="xsd:string" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="BundleInfo">
+        <xsd:sequence>
+          <xsd:element name="bundleId" type="xsd:string"/>
+          <xsd:element name="source" type="xsd:string"/>
+          <xsd:element name="size" type="xsd:int"/>
+          <xsd:element name="created" type="xsd:dateTime"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="ArrayOfBundleInfo">
+        <xsd:sequence>
+          <xsd:element name="item" type="tns:BundleInfo" minOccurs="0" maxOccurs="unbounded"/>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:element name="ListBundles">
+        <xsd:complexType><xsd:sequence/></xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="ListBundlesResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="bundles" type="tns:ArrayOfBundleInfo"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="FetchBundle">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="bundleId" type="xsd:string">
+              <xsd:annotation><xsd:documentation>A bundle id from the Automation API, for example CB-1001.</xsd:documentation></xsd:annotation>
+            </xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="FetchBundleResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="bundleId" type="xsd:string"/>
+            <xsd:element name="fileName" type="xsd:string"/>
+            <xsd:element name="size" type="xsd:int"/>
+            <xsd:element name="files" type="tns:ArrayOfString"/>
+            <xsd:element name="content" type="xsd:base64Binary"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+
+  <wsdl:message name="ListBundlesRequest">
+    <wsdl:part name="parameters" element="tns:ListBundles"/>
+  </wsdl:message>
+  <wsdl:message name="ListBundlesResponse">
+    <wsdl:part name="parameters" element="tns:ListBundlesResponse"/>
+  </wsdl:message>
+  <wsdl:message name="FetchBundleRequest">
+    <wsdl:part name="parameters" element="tns:FetchBundle"/>
+  </wsdl:message>
+  <wsdl:message name="FetchBundleResponse">
+    <wsdl:part name="parameters" element="tns:FetchBundleResponse"/>
+  </wsdl:message>
+
+  <wsdl:portType name="ConfigBundlesPortType">
+    <wsdl:operation name="ListBundles">
+      <wsdl:documentation>Lists the configuration bundles built so far.</wsdl:documentation>
+      <wsdl:input message="tns:ListBundlesRequest"/>
+      <wsdl:output message="tns:ListBundlesResponse"/>
+    </wsdl:operation>
+    <wsdl:operation name="FetchBundle">
+      <wsdl:documentation>Returns a configuration bundle (tar.gz) as base64, with the names of its files.</wsdl:documentation>
+      <wsdl:input message="tns:FetchBundleRequest"/>
+      <wsdl:output message="tns:FetchBundleResponse"/>
+    </wsdl:operation>
+  </wsdl:portType>
+
+  <wsdl:binding name="ConfigBundlesSoap11" type="tns:ConfigBundlesPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="ListBundles">
+      <soap:operation soapAction="urn:nexaops:agent:configbundles:v1/ListBundles" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="FetchBundle">
+      <soap:operation soapAction="urn:nexaops:agent:configbundles:v1/FetchBundle" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:service name="ConfigBundles">
+    <wsdl:documentation>NexaOps Configuration Bundles service</wsdl:documentation>
+    <wsdl:port name="ConfigBundlesSoap11" binding="tns:ConfigBundlesSoap11">
+      <soap:address location="{address}"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

@@ -4,14 +4,14 @@
   {
    "name": "labs total",
    "group": "labs",
-   "value": 38,
+   "value": 46,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml"
   },
   {
    "name": "labs runnable on a Linux Docker host",
    "group": "labs",
-   "value": 37,
+   "value": 45,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (availability.requires)"
   },
@@ -67,7 +67,7 @@
   {
    "name": "REST API labs",
    "group": "labs",
-   "value": 9,
+   "value": 17,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (category, api)"
   },
@@ -88,14 +88,14 @@
   {
    "name": "API labs teaching basic",
    "group": "labs",
-   "value": 4,
+   "value": 5,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching blind",
    "group": "labs",
-   "value": 4,
+   "value": 6,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
@@ -109,28 +109,28 @@
   {
    "name": "API labs teaching file-based",
    "group": "labs",
-   "value": 4,
+   "value": 5,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching argument injection",
    "group": "labs",
-   "value": 3,
+   "value": 5,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching second-order",
    "group": "labs",
-   "value": 4,
+   "value": 5,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
   {
    "name": "API labs teaching environment-specific",
    "group": "labs",
-   "value": 3,
+   "value": 4,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (technique)"
   },
@@ -152,6 +152,20 @@
    "name": "advanced labs",
    "group": "labs",
    "value": 14,
+   "unit": "labs",
+   "source": "labs/*/lab-manifest.yaml (difficulty)"
+  },
+  {
+   "name": "very hard labs",
+   "group": "labs",
+   "value": 4,
+   "unit": "labs",
+   "source": "labs/*/lab-manifest.yaml (difficulty)"
+  },
+  {
+   "name": "insane labs",
+   "group": "labs",
+   "value": 4,
    "unit": "labs",
    "source": "labs/*/lab-manifest.yaml (difficulty)"
   },
@@ -635,28 +649,28 @@
   {
    "name": "agent regression tests passing",
    "group": "tests",
-   "value": 117,
+   "value": 447,
    "unit": "tests",
    "source": "services/agent/tests (99 Debian + 18 Alpine runs; the Windows-only test is deselected on Linux, not skipped)"
   },
   {
    "name": "NexaOps application tests passing",
    "group": "tests",
-   "value": 48,
+   "value": 206,
    "unit": "tests",
    "source": "services/web/tests"
   },
   {
    "name": "Academy tests passing",
    "group": "tests",
-   "value": 38,
+   "value": 43,
    "unit": "tests",
    "source": "services/academy/tests"
   },
   {
    "name": "end-to-end tests passing",
    "group": "tests",
-   "value": 67,
+   "value": 108,
    "unit": "tests",
    "source": "tests/e2e (65) + tests/e2e/restart (2)"
   },
@@ -732,6 +746,95 @@
    "value": 5,
    "unit": "tests",
    "source": "tests/browser/test_solve_pill.py"
+  },
+  {
+   "name": "lab 39 edge rule set: longest host",
+   "group": "very hard and insane labs",
+   "value": 40,
+   "unit": "characters",
+   "source": "services/web/nexaops/api/rest/tls_probe.py (MAX_HOST)"
+  },
+  {
+   "name": "lab 39 TLS probe connect timeout",
+   "group": "very hard and insane labs",
+   "value": 2,
+   "unit": "seconds",
+   "source": "services/agent/nexaops_agent/labs/api_tls_probe.py (nc -w 2)"
+  },
+  {
+   "name": "lab 40 samples per metrics push",
+   "group": "very hard and insane labs",
+   "value": 50,
+   "unit": "samples",
+   "source": "services/web/nexaops/api/rest/metrics_push.py (MAX_SAMPLES)"
+  },
+  {
+   "name": "lab 41 restore options per request",
+   "group": "very hard and insane labs",
+   "value": 4,
+   "unit": "options",
+   "source": "services/agent/nexaops_agent/labs/api_backup_restore.py (MAX_OPTIONS)"
+  },
+  {
+   "name": "lab 41 restore command timeout",
+   "group": "very hard and insane labs",
+   "value": 20,
+   "unit": "seconds",
+   "source": "services/agent/nexaops_agent/labs/api_backup_restore.py"
+  },
+  {
+   "name": "lab 42 host import archive size",
+   "group": "very hard and insane labs",
+   "value": 1,
+   "unit": "MB",
+   "source": "services/web/nexaops/api/rest/host_imports.py (MAX_ARCHIVE)"
+  },
+  {
+   "name": "lab 42 entries per import / longest entry name",
+   "group": "very hard and insane labs",
+   "value": "20 / 64 characters",
+   "source": "services/agent/nexaops_agent/labs/api_host_import.py (MAX_ENTRIES, MAX_ENTRY_NAME)"
+  },
+  {
+   "name": "lab 43 report schedule run timeout",
+   "group": "very hard and insane labs",
+   "value": 20,
+   "unit": "seconds",
+   "source": "services/agent/nexaops_agent/labs/api_report_schedules.py"
+  },
+  {
+   "name": "lab 44 login banner template length",
+   "group": "very hard and insane labs",
+   "value": 300,
+   "unit": "characters",
+   "source": "services/agent/nexaops_agent/labs/api_login_banners.py (MAX_TEMPLATE)"
+  },
+  {
+   "name": "lab 45 zone import ticket lifetime",
+   "group": "very hard and insane labs",
+   "value": 900,
+   "unit": "seconds",
+   "source": "services/agent/nexaops_agent/labs/api_zone_import.py (TICKET_TTL_S)"
+  },
+  {
+   "name": "lab 45 zone file size",
+   "group": "very hard and insane labs",
+   "value": 256,
+   "unit": "KB",
+   "source": "services/web/nexaops/api/rest/zone_imports.py (MAX_ZONE_FILE)"
+  },
+  {
+   "name": "lab 46 v1 bundle paths per request",
+   "group": "very hard and insane labs",
+   "value": 8,
+   "unit": "paths",
+   "source": "services/agent/nexaops_agent/labs/api_config_bundles.py (MAX_PATHS)"
+  },
+  {
+   "name": "Very Hard / Insane solution scripts",
+   "group": "very hard and insane labs",
+   "value": "Python standard library only, run end to end by tests/e2e/test_api_lab39-46.py",
+   "source": "labs/<id>/solve.py"
   }
  ]
 }

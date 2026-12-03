@@ -208,3 +208,253 @@ code) and validates it against an allowlist.
 
 Must not change: any existing lab, vulnerability, exploit path, completion condition, validator or secure build;
 existing ports and the gateway's published ports; `/__solve/` and the shared notify files.
+
+---
+
+# Very Hard and Insane labs: 24 API labs (39–62)
+
+Spec: `../../templates/hard-labs.md` (user decision 2026-12-03 18:08 IST, replacing "8 labs, API or not"). Two levels
+above Advanced, all API labs: 4 Very Hard and 4 Insane for each of REST, SOAP and GraphQL. Built one API type at a
+time (REST, then SOAP, then GraphQL), one commit each; the dashboard learns the two levels in the REST commit.
+
+## Shared decisions
+
+- **Levels:** `difficulty: very-hard` and `difficulty: insane` (this range writes levels in lower case). Shown as
+  "Very Hard" and "Insane". Sorted, filtered and counted Beginner, Intermediate, Advanced, Very Hard, Insane.
+  Academy: five difficulty bars, five filter options, badges `b-very-hard` (violet) and `b-insane` (solid deep rose),
+  copied from `templates/academy-layout/academy.css` with the `--insane` / `--insane-bg` tokens, checked in both themes.
+- **The lab page does not name the vulnerable parameter** for these two levels: "Vulnerable input" reads "Found
+  during the lab — the hints lead to it", and an Insane lab's "Endpoint/Operation" shows only the documented
+  starting point (its hidden route is part of the lab). Summaries and objectives do not name the parameter either.
+  Hints stay behind the hint button; the walkthrough, source-to-sink and code stay in their closed sections.
+- **Workers:** one new worker container per lab (`agent-<name>`, the same hardening, `labnet` only), Debian
+  (dash / bash / argument vector) or Alpine (BusyBox ash), as the other labs. Every lab runs on Linux.
+- **NexaOps side:** each lab adds its own module(s) under `services/web/nexaops/api/{rest,soap,graphql}/`. A chain's
+  second API is a module in that API's package calling the same worker. GraphQL request policies and SOAP request
+  filters only look at the lab's own fields/service, so no other lab's exploit changes.
+- **Solution script:** `labs/<id>/solve.py`, Python standard library only (urllib, http.cookiejar, zipfile, json),
+  `python3 solve.py [--url http://127.0.0.1:8480]`. It signs in through the NexaOps login page like a learner,
+  copies the API key from My account (and the admin's, where a chain needs that role), runs the whole exploit or
+  chain, prints what it found and exits 0; it exits 1 as soon as a step is refused. The walkthrough ends with the
+  same script ("Solution script"); a test keeps the two identical. Finishes in well under 5 minutes, no internet.
+- **Tests:** a worker regression test (`services/agent/tests/test_api_<name>.py`: exploit works in vulnerable mode,
+  blocked in secure mode, feature still works), NexaOps tests for the routes/operations/fields
+  (`services/web/tests/test_api_<name>.py`), and an end-to-end test (`tests/e2e/test_api_lab<NN>.py`, the
+  manifest's `regression_test`) that runs `solve.py` against the gateway, waits for the solve, then runs it again
+  against the secure build (it must fail and not solve) and checks the feature still works.
+- **Completion** is decided by the worker, as for every lab: `audit-command` (the audit wrapper records `whoami`
+  inside the lab's operation), `returned-value` (a rotated secret, never shown otherwise, comes back in a reply or is
+  submitted correctly after blind extraction), or `served-file`.
+
+## The 24 labs
+
+| # | id | Title | API | Level | technique | Worker (shell) |
+|---|---|---|---|---|---|---|
+| 39 | rest-tls-probe-unicode-rules | Automation API: a TLS probe behind normalising edge rules | REST | very-hard | basic | agent-apitls (dash) |
+| 40 | rest-metrics-v1-timing-token | Automation API: a retired metrics push that only answers in time | REST | very-hard | blind | agent-apimetrics (BusyBox ash) |
+| 41 | rest-restore-options-abbrev | Automation API: restore options past an option denylist | REST | very-hard | argument-injection | agent-apirestore (argv: `tar`) |
+| 42 | rest-host-import-zip-entries | Automation API: entry names inside a host import archive | REST | very-hard | file-based | agent-apiimport (bash) |
+| 43 | rest-report-schedule-patch-chain | Automation API: a report schedule patched, run and collected | REST | insane | second-order | agent-apisched (dash) |
+| 44 | rest-login-banner-prompt-chain | Automation API: a login banner that bash expands | REST | insane | environment-specific | agent-apibanner (bash) |
+| 45 | rest-zone-import-ticket-chain | Automation API: a zone import behind a legacy ticket | REST | insane | blind | agent-apizone (BusyBox ash) |
+| 46 | rest-config-bundle-v1-chain | Automation API: a configuration bundle from the retired v1 | REST | insane | argument-injection | agent-apibundle (argv: `tar`) |
+| 47 | soap-log-rotation-xml-encoding | Legacy agent service: log rotation behind an XML threat filter | SOAP | very-hard | output-redirection | agent-soaprotate (dash) |
+| 48 | soap-alert-rule-replyto | Legacy agent service: an alert rule's WS-Addressing reply address | SOAP | very-hard | second-order | agent-soapalerts (bash) |
+| 49 | soap-schedule-comment-dash-echo | Legacy agent service: a schedule comment that dash's echo rewrites | SOAP | very-hard | environment-specific | agent-soapcron (dash) |
+| 50 | soap-snmp-reach-prefix-rules | Legacy agent service: a reachability check behind prefix-bound rules | SOAP | very-hard | basic | agent-soapsnmp (BusyBox ash) |
+| 51 | soap-firmware-stage-filename-chain | Legacy agent service: a firmware image staged under its own name | SOAP | insane | file-based | agent-soapfw (dash) |
+| 52 | soap-package-manifest-file-chain | Legacy agent service: a package manifest verified option by option | SOAP | insane | argument-injection | agent-soappkg (argv: `file`) |
+| 53 | soap-inventory-sync-grep-chain | Legacy agent service: an inventory sync that only says in sync | SOAP | insane | blind | agent-soapsync (argv: `grep`) |
+| 54 | soap-backup-catalog-label-chain | Legacy agent service: a backup label the catalog rebuild runs | SOAP | insane | second-order | agent-soapcatalog (BusyBox ash) |
+| 55 | graphql-smtp-probe-alias-oracle | Ops console GraphQL: one bit per alias against a rate limit | GraphQL | very-hard | blind | agent-gqlsmtp (dash) |
+| 56 | graphql-cert-upload-multipart-name | Ops console GraphQL: a certificate upload's file name | GraphQL | very-hard | file-based | agent-gqlcerts (bash) |
+| 57 | graphql-job-env-bash-env | Ops console GraphQL: job environment overrides and bash | GraphQL | very-hard | environment-specific | agent-gqljobs (bash) |
+| 58 | graphql-resolver-test-dig-options | Ops console GraphQL: resolver test options past a denylist | GraphQL | very-hard | argument-injection | agent-gqlresolve (argv: `dig`) |
+| 59 | graphql-deprecated-facts-chain | Ops console GraphQL: a deprecated facts import | GraphQL | insane | basic | agent-gqlfacts (dash) |
+| 60 | graphql-admin-export-redirect-chain | Ops console GraphQL: an administrator's export job | GraphQL | insane | output-redirection | agent-gqlexports (BusyBox ash) |
+| 61 | graphql-fleet-relay-quoting-chain | Fleet GraphQL: a relay task quoted for the wrong shell | GraphQL | insane | environment-specific | agent-gqlrelay (bash `printf %q` → dash) |
+| 62 | graphql-config-template-upload-chain | Ops console GraphQL: a configuration template from the file library | GraphQL | insane | second-order | agent-gqltemplates (BusyBox ash) |
+
+### Check against the spec's spread table
+
+| API type | Very Hard | Insane | Spec |
+|---|---|---|---|
+| REST | 39, 40, 41, 42 | 43, 44, 45, 46 | 4 / 4 ✓ |
+| SOAP | 47, 48, 49, 50 | 51, 52, 53, 54 | 4 / 4 ✓ |
+| GraphQL | 55, 56, 57, 58 | 59, 60, 61, 62 | 4 / 4 ✓ |
+| **Total** | **12** | **12** | 12 / 12 ✓ |
+
+Order: REST Very Hard, REST Insane, SOAP Very Hard, SOAP Insane, GraphQL Very Hard, GraphQL Insane ✓. Ids follow
+the range's own kebab-case scheme (no code prefixes). Categories `rest-api` / `soap-api` / `graphql-api`, `api`
+`rest` / `soap` / `graphql`.
+
+### Check against the technique rule (every existing category at least once)
+
+| technique | Labs (main technique) | Count | Also used inside a chain |
+|---|---|---|---|
+| basic | 39, 50, 59 | 3 | 54 |
+| blind | 40, 45, 53, 55 | 4 | 60 |
+| output-redirection | 47, 60 | 2 | 43, 46, 51 |
+| file-based | 42, 51, 56 | 3 | 45, 62 |
+| argument-injection | 41, 46, 52, 58 | 4 | 53 |
+| second-order | 43, 48, 54, 62 | 4 | 44, 52, 59, 61 |
+| environment-specific | 44, 49, 57, 61 | 4 | — |
+| **all 7 used** | | **24** ✓ | |
+
+### Spread over the range's engines
+
+| Engine | Labs |
+|---|---|
+| Debian, `/bin/sh` → dash | 39, 43, 47, 49, 51, 55, 59 (and the far end of 61) |
+| Debian, bash | 42, 44, 48, 56, 57, 61 |
+| Alpine, BusyBox ash | 40, 45, 50, 54, 60, 62 |
+| no shell: argument vector | 41 (`tar`), 46 (`tar`), 52 (`file`), 53 (`grep`), 58 (`dig`) |
+
+## Very Hard: the rules each lab meets (at least two)
+
+Rules: **L** layered defences · **O** weak oracle · **Q** a quirk to identify first · **W** an unusual way in.
+
+- **39** (L, Q) `POST /api/v2/network/tls-probe {host, port}` → dash `nc -vz -w 2 {host} {port}`, output returned.
+  The edge rule set refuses ASCII separators, `$(`, backticks, redirections, spaces and the usual command words, and
+  hosts over 40 characters; *after* the rules, NexaOps NFKC-normalises the host "for internationalised names". The
+  learner fingerprints the normalisation (full-width letters come back as ASCII in the reply) and uses full-width
+  `；` and letters. Evidence: `whoami` in `tls.probe`.
+- **40** (O, W) v2 `POST /api/v2/metrics` is schema-validated JSON. The retired v1 `POST /api/v1/metrics` (still in
+  `/api/v1/openapi.json`) takes the Prometheus text format (`name{label="value"} 1`), not validated; the worker
+  appends each sample with BusyBox ash `echo "…{label}…" >> spool`. Every reply is `202 {"accepted": n}`: no output,
+  no errors — time is the only signal. A script reads the 8-hex relay token one character at a time (`case … in
+  [0-7]) sleep 2`), about 32 requests. `POST /api/v2/metrics/relay-token/verify` with the token solves the lab.
+- **41** (L, Q) `POST /api/v2/backups/{set}/restores {archive, options[]}` → `tar -xzf … {options}` (argument
+  vector). The restore policy: long options only (`--name[=value]`), a denylist of exec-capable option names
+  (`--to-command`, `--checkpoint-action`, `--use-compress-program`, `--info-script`, `--new-volume-script`,
+  `--rsh-command`, `--rmt-command`, …), a value character set, four options at most. GNU getopt accepts unambiguous
+  abbreviations; tar's own "option '--to' is ambiguous; possibilities: …" error (returned to the caller) shows it.
+  `--to-comm=whoami`. Evidence: `whoami` in `restore.run`.
+- **42** (W, L) `POST /api/v2/inventory/imports` (multipart, a ZIP of CSV files). NexaOps checks the upload's name,
+  size and ZIP signature; the worker checks every entry name (no `/`, `\`, `..`, spaces, `;`, `&`, `|`, `$`,
+  backticks, `<`, `>`; ends with `.csv`; 64 characters) and then runs `bash -c "file -b --mime-type 'imports/…/{entry}'"`.
+  A quote and newlines in an entry name (`a'⏎whoami⏎'.csv`) get through. Evidence: `whoami` in `imports.process`.
+- **47** (L, Q) `/soap/LogRotation` `RotateLog(logName, suffix)` → dash `cp logs/{log} archive/{log}.{suffix}`; the
+  output is never returned, `FetchArchivedLog(name)` serves `archive/`. NexaOps' XML threat filter refuses raw
+  bodies containing `;`, `|`, `&&`, `$(`, backticks, `>` and numeric character references (`&#`); the worker refuses
+  `;`, `|`, `&` and newlines; 80 characters. The parser joins CDATA sections and comments into one text value and
+  resolves `&gt;`, which the raw filter never sees: `$<![CDATA[(]]>id) &gt; archive/…`. Evidence: a served archive
+  file holding the output of `id` run by `logs.rotate` (served-file).
+- **48** (W, L) `/soap/AlertRules`: the body of `CreateRule` is strictly typed, but the WS-Addressing header
+  `wsa:ReplyTo/wsa:Address` is stored as the rule's notification address. `TestRule(ruleId)` later runs bash
+  `printf '%s\n' "…" | nxo-notify {address}`. The address check (`http://` or `urn:`, no spaces, `;`, `&`, `|`,
+  backticks or `$(`, 100 characters) misses newlines, written `&#10;`. Evidence: `whoami` in `rules.test`.
+- **49** (Q, L) `/soap/AgentSchedules` `AddScheduledCheck(name, check, comment)`: the worker writes the comment with
+  `sh -c "echo '# {comment}' >> schedules/{name}"` and `RunScheduledCheck(name)` runs the file with `sh`. The comment
+  may not contain `;|&$`'"<>` or line breaks, but backslashes are allowed (Windows paths in comments). dash's `echo`
+  turns `\n` into a line break: `x\nwhoami`. Fingerprint: `a\tb` comes back with a tab in `PreviewSchedule`.
+  Evidence: `whoami` in `schedules.run`.
+- **50** (L, Q) `/soap/SnmpReach` `CheckReach(host, community)` → BusyBox ash `ping -c 1 -W 1 {host}`, output
+  returned. NexaOps' SOAP rule set scans `<t:host>…</t:host>` for shell characters (it assumes the `t` prefix); the
+  worker refuses spaces, tabs and the command words `whoami`, `id`, `sh`, …; 48 characters. A different prefix (or a
+  default namespace) for the same element passes the rule set; `who''ami` passes the word list. Evidence: `whoami` in
+  `snmp.reach`.
+- **55** (O, L) `query { probeSmtp(host) { open } }` → dash `nc -z -w 1 {host} 8000 && …`: one bit, errors
+  suppressed. Layered limits: 5 requests a minute per key, 16 aliases per operation, batches of up to 5. The
+  8-hex relay password is read with aliases (one alias per candidate character) in one batched request per
+  character. `mutation verifyRelayCredential(secret)` solves the lab.
+- **56** (W, L) GraphQL multipart upload (`operations`, `map`, file parts) for `uploadCertificate(file: Upload!)`.
+  The console's screening policy checks every string argument and variable of this field for shell characters,
+  but the file name comes from the multipart part, not from the document; the resolver checks only the suffix
+  (`.crt`/`.pem`) and length. bash `file -b 'certs/{name}'` → `a'$(whoami)'.crt`. Evidence: `whoami` in `certs.upload`.
+- **57** (L, Q) `mutation runJob(input: {job, env: [{name, value}]})` → `bash -c 'nxo-job {job}'` with the
+  overrides in its environment. Names must match `[A-Z_][A-Z0-9_]*`, and a denylist refuses `PATH`, `LD_*`,
+  `IFS`, `ENV`, `PS4`, `SHELLOPTS`, `BASHOPTS`, `PROMPT_COMMAND`; values have a character set (no spaces, quotes or
+  `;|&$`). Missing: `BASH_ENV`, which non-interactive bash sources first. The job's notes (`saveJobNotes`) are a file
+  on the worker: `BASH_ENV=jobs/<id>/notes.txt`. Fingerprint: error lines start with `bash: line 1:`. Evidence:
+  `whoami` in `jobs.run`.
+- **58** (L, Q) `query { resolverTest(input: {name, server, options: [String!]}) { output } }` → `dig {options}
+  @{server} {name}` (argument vector). Options must start with `+` or be one of `-4 -6 -t -c -p -b`; the denylist
+  refuses `-f`, `-k`, `-y` as whole arguments. dig accepts attached values: `-fconf/resolver.tsig` reads queries from
+  the TSIG key file and prints each line. Evidence: the rotated TSIG secret in a `resolver.test` reply.
+
+## Insane: the chains
+
+Every chain: at least three dependent steps, at least two techniques, the lab's own API carries the key step,
+another API or the normal pages carry at least one, the way in has to be found, the objective is a rotated secret
+that only the last step reveals, and the walkthrough ends with the solution script.
+
+- **43** second-order + output-redirection · way in: `OPTIONS` on a schedule shows `Allow: GET, OPTIONS, PATCH`;
+  PATCH is not in the OpenAPI document and answers `415` until it gets `application/merge-patch+json`.
+  1. REST `GET /api/v2/reports/schedules` → the operator's schedule ids. 2. REST `PATCH …/schedules/{id}`
+  `{"archiveName": …}` — stored; PATCH only checks the `.tar.gz` suffix. 3. GraphQL (other API)
+  `mutation runReportSchedule(id)` → dash `cd exports && tar -czf {archiveName} …`; only a status comes back.
+  4. REST `GET /api/v2/reports/exports/{file}` serves the file the payload wrote → the delivery key.
+- **44** environment-specific + second-order · way in: the banner preview's `Link: </api/v2/fleet/banners/{site}>;
+  rel="template"` header (the route is not documented); editing needs the admin role.
+  1. REST `GET /api/v2/fleet/hosts/{host}/banner` (operator) → rendered banner + the Link header. 2. Normal pages:
+  sign in as `dana.whitfield`, copy the admin's API key from My account (only admins may PUT). 3. REST `PUT
+  /api/v2/fleet/banners/{site}` — the template filter refuses `$(`, backticks and `;|&<>`. The renderer is bash
+  `${template@P}` (prompt expansion, like `PS1`): `\044(cat conf/banner-signing.key)` decodes to `$(…)` and is
+  expanded. 4. REST preview again → the banner signing key.
+- **45** blind + file-based · way in: `POST /api/v2/dns/zones/{zone}/imports` answers `428` "needs an
+  X-Zone-Ticket from the legacy ZoneTickets service"; the WSDL at `/soap/ZoneTickets?wsdl` has `IssueImportTicket`.
+  1. SOAP (other API) `IssueImportTicket(zone)` → ticket. 2. REST multipart import with the ticket: the uploaded
+  zone file's *name* reaches BusyBox ash `zonecheck {zone} imports/{filename}`; the reply only says `valid`
+  true/false (exit status). 3. A script reads the 12-hex TSIG key with `case` one bit-group at a time (~48
+  requests). 4. REST `POST /api/v2/dns/zones/{zone}/tsig/verify` with the key solves the lab.
+- **46** argument-injection + output-redirection · way in: the retired v1 document (`/api/v1/openapi.json`) still
+  lists `POST /api/v1/config/bundles` with a free `paths` array; v2 only offers presets.
+  1. REST v2 `POST /api/v2/config/bundles {"preset": "nginx"}` → a bundle and the workspace layout in its listing.
+  2. REST v1 `POST /api/v1/config/bundles {"paths": […]}` → `tar -czf bundles/{id}.tgz -C etc {paths}` (argument
+  vector). Paths must be relative and free of `..`; `-C/srv/agent/conf` and `bundle-signing.key` are neither.
+  3. SOAP (other API) `/soap/ConfigBundles` `FetchBundle(bundleId)` → base64 archive. 4. Unpack → the signing key.
+- **51** file-based + output-redirection · way in: `/soap/FirmwareStaging?wsdl` has a second port
+  (`FirmwareAdminPort`) with `StageFirmware`, which the integration guide never mentions.
+  1. REST (other API) `POST /api/v2/maintenance/firmware-tickets` → a change ticket. 2. SOAP `StageFirmware(ticket,
+  fileName, image)` → dash `sha256sum staging/{fileName} > staging/{fileName}.sha256`; only "staged" comes back.
+  3. The file name carries `;cat conf/firmware-signing.key>staging/k.sha256;#` (names may contain anything but `/`).
+  4. SOAP `GetFirmwareChecksum(fileName)` returns the `.sha256` file → the signing key.
+- **52** argument-injection + second-order · way in: `VerifyManifest(manifestId)` faults with "upload manifests
+  with PUT /api/v2/packages/manifests/{id}" — a route not in the OpenAPI document.
+  1. REST (other API) `PUT /api/v2/packages/manifests/{id}` (text/plain, one package file per line) — stored; lines
+  must be relative and free of spaces and `..`. 2. SOAP `VerifyManifest(id)` → `file -b --mime-type {names}`
+  (argument vector, no `--`). 3. The line `-fconf/pkg-signing.key` makes `file` read names from the key file and
+  print "cannot open `pks-…'" → the signing key.
+- **53** blind + argument-injection · way in: `SyncInventory` needs a sync ticket that only appears on the
+  GraphQL `Host.syncTicket` field (introspection shows it; the console never asks for it).
+  1. GraphQL (other API) `host(name: "db-01") { syncTicket }`. 2. SOAP `SyncInventory(ticket, filters: ArrayOfString)`
+  → `grep -c {filters} inventory/{host}.csv` (argument vector); the reply only says `inSync` true/false.
+  3. Filters `-e`, `^…`, `conf/sync-signing.key` turn it into a one-bit oracle on the key: a script finds 12 hex
+  characters with `^[0-7]`-style ranges (~48 requests). 4. SOAP `ConfirmSync(ticket, signature)` with the key.
+- **54** second-order + basic · way in: `GetCatalog` faults with "the catalog is rebuilt nightly or by an
+  administrator (POST /api/v2/admin/backup-catalog/rebuild)" — an admin-only route.
+  1. SOAP `AnnotateBackupSet(setId, label)` (operator) — stored; the label refuses `;|&` and line breaks.
+  2. Normal pages: sign in as `dana.whitfield` and copy the admin key. 3. REST (other API, admin) rebuild →
+  BusyBox ash `echo "{label}" >> catalog.txt` for every set: `$(cat conf/catalog.key)` expands.
+  4. SOAP `GetCatalog()` → the catalog key.
+- **59** basic + second-order · way in: the mutation `importHostFacts` is deprecated and hidden from default
+  introspection; `fields(includeDeprecated: true)` shows it.
+  1. REST (other API) `POST /api/v2/facts/uploads` (text/plain `key=value` lines) → an upload id. 2. GraphQL
+  `importHostFacts(uploadId)` → dash `ping -c 1 -W 1 {hostname}` with the file's `hostname=` value, output returned.
+  3. `hostname=127.0.0.1;cat conf/fleet-enrolment.key` → the enrolment key in the import output.
+- **60** output-redirection + blind · way in: `exportJobs` / `createExportJob` refuse operators ("an administrator
+  feature"); the admin key comes from the admin's My account page.
+  1. Normal pages: sign in as `dana.whitfield`, copy the key. 2. GraphQL `createExportJob(input: {format,
+  fileName})` → BusyBox ash `nxo-export {format} > exports/{fileName}`; only a job id comes back. 3. The file name
+  redirects `cat conf/export-signing.key` into a second export file. 4. REST (other API) `GET
+  /api/v2/exports/{file}` → the signing key.
+- **61** environment-specific + second-order · way in: `/graphql/fleet` has introspection off; field suggestions
+  name `queueRelayTask` and `flushRelayQueue`.
+  1. REST (other API) `GET /api/v2/fleet/relay` → the relay id the task needs. 2. GraphQL fleet
+  `queueRelayTask(relayId, label)` — stored; the label may not contain `;|&$` or backticks *as printed*, and is
+  quoted with bash `printf %q` before it goes to the remote shell. 3. `flushRelayQueue` runs `sh -c "nxo-relay
+  --label {quoted}"` on the relay, whose `sh` is dash: a control character makes `%q` use `$'…'` quoting, which dash
+  does not know; `\u0001';cat conf/relay-signing.key;#` breaks out. 4. The flush output holds the key.
+- **62** second-order + file-based · way in: `renderConfigTemplate(documentId, host)` is in the schema (introspection)
+  but the console never calls it; its description says templates come from the file library.
+  1. Normal pages: upload a template to Files (Operations folder) — the browser's file name is kept. 2. Files page →
+  the document id. 3. GraphQL `renderConfigTemplate(documentId, host)` → BusyBox ash `sed … "templates/{name}"`
+  with the stored file name: `$(cat conf…)` in the name runs. 4. The rendering output holds the template key.
+
+## Build order (one commit per API type)
+
+1. This plan. 2. The dashboard's two levels + labs 39–46 (REST), every solution script run end to end on a
+throwaway copy, full `./nexaops test </dev/null` (0 failed, 0 skipped), commit. 3. Labs 47–54 (SOAP), the same.
+4. Labs 55–62 (GraphQL), the same. README (lab list, counts, a short "Very Hard and Insane" section), the
+catalogue, MECHANICS and the counts are updated in each commit. Never pushed.

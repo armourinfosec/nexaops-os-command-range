@@ -1,0 +1,86 @@
+id: rest-config-bundle-v1-chain
+number: 46
+title: "Automation API: a configuration bundle from the retired v1"
+category: rest-api
+api: rest
+technique: argument-injection
+techniques: [argument-injection, output-redirection, api-versioning, retired-endpoint, soap-download, tar-options, no-shell, chain]
+difficulty: insane
+summary: >-
+  Configuration bundles are tar.gz archives of a server's configuration files, built through the Automation API
+  for support cases and rebuild pipelines. The current API only builds named presets, and bundles are downloaded
+  through a legacy SOAP service. The bundle worker signs its bundles with a key it keeps outside the
+  configuration tree — no preset can reach it. Somewhere between the API's two versions and the download channel
+  there is a way to make the worker pack it anyway.
+objective: "Read the bundle signing key of the configuration bundle service `bundle-api-01` (`bsk-…`, rotated on every reset)."
+application:
+  feature: Automation API — configuration bundles (v2 presets, retired v1, SOAP download)
+  entry_point: /api/v2
+  route: /api/v2/config/bundles
+  method: POST
+  vulnerable_parameter: paths (JSON body, retired v1 only)
+  other_parameters: ["v2: preset (JSON body)", "SOAP ConfigBundles FetchBundle(bundleId)", "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-apibundle
+  agent_hostname: bundle-api-01
+  environment: "Linux container — Debian 13 (python:3.12-slim) with GNU tar 1.35, dedicated worker for this lab"
+  operating_system: linux
+  shell: "none — execve() argument vector (tar -czf bundles/CB-….tar.gz -C etc PATHS…)"
+  invocation: argv
+cwe:
+  primary: CWE-78
+  related: [CWE-88, CWE-200]
+learning_objectives:
+  - "Chain ordinary features across two APIs: build with REST, download with SOAP, and use what one step returns in the next."
+  - "Find a retired API version that still answers, from the current reference and the v1 document."
+  - "Read a configuration file the application hands out to learn the layout of the worker (where the key lives)."
+  - "Inject an option into an argument vector: an element that starts with a dash is an option to tar (`-C<dir>` changes the directory the next paths are read from), even though it is neither absolute nor contains `..`."
+  - "Use the application's own output (the bundle it serves) as the exfiltration channel."
+  - "Fix it with a check against the real tree and `--` before the paths."
+prerequisites:
+  - "Lab 18 (a retired v1 endpoint) and lab 28 (tar options from a SOAP array)."
+  - "curl, Python or any HTTP/SOAP client, and your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: returned-value
+  condition: >-
+    A `FetchBundle` reply from `bundle-api-01` carries a bundle that contains the current bundle signing key — a
+    value rotated on every reset and kept outside the configuration tree — while the worker uses its vulnerable
+    implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it: the configuration tree, an empty bundle area, the bundle settings and a new signing key."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/api_config_bundles.py::secure_create_paths
+  summary: >-
+    Accepts v1 paths only when they look like configuration paths (letters, digits, `.`, `_`, `-`, no leading
+    dash), resolve inside the configuration root and exist; tar gets `--` before them, so none can be an option.
+code:
+  module: api_config_bundles
+  vulnerable: vulnerable_create_paths
+  secure: secure_create_paths
+source_to_sink:
+  - "REST v2 `POST /api/v2/config/bundles {\"preset\": \"agent\"}` builds bundle CB-1001; SOAP `ConfigBundles.FetchBundle(CB-1001)` returns it, and its `nexaops-agent/agent.yaml` names `signing_key_file: /srv/agent/conf/bundle-signing.key`."
+  - "The v2 reference notes that v1 was retired; `/api/v1/openapi.json` still documents `POST /v1/config/bundles` with a free `paths` array, and the route still answers."
+  - "The client posts `{\"paths\": [\"-C/srv/agent/conf\", \"bundle-signing.key\"]}` to `/api/v1/config/bundles`; NexaOps forwards the list to `bundle-api-01` as `bundles.create.v1`."
+  - "`vulnerable_create_paths()` checks that no path starts with `/` or contains `..`, then runs `[\"tar\", \"-czf\", \"bundles/CB-1002.tar.gz\", \"-C\", \"etc\", \"-C/srv/agent/conf\", \"bundle-signing.key\"]`: the first element is an option that changes tar's directory, the second is read from there."
+  - "SOAP `FetchBundle(CB-1002)` returns the archive with `bundle-signing.key` inside."
+root_cause: >-
+  The v1 endpoint treats caller strings as paths but passes them to tar where an element starting with a dash is
+  an option. Its check only looks for the two path tricks it knew (absolute paths and `..`); `-C<dir>` changes
+  the base directory without being either. A retired endpoint kept alive, with an older and weaker check, is the
+  door; the legacy download channel hands the result back.
+remediation:
+  - "Retire endpoints by removing them, not by hiding them from the current reference."
+  - "Resolve each requested path against the real tree and accept only paths that exist inside it; refuse a leading dash."
+  - "Put `--` before positional arguments so that no caller value can be read as an option."
+  - "Keep signing keys out of the worker's reach (a separate signing service), so a bundle can never contain one."
+hints:
+  - "The current reference only builds presets. What does its description say about earlier versions of the API?"
+  - "Build the agent preset and download it with the legacy service: the agent's own configuration says where the signing key lives."
+  - "The retired endpoint refuses absolute paths and `..`. How does tar read an argument that starts with a dash — for example one that changes directory, written without a space?"
+regression_test: tests/e2e/test_api_lab46.py
+availability:
+  requires: linux-docker

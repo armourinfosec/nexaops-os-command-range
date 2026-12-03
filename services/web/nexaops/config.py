@@ -50,6 +50,15 @@ AGENTS = {
     "gqlfiles": "Ops console log file index",
     "gqlfleet": "Fleet enrolment gateway",
     "gqlrunbook": "Ops console runbook renderer",
+    # Very Hard and Insane API labs.
+    "apitls": "Automation API TLS probe",
+    "apimetrics": "Automation API metrics relay",
+    "apirestore": "Automation API restore service",
+    "apiimport": "Automation API host import",
+    "apisched": "Automation API report scheduler",
+    "apibanner": "Automation API login banner service",
+    "apizone": "Automation API DNS zone import",
+    "apibundle": "Automation API configuration bundles",
 }
 
 _DEFAULT_OFF = {"win"}

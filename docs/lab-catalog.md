@@ -3,7 +3,7 @@
 > Generated from `labs/*/lab-manifest.yaml` by `services/academy/tools/generate_lab_catalog.py`.
 > Do not edit by hand. Full walkthroughs live in `labs/<lab-id>/walkthrough.md` and in the Academy.
 
-The range contains **38 labs**. Each runs in its own worker container. Accounts: operator
+The range contains **46 labs**. Each runs in its own worker container. Accounts: operator
 `marcus.chen`, administrator `dana.whitfield`, password from `LAB_ACCOUNT_PASSWORD` (default `NexaOps!2026`).
 
 | # | Lab | Category | Level | Route · parameter | Shell · OS | CWE | Completion |
@@ -46,17 +46,25 @@ The range contains **38 labs**. Each runs in its own worker container. Accounts:
 | 36 | [Ops console GraphQL: arguments on a nested field](#graphql-host-logfiles-nested-args) | GraphQL API · Argument injection | Advanced | `/graphql (Query.host → Host.logFiles)` · namePattern (argument of the nested Host.logFiles field) | none — execve() with str.split() arguments (GNU findutils 4.10); find -exec execs the program directly · linux | CWE-78, CWE-88 | Designated command executed (audit wrapper) |
 | 37 | [Fleet GraphQL: a hidden field named by suggestions](#graphql-fleet-suggestions-procfs) | GraphQL API · Environment-specific behaviour | Advanced | `/graphql/fleet (Query.agentDiagnostics)` · probe (argument of agentDiagnostics) | /bin/sh → dash 0.5.12 · linux | CWE-78, CWE-526, CWE-209 | Lab-specific value returned |
 | 38 | [Ops console GraphQL: a runbook note in a batched request](#graphql-runbook-batch-second-order) | GraphQL API · Second-order injection | Advanced | `/graphql (Mutation.addRunbookNote stores, Mutation.renderRunbook executes)` · note (argument of addRunbookNote) | /bin/sh → dash 0.5.12 · linux | CWE-78, CWE-179 | Designated command executed (audit wrapper) |
+| 39 | [Automation API: a TLS probe behind normalising edge rules](#rest-tls-probe-unicode-rules) | REST API · Basic command injection | Very Hard | `/api/v2/network/tls-probe` · found during the lab (walkthrough) | /bin/sh → dash 0.5.12 (nc -vz -w 2 HOST PORT) · linux | CWE-78, CWE-180, CWE-176, CWE-184 | Designated command executed (audit wrapper) |
+| 40 | [Automation API: a retired metrics push that only answers in time](#rest-metrics-v1-timing-token) | REST API · Blind command injection | Very Hard | `/api/v2/metrics` · found during the lab (walkthrough) | /bin/sh → BusyBox 1.37 ash (echo "LINE" >> spool/metrics.prom) · linux | CWE-78, CWE-20, CWE-208, CWE-1059 | Lab-specific value returned |
+| 41 | [Automation API: restore options past an option denylist](#rest-restore-options-abbrev) | REST API · Argument injection | Very Hard | `/api/v2/backups/{set}/restores` · found during the lab (walkthrough) | none — execve() argument vector (tar -xzf ARCHIVE -C DIR OPTIONS…); tar --to-command runs its command via /bin/sh (dash) · linux | CWE-78, CWE-88, CWE-184 | Designated command executed (audit wrapper) |
+| 42 | [Automation API: entry names inside a host import archive](#rest-host-import-zip-entries) | REST API · File-based injection | Very Hard | `/api/v2/inventory/imports` · found during the lab (walkthrough) | bash -c (GNU bash 5.2): file -b --mime-type 'imports/<id>/<entry>' · linux | CWE-78, CWE-73, CWE-184 | Designated command executed (audit wrapper) |
+| 43 | [Automation API: a report schedule patched, run and collected](#rest-report-schedule-patch-chain) | REST API · Second-order injection | Insane | `/api/v2/reports/schedules` · found during the lab (walkthrough) | /bin/sh → dash 0.5.12 · linux | CWE-78, CWE-77, CWE-20, CWE-912 | Lab-specific value returned |
+| 44 | [Automation API: a login banner that bash expands](#rest-login-banner-prompt-chain) | REST API · Environment-specific behaviour | Insane | `/api/v2/fleet/hosts/{host}/banner` · found during the lab (walkthrough) | no command line: execve() of bash scripts/render-banner.sh SITE HOST FQDN; the script prints ${template@P} (GNU bash 5.2 prompt expansion) · linux | CWE-78, CWE-95, CWE-184, CWE-180 | Lab-specific value returned |
+| 45 | [Automation API: a zone import behind a legacy ticket](#rest-zone-import-ticket-chain) | REST API · Blind command injection | Insane | `/api/v2/dns/zones` · found during the lab (walkthrough) | /bin/sh → BusyBox 1.37 ash: sh scripts/zonecheck.sh <zone> "imports/<file name>" · linux | CWE-78, CWE-73, CWE-203 | Lab-specific value returned |
+| 46 | [Automation API: a configuration bundle from the retired v1](#rest-config-bundle-v1-chain) | REST API · Argument injection | Insane | `/api/v2/config/bundles` · found during the lab (walkthrough) | none — execve() argument vector (tar -czf bundles/CB-….tar.gz -C etc PATHS…) · linux | CWE-78, CWE-88, CWE-200 | Lab-specific value returned |
 
 ## Coverage
 
-- **Basic command injection** (Visible output, separators, chaining and substitution) — labs 1, 2; through an API: labs 14, 17, 23, 31
-- **Blind command injection** (Execution without output: timing, boolean and asynchronous signals) — labs 3, 9; through an API: labs 22, 26, 30, 34
+- **Basic command injection** (Visible output, separators, chaining and substitution) — labs 1, 2; through an API: labs 14, 17, 23, 31, 39
+- **Blind command injection** (Execution without output: timing, boolean and asynchronous signals) — labs 3, 9; through an API: labs 22, 26, 30, 34, 40, 45
 - **Output redirection** (Redirecting command output into files the application serves) — labs 4; through an API: labs 15, 24, 32
-- **File-based injection** (File names and processing options reaching a shell) — labs 5; through an API: labs 16, 19, 25, 33
-- **Argument injection** (No shell involved: attacker-controlled options and argument boundaries) — labs 6, 7; through an API: labs 18, 28, 36
-- **Second-order injection** (Input stored safely today, executed by a later operation) — labs 8; through an API: labs 21, 27, 35, 38
-- **Environment-specific behaviour** (Bash, POSIX sh, Linux and Windows interpreters) — labs 10, 11, 12, 13; through an API: labs 20, 29, 37
-- **REST API** (The NexaOps Automation API: paths, bodies, versions, cursors, batches) — labs 14, 15, 16, 17, 18, 19, 20, 21, 22
+- **File-based injection** (File names and processing options reaching a shell) — labs 5; through an API: labs 16, 19, 25, 33, 42
+- **Argument injection** (No shell involved: attacker-controlled options and argument boundaries) — labs 6, 7; through an API: labs 18, 28, 36, 41, 46
+- **Second-order injection** (Input stored safely today, executed by a later operation) — labs 8; through an API: labs 21, 27, 35, 38, 43
+- **Environment-specific behaviour** (Bash, POSIX sh, Linux and Windows interpreters) — labs 10, 11, 12, 13; through an API: labs 20, 29, 37, 44
+- **REST API** (The NexaOps Automation API: paths, bodies, versions, cursors, batches) — labs 14, 15, 16, 17, 18, 19, 20, 21, 22, 39, 40, 41, 42, 43, 44, 45, 46
 - **SOAP API** (The legacy monitoring-agent integration: WSDL, SOAPAction, WS-Security, faults) — labs 23, 24, 25, 26, 27, 28, 29, 30
 - **GraphQL API** (The ops console GraphQL: introspection, variables, aliases, batches) — labs 31, 32, 33, 34, 35, 36, 37, 38
 
@@ -2286,3 +2294,484 @@ The ops console keeps operational runbooks: `addRunbookNote` stores a note for t
 - NexaOps datasets restored: none
 
 Walkthrough: [`labs/graphql-runbook-batch-second-order/walkthrough.md`](../labs/graphql-runbook-batch-second-order/walkthrough.md)
+
+<a id="rest-tls-probe-unicode-rules"></a>
+## 39. Automation API: a TLS probe behind normalising edge rules
+
+`rest-tls-probe-unicode-rules` · REST API · Basic command injection · **Very Hard** · CWE-78, CWE-180, CWE-176, CWE-184
+
+The Automation API can probe a TLS endpoint from the core datacenter before a certificate scan is scheduled, and it shows the probe's output. NexaOps puts an edge rule set in front of the route, like a web application firewall: shell separators, substitutions, redirections, whitespace, command names (even split with quotes) and long values are refused with 403. Internationalised host names are welcome, though — and the order in which NexaOps checks and tidies them decides what the probe finally runs.
+
+**Objective:** Make the TLS probe `tls-api-01` execute `whoami` and return its output, past the edge rule set.
+
+| | |
+|---|---|
+| Feature | Automation API — TLS endpoint probe (`POST /api/v2/network/tls-probe`) |
+| API | REST · entry point `/api/v2` |
+| Vulnerable parameter | found during the lab (walkthrough) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-apitls` (tls-api-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab |
+| Shell / invocation | /bin/sh → dash 0.5.12 (nc -vz -w 2 HOST PORT) / shell |
+| Completion | The audit wrapper on `tls-api-01` records `whoami` running inside a `tls.probe` operation while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/api_tls_probe.py::secure_probe` |
+| Regression test | `tests/e2e/test_api_lab39.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Map a rule set from its 403 answers: which characters, words and lengths it refuses, and on which form of the value.
+- Fingerprint a transformation the application applies to your input (here Unicode NFKC normalisation) from what it echoes back.
+- Use characters that only become shell metacharacters after normalisation (full-width `；` U+FF1B, full-width letters).
+- Explain why validation must run on the final, canonical value (CWE-180: validate before canonicalize).
+
+**Prerequisites**
+
+- Lab 14 or 17 (calling the Automation API) and lab 1 (command separators).
+- curl or any HTTP client, a way to type or encode Unicode characters, and your NexaOps API key from My account → API access.
+
+**Source to sink**
+
+1. The client sends `POST /api/v2/network/tls-probe` with `{"host": "ｇａｔｅｗａｙ；ｗｈｏａｍｉ；", "port": 8480}` (full-width letters and a full-width semicolon).
+2. The edge rule set checks the raw value: no ASCII separator, substitution, redirection or whitespace (NX-932110, NX-932105), no ASCII command name after removing quotes and backslashes (NX-932160), 40 characters at most (NX-920300). It passes.
+3. `normalise_host()` applies NFKC and lower case for internationalised names: the value becomes `gateway;whoami;`.
+4. `vulnerable_probe()` on `tls-api-01` formats `nc -vz -w 2 gateway;whoami; 8480 2>&1` and runs it with `/bin/sh -c`; dash runs `whoami`.
+
+**Root cause.** The input is checked in one form and used in another. The rule set inspects the raw request; normalisation runs afterwards and turns compatibility characters into the very ASCII characters the rules refuse. The worker trusts the value because "the edge rules checked it", and pastes it into a shell command line.
+
+**Remediation**
+
+- Canonicalise first, validate last: run every check on the exact value that will be used.
+- Validate in the worker with an allowlist (IP address or RFC 1123 host name, full match), not a denylist in front of it.
+- Run nc with an argument vector and `--`; never through a shell.
+- Treat a WAF-style rule set as defence in depth, never as the validation.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed it; the audit log is cleared.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/rest-tls-probe-unicode-rules/walkthrough.md`](../labs/rest-tls-probe-unicode-rules/walkthrough.md)
+
+<a id="rest-metrics-v1-timing-token"></a>
+## 40. Automation API: a retired metrics push that only answers in time
+
+`rest-metrics-v1-timing-token` · REST API · Blind command injection · **Very Hard** · CWE-78, CWE-20, CWE-208, CWE-1059
+
+CI pipelines push custom metrics to NexaOps' metrics relay through the Automation API. The current version takes JSON checked against its schema; the version retired in 2025 still answers old exporters in their own text format. A push is fire-and-forget: whatever happens on the relay, the answer is `202 accepted`, with no output and no errors. The relay authenticates upstream with a token NexaOps never shows — but it will tell you whether a token you found is the right one.
+
+**Objective:** Recover the 8-character relay token of `metrics-api-01` (rotated on every reset, never returned by any operation) from the relay's response times, and prove it with `POST /api/v2/metrics/relay-token/verify`.
+
+| | |
+|---|---|
+| Feature | Automation API — custom metrics and the metrics relay (`POST /api/v2/metrics`) |
+| API | REST · entry point `/api/v2` |
+| Vulnerable parameter | found during the lab (walkthrough) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-apimetrics` (metrics-api-01) |
+| Environment | Linux container — Alpine Linux (python:3.12-alpine), BusyBox userland, no bash; dedicated worker for this lab |
+| Shell / invocation | /bin/sh → BusyBox 1.37 ash (echo "LINE" >> spool/metrics.prom) / shell |
+| Completion | `POST /api/v2/metrics/relay-token/verify` is called with the correct relay token of `metrics-api-01` — a value rotated on every reset and never returned by any operation — while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/api_metrics_push.py::secure_push` |
+| Regression test | `tests/e2e/test_api_lab40.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Find a retired API version in its own reference (/api/v1/openapi.json) and speak its content type (text/plain exposition format).
+- Confirm execution when nothing comes back but time: calibrate a baseline and a sleep, choose a threshold.
+- Turn a one-bit timing oracle into data extraction with a script (bisection over a known alphabet).
+- Explain why escaping double quotes does not stop `$( )` inside a double-quoted shell string, and how the relay should write samples instead.
+
+**Prerequisites**
+
+- Labs 18 (a retired API version) and 22 or 26 (time-based blind injection).
+- Python 3 (or any scripting language) to automate the requests, and your NexaOps API key from My account → API access.
+
+**Source to sink**
+
+1. The client sends `POST /api/v1/metrics` with `Content-Type: text/plain` and the line `nxo_relay_selftest{site="$(cut -c1 conf/relay.token|grep -q [01234567]&&sleep 2)"} 1`.
+2. `legacy_push_metrics()` parses the exposition format (a label value is anything between two double quotes) without the v2 schema and label checks, forwards the sample to `metrics-api-01` and answers `202 {"accepted": 1}` whatever happens.
+3. `vulnerable_push()` escapes the double quotes in the line and runs `echo "…" >> spool/metrics.prom` with BusyBox ash: the command substitution in the label value runs, and only the response time shows whether it slept.
+4. Bisection over `0-9a-f` reads each of the 8 characters; `relay.verify` with the token completes the lab.
+
+**Root cause.** The relay builds a shell command line out of sample data and relies on escaping one character (`"`) instead of keeping data out of the shell. Inside double quotes, `$( )` and backticks still expand. The label check that would have stopped it lives only in the v2 route, and the retired v1 route still feeds the same relay.
+
+**Remediation**
+
+- Never write data through a shell: append to files with the language's file API.
+- Validate in the service every route uses (the relay), not in one route of one API version.
+- Retire old API versions for real, or route them through the current validation.
+- Keep secrets out of what injected commands can read, and rate-limit token verification.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed it: a new relay token, the spool and an empty audit log.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/rest-metrics-v1-timing-token/walkthrough.md`](../labs/rest-metrics-v1-timing-token/walkthrough.md)
+
+<a id="rest-restore-options-abbrev"></a>
+## 41. Automation API: restore options past an option denylist
+
+`rest-restore-options-abbrev` · REST API · Argument injection · **Very Hard** · CWE-78, CWE-88, CWE-184
+
+Engineers restore configuration backups through the Automation API to compare them with the live files, and a restore may add a few settings for tar. After an incident in 2025 a restore policy was put in front of tar: long options only, a denylist of the options that run programs or change paths, a character set for values and at most four settings. tar still runs from an argument vector — no shell — and the policy compares option names exactly as the manual spells them. GNU tar does not.
+
+**Objective:** Make the restore service `restore-api-01` execute `whoami` while it restores a configuration backup.
+
+| | |
+|---|---|
+| Feature | Automation API — configuration backup restores (`POST /api/v2/backups/{set}/restores`) |
+| API | REST · entry point `/api/v2` |
+| Vulnerable parameter | found during the lab (walkthrough) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-apirestore` (restore-api-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim) with GNU tar 1.35, dedicated worker for this lab |
+| Shell / invocation | none — execve() argument vector (tar -xzf ARCHIVE -C DIR OPTIONS…); tar --to-command runs its command via /bin/sh (dash) / argv |
+| Completion | The audit wrapper on `restore-api-01` records `whoami` running inside a `restore.run` operation (a backup restore) while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/api_backup_restore.py::secure_restore` |
+| Regression test | `tests/e2e/test_api_lab41.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Map a layered input policy rule by rule from its error messages before attacking it.
+- Fingerprint the parser behind a policy: GNU getopt_long accepts any unambiguous prefix of a long option, and tar's own ambiguity error lists the full names.
+- Explain why a denylist of option names is incomplete by construction when the program accepts abbreviations, aliases and short forms.
+- Recognise that an argument vector stops shell injection but not option injection, and that tar can run programs (--to-command, --checkpoint-action, --use-compress-program).
+- Replace the denylist with an exact allowlist of spellings, so that whatever tar would make of a string never matters.
+
+**Prerequisites**
+
+- Lab 28 (tar options from a SOAP array) or lab 7 (tar options from a form).
+- curl or any HTTP client, and your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. The client posts `{"archive": "ops-config-20261129.tar.gz", "options": ["--to-comm=whoami"]}` to `/api/v2/backups/operations/restores`.
+2. NexaOps validates the body against the OpenAPI schema (an array of strings) and forwards it to `restore-api-01` as `restore.run`.
+3. `vulnerable_restore()` applies the restore policy: `--to-comm=whoami` has the shape of a long option, its value uses allowed characters, and the name `to-comm` is not on the denylist (`to-command` is).
+4. The worker runs `["tar", "-xzf", "backups/operations/…", "-C", "restore/RST-…", "--to-comm=whoami"]`; GNU getopt expands the unambiguous prefix to `--to-command=whoami`, and tar pipes every extracted file to `/bin/sh -c whoami`.
+
+**Root cause.** The policy decides what an option means by its spelling, while tar decides by GNU getopt's rules, which accept any unambiguous abbreviation of a long option. A denylist of names written out in full cannot cover every prefix, alias and short form a program accepts, so the program's own options reach it.
+
+**Remediation**
+
+- Allowlist exact option spellings (and strict values); never denylist option names.
+- Better: expose typed settings (`stripComponents: 1`, `exclude: ["*.bak"]`) and build the argument vector yourself.
+- End options with `--` before positional arguments, so caller data can never be read as an option.
+- Prefer a library (Python's tarfile with its extraction filter) to a program whose options can run commands.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed it: the two backup sets and their archives, an empty restore area and an empty audit log.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/rest-restore-options-abbrev/walkthrough.md`](../labs/rest-restore-options-abbrev/walkthrough.md)
+
+<a id="rest-host-import-zip-entries"></a>
+## 42. Automation API: entry names inside a host import archive
+
+`rest-host-import-zip-entries` · REST API · File-based injection · **Very Hard** · CWE-78, CWE-73, CWE-184
+
+Inventory teams import new hosts through `POST /api/v2/inventory/imports`: a ZIP archive of CSV host lists sent as multipart/form-data. NexaOps checks the upload (a plain `.zip` name, at most 1 MB, a ZIP signature), and the import service checks again before it unpacks the archive and identifies every file with bash and `file`. Each layer blocks what its author expected; the reply lists the files, their type, their row count and the checker's output.
+
+**Objective:** Make the import service `import-api-01` execute `whoami` while it processes a host import.
+
+| | |
+|---|---|
+| Feature | Automation API — host imports (inventory) (`POST /api/v2/inventory/imports`) |
+| API | REST · entry point `/api/v2` |
+| Vulnerable parameter | found during the lab (walkthrough) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-apiimport` (import-api-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab |
+| Shell / invocation | bash -c (GNU bash 5.2): file -b --mime-type 'imports/<id>/<entry>' / shell |
+| Completion | The audit wrapper on `import-api-01` records `whoami` running inside an `imports.process` operation (a host import) while the service uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/api_host_import.py::secure_process` |
+| Regression test | `tests/e2e/test_api_lab42.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Upload a file with multipart/form-data from a script, and build a ZIP whose entry names you choose.
+- Map layered input checks — the upload's own name, size and signature in NexaOps, the entry names in the import service — and find what each layer does not cover.
+- Recognise that an archive's entry names are input as much as the upload's own name, and that they reach a shell later.
+- Break out of single quotes with a quote and use a line break as a command separator where `;`, `&`, `|` and `$` are blocked.
+- Explain why generated storage names and an argument vector remove the bug, where more blocked characters would not.
+
+**Prerequisites**
+
+- Labs 5 and 16 (file names reaching a shell) and lab 14 (API key, OpenAPI document).
+- Python (zipfile) or `zip` to build the archive; curl, or any HTTP client that sends multipart/form-data, and your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. The client posts `multipart/form-data` to `/api/v2/inventory/imports` with the field `archive`: `hosts-2026-12.zip`, a ZIP whose second entry is named `a'⏎whoami⏎'.csv`.
+2. NexaOps checks the upload: the name `hosts-2026-12.zip` matches `[A-Za-z0-9._-]+\.zip`, the size is under 1 MB and the body starts with `PK\x03\x04`. It forwards the archive (base64) to `import-api-01` as `imports.process`.
+3. `vulnerable_process()` reads the archive and checks each entry name: no `/`, `\`, `..`, spaces, `;`, `&`, `|`, `$`, backticks, `<` or `>`, a `.csv` suffix, at most 64 characters. A quote and line breaks are not on the list.
+4. It unpacks each entry under its own name and runs `bash -c "file -b --mime-type 'imports/IMP-1002/a'⏎whoami⏎'.csv'"`: the quote closes the quoting, the line break ends the `file` command, and `whoami` runs as the next command.
+
+**Root cause.** A name taken from inside an uploaded archive is pasted into a command line. The checks were written in layers and each one is a denylist of the characters its author thought of; none of them makes the name safe for a shell, because quoting and line breaks were never part of the list and the name is still code to bash.
+
+**Remediation**
+
+- Never build a command line from a file name, an upload's or an archive entry's: store files under generated names and keep the original name as data.
+- Run tools with an argument vector (`subprocess.run(["file", "-b", "--mime-type", "--", path])`), or do the work in the application (`zipfile`, `csv`).
+- Validate names with an allowlist, not a denylist; a denylist misses the next character (a quote, a newline, a Unicode look-alike).
+- Treat archive contents — entry names, paths, symlinks — as untrusted input at every layer, not only the upload around them.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed it: the earlier import IMP-1001, the import history and an empty audit log.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/rest-host-import-zip-entries/walkthrough.md`](../labs/rest-host-import-zip-entries/walkthrough.md)
+
+<a id="rest-report-schedule-patch-chain"></a>
+## 43. Automation API: a report schedule patched, run and collected
+
+`rest-report-schedule-patch-chain` · REST API · Second-order injection · **Insane** · CWE-78, CWE-77, CWE-20, CWE-912
+
+Report schedules pack the nightly reports into archives that scripts download from the Automation API. The API reference documents reading schedules and downloading archives, nothing more — but the console's own front end changes schedules through a method the reference never listed, and only one media type opens it. A value stored that way waits until the schedule runs, which the ops console GraphQL does on demand, and the run only answers with a status. Find the hidden method, decide what to store, run it from the other API and collect the result from the export folder.
+
+**Objective:** Read the report delivery key of `sched-api-01` (rotated on every reset) through the Automation API.
+
+| | |
+|---|---|
+| Feature | Automation API — report schedules and their archives (`GET /api/v2/reports/schedules`) |
+| API | REST · entry point `/api/v2` |
+| Vulnerable parameter | found during the lab (walkthrough) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-apisched` (sched-api-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab |
+| Shell / invocation | /bin/sh → dash 0.5.12 / shell |
+| Completion | A file downloaded from the report export folder of `sched-api-01` through the Automation API contains the current report delivery key (`rdk-…`, rotated on every reset), while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/api_report_schedules.py::secure_run` |
+| Regression test | `tests/e2e/test_api_lab43.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Find an undocumented method with `OPTIONS` (the `Allow` header) when the API reference only lists reads.
+- Read a `415 Unsupported Media Type` answer and send a JSON merge patch (RFC 7396, `application/merge-patch+json`).
+- Recognise second-order injection: a value accepted by one request is executed by a later one, through another API.
+- Turn a blind command (only a status comes back) into a readable result by redirecting its output into a folder the application serves.
+- Chain REST and GraphQL calls into one exploit and script it end to end.
+
+**Prerequisites**
+
+- Labs 15 (output redirection through the REST API), 21 (a stored value run later) and 32 (GraphQL mutations).
+- curl or any HTTP client, and your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. `OPTIONS /api/v2/reports/schedules/RS-2041` answers `Allow: GET, HEAD, OPTIONS, PATCH`; the OpenAPI document only has GET. A PATCH with `application/json` gets `415` naming `application/merge-patch+json`.
+2. `PATCH /api/v2/reports/schedules/RS-2041` with `{"archiveName": "a.tar.gz -C ../reports . ; cat ../conf/delivery.key > delivery.txt ; #.tar.gz"}`: NexaOps forwards the merge patch to `sched-api-01` as `schedules.update`, and `vulnerable_update()` only checks that the name ends in `.tar.gz` before storing it.
+3. The ops console GraphQL `mutation { runReportSchedule(id: "RS-2041") { status } }` sends `schedules.run`; `vulnerable_run()` pastes the stored name into `cd exports && tar -czf {archiveName} -C ../reports .` for /bin/sh: `;` ends the tar command, `cat … > delivery.txt` writes the key into the export folder, `#` comments out the rest.
+4. `GET /api/v2/reports/exports/delivery.txt` (documented: download a finished archive) returns the key.
+
+**Root cause.** The rename stores a value that a later run pastes into a shell command line, and the only check — the `.tar.gz` suffix — was written for the archive's file type, not for the shell. A route kept out of the API reference is still reachable, and a value is not safe because it was accepted earlier by a different request.
+
+**Remediation**
+
+- Validate stored values with the same allowlist at every entry point and again where they are used: `^[a-z0-9-]{1,40}\.tar\.gz$`.
+- Never build command lines from stored data: pass the archive path to tar as one argument (`["tar", "-czf", f"exports/{name}", …]`).
+- Inventory every route a service answers (OPTIONS, method overrides, front-end-only routes) and document or remove it.
+- Generate file names on the server; let users choose a label, not a path.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed it: the three schedules with their original archive names, the reports, their archives, the scheduler configuration and a new delivery key.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/rest-report-schedule-patch-chain/walkthrough.md`](../labs/rest-report-schedule-patch-chain/walkthrough.md)
+
+<a id="rest-login-banner-prompt-chain"></a>
+## 44. Automation API: a login banner that bash expands
+
+`rest-login-banner-prompt-chain` · REST API · Environment-specific behaviour · **Insane** · CWE-78, CWE-95, CWE-184, CWE-180
+
+Every managed server shows its site's login banner before the login prompt, and the Automation API previews it for any host. The banner is written with the escapes administrators know from their shell prompt, the preview points to where the template lives, and only an administrator may change it. A filter keeps the obvious command syntax out of templates — but the service renders them with the same bash the servers use for their prompts, and bash decodes a prompt before it expands it. Follow the link, borrow the right role from the normal pages, and make the next preview show what it should not.
+
+**Objective:** Read the login banner signing key of `banner-api-01` (rotated on every reset) through the Automation API.
+
+| | |
+|---|---|
+| Feature | Automation API — login banner preview and the banner editor (`GET /api/v2/fleet/hosts/{host}/banner`) |
+| API | REST · entry point `/api/v2` |
+| Vulnerable parameter | found during the lab (walkthrough) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-apibanner` (banner-api-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab |
+| Shell / invocation | no command line: execve() of bash scripts/render-banner.sh SITE HOST FQDN; the script prints ${template@P} (GNU bash 5.2 prompt expansion) / argv |
+| Completion | A login banner preview from `banner-api-01` contains the current banner signing key (`lbk-…`, rotated on every reset), while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/api_login_banners.py::secure_render` |
+| Regression test | `tests/e2e/test_api_lab44.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Discover an undocumented route from a hypermedia `Link` header in a documented response.
+- Use a second account's role, taken from the application's own pages, as one step of a chain.
+- Explain bash prompt expansion (`${var@P}`, `PS1`): escapes such as `\044` are decoded first, then the result is expanded — command substitution included.
+- Recognise a filter that inspects a value before it is decoded (validate-then-decode) and why it cannot work.
+- Script a multi-step, multi-role exploit end to end.
+
+**Prerequisites**
+
+- Labs 20 and 29 (bash-only behaviour reached through an API) and lab 21 (a stored value used later).
+- curl or any HTTP client; the API keys of `marcus.chen` and `dana.whitfield` from Account → API access.
+
+**Source to sink**
+
+1. `GET /api/v2/fleet/hosts/app-01/banner` (operator) returns the banner and `Link: </api/v2/fleet/banners/FRA1>; rel="template"`; `GET` on that link shows the template (`NexaOps managed host \h (\H)\n…`) and `"editableBy": "Administrator"`. Neither template route is in the OpenAPI document.
+2. `PUT /api/v2/fleet/banners/FRA1` with the operator's key gets `403`; with the key of `dana.whitfield` (from her My account page) NexaOps forwards `{"template": "\\044(cat conf/banner-signing.key)"}` to `banner-api-01` as `banners.update`. `vulnerable_update()` refuses `$(`, backticks, `;|&<>` and line breaks — the text holds none of them — and stores it.
+3. The next preview sends `banners.render`; `vulnerable_render()` runs `bash scripts/render-banner.sh FRA1 app-01 app-01.nexaops.internal` (an argument vector, no command line).
+4. The script prints `${template@P}`: prompt expansion decodes `\044` to `$`, then expands the result, so `$(cat conf/banner-signing.key)` runs and the key is printed as the banner.
+
+**Root cause.** A template meant to hold a few prompt escapes is handed to bash's full prompt expansion, which decodes octal escapes and then performs command substitution. The filter checks the text before bash decodes it, so any character it refuses can be written as an escape. The administrator-only edit and the hidden route are barriers, not fixes: an administrator's key is one sign-in away for anyone who has it.
+
+**Remediation**
+
+- Render templates in the application: replace the supported escapes (`\h`, `\H`, `\d`, `\t`, `\n`) and treat everything else as text; never `${var@P}`, `eval` or `printf %b` on stored text.
+- Validate after decoding, against an allowlist of what the feature needs (printable text, the supported escapes).
+- Know your shell's expansion contexts: prompt strings (`PS1`, `PS4`, `@P`) run command substitutions when `promptvars` is on (the default).
+- List every route in the API reference or remove it; hypermedia links reveal undocumented ones.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed it: the four sites' banner templates, the renderer script, the service configuration and a new signing key.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/rest-login-banner-prompt-chain/walkthrough.md`](../labs/rest-login-banner-prompt-chain/walkthrough.md)
+
+<a id="rest-zone-import-ticket-chain"></a>
+## 45. Automation API: a zone import behind a legacy ticket
+
+`rest-zone-import-ticket-chain` · REST API · Blind command injection · **Insane** · CWE-78, CWE-73, CWE-203
+
+The DNS team moved zone imports to the Automation API (`POST /api/v2/dns/zones/{zone}/imports`), but kept the import tickets in their legacy monitoring integration. A zone file is checked on a minimal Alpine worker and the only answer is whether it is valid. The zone-transfer TSIG key of that worker is never shown anywhere; NexaOps can only tell you whether a key you give it is the right one.
+
+**Objective:** Recover the zone-transfer TSIG key of `zone-api-01` and have NexaOps accept it with `POST /api/v2/dns/zones/{zone}/tsig/verify`.
+
+| | |
+|---|---|
+| Feature | Automation API — DNS zone imports (`GET /api/v2/dns/zones`) |
+| API | REST · entry point `/api/v2` |
+| Vulnerable parameter | found during the lab (walkthrough) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-apizone` (zone-api-01) |
+| Environment | Linux container — Alpine Linux (python:3.12-alpine), BusyBox userland, no bash |
+| Shell / invocation | /bin/sh → BusyBox 1.37 ash: sh scripts/zonecheck.sh <zone> "imports/<file name>" / shell |
+| Completion | `POST /api/v2/dns/zones/{zone}/tsig/verify` is called with the TSIG key of `zone-api-01` — 12 hexadecimal characters, rotated on every reset and never returned by NexaOps — while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/api_zone_import.py::secure_import` |
+| Regression test | `tests/e2e/test_api_lab45.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Follow an API's own error (`428 Precondition Required`) to a second, older API: read a WSDL and call it to get what the first one needs.
+- Find input that is not in the documented parameters: the name a multipart upload gives its file.
+- Turn a command whose only visible result is its exit status into a yes/no question about a file on the worker.
+- Write a script that reads a secret with a binary search (four questions per hexadecimal character) and proves it.
+- Explain why generated file names and an argument vector close the injection, and why the TSIG check alone is not the problem.
+
+**Prerequisites**
+
+- Labs 16 and 25 (file names reaching a shell, SOAP from a WSDL) and lab 22 or 34 (blind answers).
+- Python 3 or any scripting language, and your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. `POST /api/v2/dns/zones/fra1.nexaops.internal/imports` without a ticket answers `428`: "Zone imports need an X-Zone-Ticket from the legacy ZoneTickets service (/soap/ZoneTickets)."
+2. `/soap/ZoneTickets?wsdl` describes `IssueImportTicket(zone)`; a SOAP 1.1 call with a WS-Security UsernameToken returns a ticket (`ZT-…`, 15 minutes, one zone).
+3. The client uploads a zone file (multipart field `zonefile`) with `X-Zone-Ticket` and the file name `x.zone";case $(cd conf&&cut -c1 tsig.key) in [01234567]) exit 0;; *) exit 1;; esac;#.zone` (the quote sent as `%22`). NexaOps forwards the name as the client gave it.
+4. `vulnerable_import()` checks the ticket, that the name ends with `.zone`, is at most 120 characters and has no `/`, stores the file under that name and runs `sh scripts/zonecheck.sh fra1.nexaops.internal "imports/<name>"` through BusyBox ash.
+5. The quote ends the quoting, `case` reads one character of `conf/tsig.key` and exits 0 or 1, and `#` comments out the rest: `valid` is now the answer to the question. 48 questions read the key; `tsig/verify` accepts it.
+
+**Root cause.** The client's file name is pasted between double quotes into a shell command line, and the command's exit status is returned. A blind answer is still an answer: whatever runs after the quote decides it. The ticket, the `.zone` suffix and the missing output only make the injection slower to find, not harder to use.
+
+**Remediation**
+
+- Store uploads under generated names and keep the client's file name as data; never put it in a command line.
+- Run checkers with an argument vector (`subprocess.run(["sh", "scripts/zonecheck.sh", zone, path])`) — or parse the zone file in the application.
+- Validate file names with an allowlist when they are kept at all.
+- Remember that a boolean, a timing or an error difference is an output channel: hiding output does not make an injection harmless.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed it: the zone files, the zone check script, a new TSIG key, no import tickets and an empty audit log.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/rest-zone-import-ticket-chain/walkthrough.md`](../labs/rest-zone-import-ticket-chain/walkthrough.md)
+
+<a id="rest-config-bundle-v1-chain"></a>
+## 46. Automation API: a configuration bundle from the retired v1
+
+`rest-config-bundle-v1-chain` · REST API · Argument injection · **Insane** · CWE-78, CWE-88, CWE-200
+
+Configuration bundles are tar.gz archives of a server's configuration files, built through the Automation API for support cases and rebuild pipelines. The current API only builds named presets, and bundles are downloaded through a legacy SOAP service. The bundle worker signs its bundles with a key it keeps outside the configuration tree — no preset can reach it. Somewhere between the API's two versions and the download channel there is a way to make the worker pack it anyway.
+
+**Objective:** Read the bundle signing key of the configuration bundle service `bundle-api-01` (`bsk-…`, rotated on every reset).
+
+| | |
+|---|---|
+| Feature | Automation API — configuration bundles (v2 presets, retired v1, SOAP download) (`POST /api/v2/config/bundles`) |
+| API | REST · entry point `/api/v2` |
+| Vulnerable parameter | found during the lab (walkthrough) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-apibundle` (bundle-api-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim) with GNU tar 1.35, dedicated worker for this lab |
+| Shell / invocation | none — execve() argument vector (tar -czf bundles/CB-….tar.gz -C etc PATHS…) / argv |
+| Completion | A `FetchBundle` reply from `bundle-api-01` carries a bundle that contains the current bundle signing key — a value rotated on every reset and kept outside the configuration tree — while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/api_config_bundles.py::secure_create_paths` |
+| Regression test | `tests/e2e/test_api_lab46.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Chain ordinary features across two APIs: build with REST, download with SOAP, and use what one step returns in the next.
+- Find a retired API version that still answers, from the current reference and the v1 document.
+- Read a configuration file the application hands out to learn the layout of the worker (where the key lives).
+- Inject an option into an argument vector: an element that starts with a dash is an option to tar (`-C<dir>` changes the directory the next paths are read from), even though it is neither absolute nor contains `..`.
+- Use the application's own output (the bundle it serves) as the exfiltration channel.
+- Fix it with a check against the real tree and `--` before the paths.
+
+**Prerequisites**
+
+- Lab 18 (a retired v1 endpoint) and lab 28 (tar options from a SOAP array).
+- curl, Python or any HTTP/SOAP client, and your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. REST v2 `POST /api/v2/config/bundles {"preset": "agent"}` builds bundle CB-1001; SOAP `ConfigBundles.FetchBundle(CB-1001)` returns it, and its `nexaops-agent/agent.yaml` names `signing_key_file: /srv/agent/conf/bundle-signing.key`.
+2. The v2 reference notes that v1 was retired; `/api/v1/openapi.json` still documents `POST /v1/config/bundles` with a free `paths` array, and the route still answers.
+3. The client posts `{"paths": ["-C/srv/agent/conf", "bundle-signing.key"]}` to `/api/v1/config/bundles`; NexaOps forwards the list to `bundle-api-01` as `bundles.create.v1`.
+4. `vulnerable_create_paths()` checks that no path starts with `/` or contains `..`, then runs `["tar", "-czf", "bundles/CB-1002.tar.gz", "-C", "etc", "-C/srv/agent/conf", "bundle-signing.key"]`: the first element is an option that changes tar's directory, the second is read from there.
+5. SOAP `FetchBundle(CB-1002)` returns the archive with `bundle-signing.key` inside.
+
+**Root cause.** The v1 endpoint treats caller strings as paths but passes them to tar where an element starting with a dash is an option. Its check only looks for the two path tricks it knew (absolute paths and `..`); `-C<dir>` changes the base directory without being either. A retired endpoint kept alive, with an older and weaker check, is the door; the legacy download channel hands the result back.
+
+**Remediation**
+
+- Retire endpoints by removing them, not by hiding them from the current reference.
+- Resolve each requested path against the real tree and accept only paths that exist inside it; refuse a leading dash.
+- Put `--` before positional arguments so that no caller value can be read as an option.
+- Keep signing keys out of the worker's reach (a separate signing service), so a bundle can never contain one.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed it: the configuration tree, an empty bundle area, the bundle settings and a new signing key.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/rest-config-bundle-v1-chain/walkthrough.md`](../labs/rest-config-bundle-v1-chain/walkthrough.md)

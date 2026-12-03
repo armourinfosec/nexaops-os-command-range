@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "services" / "academy"))
 
-from academy.catalog import CATEGORIES, Catalog  # noqa: E402
+from academy.catalog import CATEGORIES, DIFFICULTY_LABELS, Catalog  # noqa: E402
 
 COMPLETION = {
     "audit-command": "Designated command executed (audit wrapper)",
@@ -27,6 +27,11 @@ COMPLETION = {
 
 def cell(text: str) -> str:
     return str(text).replace("|", "\\|").replace("\n", " ")
+
+
+def parameter(lab) -> str:
+    """Very Hard and Insane labs leave finding the vulnerable input to the learner (see the walkthrough)."""
+    return "found during the lab (walkthrough)" if lab.hides_input else cell(lab.data["application"]["vulnerable_parameter"])
 
 
 def category(d: dict) -> str:
@@ -53,7 +58,7 @@ def render(catalog: Catalog) -> str:
         cwe = ", ".join([d["cwe"]["primary"], *d["cwe"]["related"]])
         out.append(
             f"| {d['number']} | [{cell(d['title'])}](#{d['id']}) | {category(d)} | "
-            f"{d['difficulty'].capitalize()} | `{d['application']['route']}` · {cell(d['application']['vulnerable_parameter'])} | "
+            f"{DIFFICULTY_LABELS[d['difficulty']]} | `{d['application']['route']}` · {parameter(lab)} | "
             f"{cell(d['execution']['shell'])} · {d['execution']['operating_system']} | {cwe} | "
             f"{COMPLETION[d['completion']['type']]} |")
     out += ["", "## Coverage", ""]
@@ -70,7 +75,7 @@ def render(catalog: Catalog) -> str:
             f'<a id="{d["id"]}"></a>',
             f"## {d['number']}. {d['title']}",
             "",
-            f"`{d['id']}` · {category(d)} · **{d['difficulty'].capitalize()}** · "
+            f"`{d['id']}` · {category(d)} · **{DIFFICULTY_LABELS[d['difficulty']]}** · "
             f"{d['cwe']['primary']}{''.join(', ' + r for r in d['cwe']['related'])}",
             "",
             d["summary"],
@@ -81,7 +86,7 @@ def render(catalog: Catalog) -> str:
             "|---|---|",
             f"| Feature | {d['application']['feature']} (`{d['application']['method']} {d['application']['route']}`) |",
             *([f"| API | {lab.api_label} · entry point `{d['application']['entry_point']}` |"] if lab.is_api else []),
-            f"| Vulnerable parameter | {cell(d['application']['vulnerable_parameter'])} |",
+            f"| Vulnerable parameter | {parameter(lab)} |",
             f"| Account | `{lab.account_user}` ({d['application']['account']}) |",
             f"| Worker | `{d['execution']['agent']}` ({d['execution']['agent_hostname']}) |",
             f"| Environment | {cell(d['execution']['environment'])} |",

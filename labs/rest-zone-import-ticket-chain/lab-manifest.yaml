@@ -1,0 +1,87 @@
+id: rest-zone-import-ticket-chain
+number: 45
+title: "Automation API: a zone import behind a legacy ticket"
+category: rest-api
+api: rest
+technique: blind
+techniques: [precondition-required-428, legacy-soap-wsdl, multipart-upload, file-name-injection, boolean-oracle, scripted-extraction, busybox-ash]
+difficulty: insane
+summary: >-
+  The DNS team moved zone imports to the Automation API (`POST /api/v2/dns/zones/{zone}/imports`), but kept the
+  import tickets in their legacy monitoring integration. A zone file is checked on a minimal Alpine worker and the
+  only answer is whether it is valid. The zone-transfer TSIG key of that worker is never shown anywhere; NexaOps
+  can only tell you whether a key you give it is the right one.
+objective: >-
+  Recover the zone-transfer TSIG key of `zone-api-01` and have NexaOps accept it with
+  `POST /api/v2/dns/zones/{zone}/tsig/verify`.
+application:
+  feature: Automation API — DNS zone imports
+  entry_point: /api/v2
+  route: /api/v2/dns/zones
+  method: GET
+  vulnerable_parameter: "the uploaded zone file's file name (multipart field zonefile)"
+  other_parameters: ["X-Zone-Ticket header", "/soap/ZoneTickets (IssueImportTicket)",
+                     "POST /api/v2/dns/zones/{zone}/tsig/verify", "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-apizone
+  agent_hostname: zone-api-01
+  environment: "Linux container — Alpine Linux (python:3.12-alpine), BusyBox userland, no bash"
+  operating_system: linux
+  shell: "/bin/sh → BusyBox 1.37 ash: sh scripts/zonecheck.sh <zone> \"imports/<file name>\""
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-73, CWE-203]
+learning_objectives:
+  - "Follow an API's own error (`428 Precondition Required`) to a second, older API: read a WSDL and call it to get what the first one needs."
+  - "Find input that is not in the documented parameters: the name a multipart upload gives its file."
+  - "Turn a command whose only visible result is its exit status into a yes/no question about a file on the worker."
+  - "Write a script that reads a secret with a binary search (four questions per hexadecimal character) and proves it."
+  - "Explain why generated file names and an argument vector close the injection, and why the TSIG check alone is not the problem."
+prerequisites:
+  - "Labs 16 and 25 (file names reaching a shell, SOAP from a WSDL) and lab 22 or 34 (blind answers)."
+  - "Python 3 or any scripting language, and your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: returned-value
+  condition: >-
+    `POST /api/v2/dns/zones/{zone}/tsig/verify` is called with the TSIG key of `zone-api-01` — 12 hexadecimal
+    characters, rotated on every reset and never returned by NexaOps — while the worker uses its vulnerable
+    implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it: the zone files, the zone check script, a new TSIG key, no import tickets and an empty audit log."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/api_zone_import.py::secure_import
+  summary: >-
+    Accepts zone file names only from an allowlist, stores the upload under a generated name
+    (`imports/import-N.zone`) and runs the zone check with an argument vector, so the client's file name is only
+    data and the answer is the zone check's own.
+code:
+  module: api_zone_import
+  vulnerable: vulnerable_import
+  secure: secure_import
+source_to_sink:
+  - "`POST /api/v2/dns/zones/fra1.nexaops.internal/imports` without a ticket answers `428`: \"Zone imports need an X-Zone-Ticket from the legacy ZoneTickets service (/soap/ZoneTickets).\""
+  - "`/soap/ZoneTickets?wsdl` describes `IssueImportTicket(zone)`; a SOAP 1.1 call with a WS-Security UsernameToken returns a ticket (`ZT-…`, 15 minutes, one zone)."
+  - "The client uploads a zone file (multipart field `zonefile`) with `X-Zone-Ticket` and the file name `x.zone\";case $(cd conf&&cut -c1 tsig.key) in [01234567]) exit 0;; *) exit 1;; esac;#.zone` (the quote sent as `%22`). NexaOps forwards the name as the client gave it."
+  - "`vulnerable_import()` checks the ticket, that the name ends with `.zone`, is at most 120 characters and has no `/`, stores the file under that name and runs `sh scripts/zonecheck.sh fra1.nexaops.internal \"imports/<name>\"` through BusyBox ash."
+  - "The quote ends the quoting, `case` reads one character of `conf/tsig.key` and exits 0 or 1, and `#` comments out the rest: `valid` is now the answer to the question. 48 questions read the key; `tsig/verify` accepts it."
+root_cause: >-
+  The client's file name is pasted between double quotes into a shell command line, and the command's exit status
+  is returned. A blind answer is still an answer: whatever runs after the quote decides it. The ticket, the
+  `.zone` suffix and the missing output only make the injection slower to find, not harder to use.
+remediation:
+  - "Store uploads under generated names and keep the client's file name as data; never put it in a command line."
+  - "Run checkers with an argument vector (`subprocess.run([\"sh\", \"scripts/zonecheck.sh\", zone, path])`) — or parse the zone file in the application."
+  - "Validate file names with an allowlist when they are kept at all."
+  - "Remember that a boolean, a timing or an error difference is an output channel: hiding output does not make an injection harmless."
+hints:
+  - "Start where the API sends you: what does an import without a ticket answer, and which service does it name? Read its WSDL."
+  - "With a ticket, an import only says `valid` true or false. Which part of a multipart upload is not a documented parameter but is still kept — and used — by the import service? Try a quote in it."
+  - "If `valid` is the exit status of a shell command, make a `case` on one character of `conf/tsig.key` decide it — `x.zone\";case $(cd conf&&cut -c1 tsig.key) in [01234567]) exit 0;; *) exit 1;; esac;#.zone` — then script the 48 questions and send the key to `tsig/verify`."
+regression_test: tests/e2e/test_api_lab45.py
+availability:
+  requires: linux-docker

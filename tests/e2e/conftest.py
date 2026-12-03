@@ -187,6 +187,20 @@ class Api:
         return self.request("POST", f"/soap/{service}", auth=False, data=data.encode(), headers=headers)
 
 
+LABS = os.environ.get("LABS_DIR", "/opt/labs")
+
+
+def run_solution(lab_id: str, *args: str, timeout: float = 290):
+    """Run a lab's solution script (labs/<id>/solve.py) against the NexaOps port (the gateway), as a learner runs it
+    from the walkthrough. Returns the finished process (returncode, stdout, stderr)."""
+    import subprocess
+    import sys
+
+    return subprocess.run([sys.executable, f"{LABS}/{lab_id}/solve.py", "--url", GATEWAY, *args],
+                          capture_output=True, text=True, timeout=timeout,
+                          env={**os.environ, "LAB_ACCOUNT_PASSWORD": PASSWORD})
+
+
 def secure_then_restore(academy, lab_id, replay, still_works=None, settle=None):
     """Replay a lab's exploit against its secure build (it must not solve the lab, and the feature must still
     work), then leave the lab reset in vulnerable mode."""

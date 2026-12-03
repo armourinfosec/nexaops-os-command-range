@@ -8,13 +8,13 @@ the file it comes from. None are estimated.
 
 | Value | Amount | Source |
 |---|---|---|
-| Labs | 38 (37 run on a Linux Docker host, lab 13 needs Windows containers) | `labs/*/lab-manifest.yaml` |
+| Labs | 46 (45 run on a Linux Docker host, lab 13 needs Windows containers) | `labs/*/lab-manifest.yaml` |
 | Basic / blind / output redirection / file-based | 2 / 2 / 1 / 1 | manifest `category` |
 | Argument injection / second-order / environment-specific | 2 / 1 / 4 | manifest `category` |
-| REST / SOAP / GraphQL API labs | 9 / 8 / 8 | manifest `category` and `api` |
-| API labs by technique: basic / blind / output redirection / file-based | 4 / 4 / 3 / 4 | manifest `technique` |
-| API labs by technique: argument injection / second-order / environment-specific | 3 / 4 / 3 | manifest `technique` |
-| Beginner / intermediate / advanced | 10 / 14 / 14 | manifest `difficulty` |
+| REST / SOAP / GraphQL API labs | 17 / 8 / 8 | manifest `category` and `api` |
+| API labs by technique: basic / blind / output redirection / file-based | 5 / 6 / 3 / 5 | manifest `technique` |
+| API labs by technique: argument injection / second-order / environment-specific | 5 / 5 / 4 | manifest `technique` |
+| Beginner / intermediate / advanced / very hard / insane | 10 / 14 / 14 / 4 / 4 | manifest `difficulty` |
 | Hints per lab | 3, revealed one at a time | manifest `hints` |
 | Labs per agent container | 1 (one isolated worker per lab) | `docker-compose.yml` |
 
@@ -36,6 +36,24 @@ the file it comes from. None are estimated.
 | Command timeouts | diagnostics 20 s · DNS 10 s · availability 15 s · reports 15 s · images 20 s · conversion 15 s · backup 20 s · digest 10 s/rule · maintenance 10 s · edge probe 20 s · log search 10 s · API: ping 20 s · report export 20 s · file intake 15 s · traceroute 30 s · log export 10 s · log entries 10 s · host export 10 s · check run 15 s · DNS lookup 20 s · SOAP: ping 20 s · history export 15 s · configuration upload 15 s · status timestamp 15 s · maintenance run 10 s · bundle restore 20 s · restart check 10 s · check script 10 s · GraphQL: DNS lookup 10 s · inventory export 15 s · archive listing 10 s · port check 10 s · maintenance run 10 s · log file search 10 s · fleet diagnostics 10 s · runbook render 10 s | `labs/*.py` |
 | Output cap | 64 KB | `sandbox.py` |
 | Per-command limits | 4 MB file size, 128 open files, CPU seconds = timeout, no core dumps, own process group killed on timeout | `sandbox.py` |
+
+## Very Hard and Insane labs
+
+| Value | Amount | Source |
+|---|---|---|
+| Lab 39 edge rule set: longest host | 40 characters | `services/web/nexaops/api/rest/tls_probe.py` |
+| Lab 39 TLS probe connect timeout | 2 seconds | `services/agent/nexaops_agent/labs/api_tls_probe.py` |
+| Lab 40 samples per metrics push | 50 samples | `services/web/nexaops/api/rest/metrics_push.py` |
+| Lab 41 restore options per request | 4 options | `services/agent/nexaops_agent/labs/api_backup_restore.py` |
+| Lab 41 restore command timeout | 20 seconds | `services/agent/nexaops_agent/labs/api_backup_restore.py` |
+| Lab 42 host import archive size | 1 MB | `services/web/nexaops/api/rest/host_imports.py` |
+| Lab 42 entries per import / longest entry name | 20 / 64 characters | `services/agent/nexaops_agent/labs/api_host_import.py` |
+| Lab 43 report schedule run timeout | 20 seconds | `services/agent/nexaops_agent/labs/api_report_schedules.py` |
+| Lab 44 login banner template length | 300 characters | `services/agent/nexaops_agent/labs/api_login_banners.py` |
+| Lab 45 zone import ticket lifetime | 900 seconds | `services/agent/nexaops_agent/labs/api_zone_import.py` |
+| Lab 45 zone file size | 256 KB | `services/web/nexaops/api/rest/zone_imports.py` |
+| Lab 46 v1 bundle paths per request | 8 paths | `services/agent/nexaops_agent/labs/api_config_bundles.py` |
+| Very Hard / Insane solution scripts | Python standard library only, run end to end by tests/e2e/test_api_lab39-46.py | `labs/<id>/solve.py` |
 
 ## Isolation
 
@@ -73,9 +91,9 @@ the file it comes from. None are estimated.
 
 | Suite | Count | Source |
 |---|---|---|
-| Agent regression (vulnerable works, exploit solves, secure blocks) | 99 Debian + 18 Alpine (the Windows-only test is deselected on Linux and runs on a Windows container host) | `services/agent/tests` |
-| NexaOps application | 48 | `services/web/tests` |
-| Academy (incl. shared layout, themes, brand, CSP-safe markup, published address, solve notification) | 38 | `services/academy/tests` |
-| End-to-end (every Linux lab through NexaOps, isolation, roles, academy-only branding, solve notification through the gateway) | 65 + 2 (switch survives an Academy restart) | `tests/e2e` |
+| Agent regression (vulnerable works, exploit solves, secure blocks) | 387 Debian + 60 Alpine (the Windows-only test is deselected on Linux and runs on a Windows container host) | `services/agent/tests` |
+| NexaOps application | 206 | `services/web/tests` |
+| Academy (incl. shared layout, themes, brand, CSP-safe markup, published address, solve notification) | 43 | `services/academy/tests` |
+| End-to-end (every Linux lab through NexaOps, isolation, roles, academy-only branding, solve notification through the gateway) | 106 + 2 (switch survives an Academy restart) | `tests/e2e` |
 | Launcher (address switch, refused addresses, .env untouched; suite totals, platform selection) | 18 | `tests/launcher` |
 | Browser (headless Chromium: NexaOps pill on the first launch only, solve in a later tab, picking On or Off removes the pill) | 5 | `tests/browser` |

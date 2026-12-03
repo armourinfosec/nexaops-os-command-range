@@ -1,0 +1,85 @@
+id: rest-login-banner-prompt-chain
+number: 44
+title: "Automation API: a login banner that bash expands"
+category: rest-api
+api: rest
+technique: environment-specific
+techniques: [link-header-discovery, undocumented-route, role-switch, stored-value, bash-prompt-expansion, octal-escape-decoding, filter-bypass]
+difficulty: insane
+summary: >-
+  Every managed server shows its site's login banner before the login prompt, and the Automation API previews it
+  for any host. The banner is written with the escapes administrators know from their shell prompt, the preview
+  points to where the template lives, and only an administrator may change it. A filter keeps the obvious
+  command syntax out of templates — but the service renders them with the same bash the servers use for their
+  prompts, and bash decodes a prompt before it expands it. Follow the link, borrow the right role from the normal
+  pages, and make the next preview show what it should not.
+objective: "Read the login banner signing key of `banner-api-01` (rotated on every reset) through the Automation API."
+application:
+  feature: Automation API — login banner preview and the banner editor
+  entry_point: /api/v2
+  route: /api/v2/fleet/hosts/{host}/banner
+  method: GET
+  vulnerable_parameter: "template (JSON body of PUT /api/v2/fleet/banners/{site})"
+  other_parameters: ["Link: </api/v2/fleet/banners/{site}>; rel=\"template\"", "an administrator's API key (My account)", "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-apibanner
+  agent_hostname: banner-api-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "no command line: execve() of bash scripts/render-banner.sh SITE HOST FQDN; the script prints ${template@P} (GNU bash 5.2 prompt expansion)"
+  invocation: argv
+cwe:
+  primary: CWE-78
+  related: [CWE-95, CWE-184, CWE-180]
+learning_objectives:
+  - "Discover an undocumented route from a hypermedia `Link` header in a documented response."
+  - "Use a second account's role, taken from the application's own pages, as one step of a chain."
+  - "Explain bash prompt expansion (`${var@P}`, `PS1`): escapes such as `\\044` are decoded first, then the result is expanded — command substitution included."
+  - "Recognise a filter that inspects a value before it is decoded (validate-then-decode) and why it cannot work."
+  - "Script a multi-step, multi-role exploit end to end."
+prerequisites:
+  - "Labs 20 and 29 (bash-only behaviour reached through an API) and lab 21 (a stored value used later)."
+  - "curl or any HTTP client; the API keys of `marcus.chen` and `dana.whitfield` from Account → API access."
+completion:
+  type: returned-value
+  condition: >-
+    A login banner preview from `banner-api-01` contains the current banner signing key (`lbk-…`, rotated on
+    every reset), while the worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it: the four sites' banner templates, the renderer script, the service configuration and a new signing key."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/api_login_banners.py::secure_render
+  summary: >-
+    Renders banners in Python, replacing only `\h`, `\H`, `\d`, `\t` and `\n` and leaving everything else as
+    text; a template is accepted only as printable text without `$`, quotes, backticks or other backslash
+    escapes. No shell ever expands a template.
+code:
+  module: api_login_banners
+  vulnerable: vulnerable_render
+  secure: secure_render
+source_to_sink:
+  - "`GET /api/v2/fleet/hosts/app-01/banner` (operator) returns the banner and `Link: </api/v2/fleet/banners/FRA1>; rel=\"template\"`; `GET` on that link shows the template (`NexaOps managed host \\h (\\H)\\n…`) and `\"editableBy\": \"Administrator\"`. Neither template route is in the OpenAPI document."
+  - "`PUT /api/v2/fleet/banners/FRA1` with the operator's key gets `403`; with the key of `dana.whitfield` (from her My account page) NexaOps forwards `{\"template\": \"\\\\044(cat conf/banner-signing.key)\"}` to `banner-api-01` as `banners.update`. `vulnerable_update()` refuses `$(`, backticks, `;|&<>` and line breaks — the text holds none of them — and stores it."
+  - "The next preview sends `banners.render`; `vulnerable_render()` runs `bash scripts/render-banner.sh FRA1 app-01 app-01.nexaops.internal` (an argument vector, no command line)."
+  - "The script prints `${template@P}`: prompt expansion decodes `\\044` to `$`, then expands the result, so `$(cat conf/banner-signing.key)` runs and the key is printed as the banner."
+root_cause: >-
+  A template meant to hold a few prompt escapes is handed to bash's full prompt expansion, which decodes octal
+  escapes and then performs command substitution. The filter checks the text before bash decodes it, so any
+  character it refuses can be written as an escape. The administrator-only edit and the hidden route are
+  barriers, not fixes: an administrator's key is one sign-in away for anyone who has it.
+remediation:
+  - "Render templates in the application: replace the supported escapes (`\\h`, `\\H`, `\\d`, `\\t`, `\\n`) and treat everything else as text; never `${var@P}`, `eval` or `printf %b` on stored text."
+  - "Validate after decoding, against an allowlist of what the feature needs (printable text, the supported escapes)."
+  - "Know your shell's expansion contexts: prompt strings (`PS1`, `PS4`, `@P`) run command substitutions when `promptvars` is on (the default)."
+  - "List every route in the API reference or remove it; hypermedia links reveal undocumented ones."
+hints:
+  - "Look at the preview's response headers, not only its body. Where does the banner come from, and who may change it?"
+  - "The template is written with the escapes of a bash prompt (`PS1`), and the preview looks exactly like the login screen. How does bash expand a prompt — and in which order?"
+  - "Prompt expansion decodes `\\nnn` octal escapes before it performs command substitution. `$` is octal 044. The administrator's API key is on her own My account page."
+regression_test: tests/e2e/test_api_lab44.py
+availability:
+  requires: linux-docker
