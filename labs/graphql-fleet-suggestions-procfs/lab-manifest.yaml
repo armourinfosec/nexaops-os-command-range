@@ -1,0 +1,87 @@
+id: graphql-fleet-suggestions-procfs
+number: 37
+title: "Fleet GraphQL: a hidden field named by suggestions"
+category: graphql-api
+api: graphql
+technique: environment-specific
+techniques: [graphql-field-suggestions, introspection-disabled, command-separators, linux-procfs, environment-disclosure]
+difficulty: advanced
+summary: >-
+  The fleet gateway's GraphQL endpoint `/graphql/fleet` refuses introspection, but graphql-core still answers
+  a misspelt field with "Did you mean …?". That names an undocumented support field,
+  `agentDiagnostics(probe)`, which pastes the probe name into a command line for /bin/sh on the enrolment
+  gateway `fleet-gql-01`. The site's enrolment token is in no file and not in the gateway's own environment:
+  only the long-running enrolment helper got it, in its environment — and on Linux, procfs shows any process's
+  environment to processes of the same user.
+objective: >-
+  Read the fleet enrolment token (`NEXAOPS_ENROL_TOKEN`) of `fleet-gql-01` through the fleet GraphQL endpoint.
+application:
+  feature: Fleet GraphQL — agent diagnostics (support tooling)
+  entry_point: /graphql/fleet
+  route: /graphql/fleet (Query.agentDiagnostics)
+  method: POST
+  vulnerable_parameter: probe (argument of agentDiagnostics)
+  other_parameters: ["Authorization: Bearer <API key>", "variables (JSON)"]
+  account: operator
+execution:
+  agent: agent-gqlfleet
+  agent_hostname: fleet-gql-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-526, CWE-209]
+learning_objectives:
+  - "Map a GraphQL schema with introspection disabled by reading the server's field and argument suggestions."
+  - "Find and call an undocumented field, and put a payload into its argument through JSON variables."
+  - "Use Linux procfs (`/proc/<pid>/cmdline`, `/proc/<pid>/environ`) to read another process's environment."
+  - "Explain why an allowlisted probe run as an argument vector, and secrets kept out of environments, fix it."
+prerequisites:
+  - "Lab 31 (GraphQL requests, introspection) and lab 12 (leaked environment)."
+  - "curl or any GraphQL client (Altair, Insomnia, Burp Suite)."
+  - "Your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: returned-value
+  condition: >-
+    A response of the `fleet.diagnostics` operation on `fleet-gql-01` contains the current enrolment token
+    (rotated on every reset, known to the worker only as a SHA-256 digest) while the worker uses its
+    vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed the four probe scripts; the audit log is cleared."
+    - "Stop the enrolment helper `nxo-enrold` and start a new one with a newly generated enrolment token."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/gql_fleet_diagnostics.py::secure_diagnostics
+  summary: >-
+    Accepts only the probe names `uptime`, `disk`, `memory` and `enrolment` and runs the probe script as the
+    argument vector `["sh", "probes/<name>.sh"]`, so no shell ever parses the client's text.
+code:
+  module: gql_fleet_diagnostics
+  vulnerable: vulnerable_diagnostics
+  secure: secure_diagnostics
+source_to_sink:
+  - "The client posts `query($p: String!) { agentDiagnostics(probe: $p) }` to `/graphql/fleet` with `p` set to `x; xargs -0 -n1 < /proc/<pid>/environ #`."
+  - "graphql-core validates the document (introspection is refused, this field is not) and calls `_agent_diagnostics()`."
+  - "NexaOps forwards `probe` unchanged to `fleet-gql-01` as a `fleet.diagnostics` operation."
+  - "`vulnerable_diagnostics()` formats `sh probes/{probe}.sh` and `ctx.shell()` runs it with `/bin/sh -c`; `#` comments out the `.sh` suffix."
+  - "`xargs` prints the enrolment helper's environment, one variable per line, and the lines come back as the field's value."
+root_cause: >-
+  A name taken from the client is pasted into a shell command line. Hiding the field (no documentation, no
+  introspection) did not protect it: GraphQL's suggestions name it. The token's hiding place, a process
+  environment, is readable through procfs by any code running as the same user.
+remediation:
+  - "Treat every field as public: introspection off and missing documentation are not access control."
+  - "Accept probe names from an allowlist and run the script with an argument vector, never through a shell."
+  - "Turn field suggestions off in production GraphQL servers that hide parts of their schema."
+  - "Do not hand long-lived secrets to processes in their environment; use a file readable only by that service's own user, or a secrets agent."
+hints:
+  - "Introspection is off on `/graphql/fleet`. Ask for a field that does not exist, such as `{ diagnostics }`, and read the error."
+  - "`agentDiagnostics` needs a `probe`. Try `uptime`, then a name that does not exist: what does the error line tell you about how the probe runs?"
+  - "The `enrolment` probe names the helper's process id. On Linux, `/proc/<pid>/environ` holds a process's environment, NUL-separated."
+regression_test: services/agent/tests/test_api_gql_fleet.py
+availability:
+  requires: linux-docker

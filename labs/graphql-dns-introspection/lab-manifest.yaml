@@ -1,0 +1,78 @@
+id: graphql-dns-introspection
+number: 31
+title: "Ops console GraphQL: a lookup found by introspection"
+category: graphql-api
+api: graphql
+technique: basic
+techniques: [graphql-introspection, unused-field, command-separators, visible-output]
+difficulty: beginner
+summary: >-
+  The NexaOps ops console talks to a GraphQL backend at `/graphql`. Its schema is open to introspection, and it
+  holds a field that no console page ever calls: `dnsLookup(name, type)`, kept for the runbook tooling. The
+  resolver node pastes `name` into an nslookup command line for /bin/sh and returns every output line as an
+  answer.
+objective: "Find the unused `dnsLookup` field by introspection and make the resolver `dns-gql-01` execute `whoami` through it."
+application:
+  feature: Ops console GraphQL — dnsLookup
+  entry_point: /graphql
+  route: /graphql (Query.dnsLookup)
+  method: POST
+  vulnerable_parameter: name (dnsLookup argument)
+  other_parameters: [type, "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-gqldns
+  agent_hostname: dns-gql-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: []
+learning_objectives:
+  - "Send GraphQL queries with curl: a JSON body with `query` (and `variables`), and an API key."
+  - "Run an introspection query and find the fields and arguments a client never uses."
+  - "Put a command separator in a field argument and read the extra command's output in the response."
+  - "Explain why validating the name and running nslookup with an argument vector removes the bug."
+prerequisites:
+  - "Lab 1 (command separators) and lab 14 (your API key)."
+  - "curl, or a GraphQL client that can send a Bearer header (Altair, Insomnia, Postman, Burp Suite)."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `dns-gql-01` records `whoami` running inside a `gql.dns` operation while the worker
+    uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it; the audit log is cleared."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/gql_dns_lookup.py::secure_lookup
+  summary: >-
+    Accepts `name` only if it is an RFC 1123 host name (or an IP address for PTR lookups), keeps the record
+    type to a fixed list, and runs `["nslookup", "-type=A", name]` as an argument vector, so no shell parses it.
+code:
+  module: gql_dns_lookup
+  vulnerable: vulnerable_lookup
+  secure: secure_lookup
+source_to_sink:
+  - "The client POSTs `{\"query\": \"{ dnsLookup(name: \\\"db-01.nexaops.internal;whoami\\\") { answers } }\"}` to `/graphql` with its API key."
+  - "graphql-core parses and validates the document against the console schema; `name` is a `String!`, so any text is valid."
+  - "`_dns_lookup()` forwards `name` and `type` unchanged to `dns-gql-01` as a `gql.dns` operation."
+  - "`vulnerable_lookup()` formats `nslookup -type={type} {name}` and `ctx.shell()` runs it with `/bin/sh -c`."
+root_cause: >-
+  A GraphQL argument is treated as trusted text and concatenated into a shell command line. A field that no page
+  uses is still part of the public schema: introspection shows it to anyone with a key, and its resolver runs.
+remediation:
+  - "Validate every argument on the server: here, a host name or IP address, full match, and a record-type list."
+  - "Run nslookup with an argument list (no shell), or use the platform resolver library instead of a program."
+  - "Remove fields nobody uses from the schema, and keep introspection to the tooling that needs it."
+hints:
+  - "The console only asks for a few fields. Ask `/graphql` for its whole schema: `{ __schema { queryType { fields { name args { name } } } } }`."
+  - "Which field takes a host name? Call it normally first and read the `answers`."
+  - "Send `dnsLookup(name: \"db-01.nexaops.internal;whoami\")` and read the last answer."
+regression_test: services/agent/tests/test_api_gql_dns.py
+availability:
+  requires: linux-docker

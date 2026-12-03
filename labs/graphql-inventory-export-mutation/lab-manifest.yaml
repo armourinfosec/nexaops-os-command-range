@@ -1,0 +1,82 @@
+id: graphql-inventory-export-mutation
+number: 32
+title: "Ops console GraphQL: an export mutation and its file"
+category: graphql-api
+api: graphql
+technique: output-redirection
+techniques: [graphql-mutation, graphql-variables, double-quote-breakout, output-redirection, served-file]
+difficulty: beginner
+summary: >-
+  The ops console GraphQL backend has a mutation, `exportInventory(site, fileName)`, that writes a site's server
+  inventory as CSV for the CMDB sync, and a query, `exportedFile(name)`, that returns any file of the export
+  folder. The export node runs BusyBox ash and pastes `fileName` between double quotes after a `>` redirection.
+  The mutation itself never shows command output, but the query reads back whatever lands in that folder.
+objective: >-
+  Make the export node `export-gql-01` write the output of `id` into a file in its export folder with the
+  `exportInventory` mutation, and read that file back with the `exportedFile` query.
+application:
+  feature: Ops console GraphQL — inventory exports
+  entry_point: /graphql
+  route: /graphql (Mutation.exportInventory, Query.exportedFile)
+  method: POST
+  vulnerable_parameter: fileName (exportInventory argument)
+  other_parameters: [site, "exportedFiles", "exportedFile(name)", "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-gqlexport
+  agent_hostname: export-gql-01
+  environment: "Linux container — Alpine Linux (python:3.12-alpine), BusyBox userland, no bash"
+  operating_system: linux
+  shell: "/bin/sh → BusyBox 1.37 ash"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-73]
+learning_objectives:
+  - "Tell GraphQL queries from mutations, and send a mutation with variables in a POST body."
+  - "Chain two operations: one that changes state on the server, one that reads the result back."
+  - "Close a double-quoted file name, start a second command and redirect its output into a served folder."
+  - "Explain why an allowlisted file name written by the application (not a shell) removes the bug."
+prerequisites:
+  - "Lab 4 (output redirection) and lab 31 (GraphQL requests with your API key)."
+  - "curl or any GraphQL client."
+completion:
+  type: served-file
+  condition: >-
+    `exportedFile` returns a file of the export folder that holds `id` output, and the audit wrapper on
+    `export-gql-01` recorded `id` running inside an `inventory.export` operation while the worker used its
+    vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it (inventory data and two seeded exports); the audit log is cleared."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/gql_inventory_export.py::secure_export
+  summary: >-
+    Accepts `fileName` only if it is one plain name of letters, digits, dots, dashes and underscores ending in
+    `.csv`, and writes the export in Python; the name never reaches a command line.
+code:
+  module: gql_inventory_export
+  vulnerable: vulnerable_export
+  secure: secure_export
+source_to_sink:
+  - "The client POSTs `mutation($f: String!) { exportInventory(site: \"FRA1\", fileName: $f) { fileName } }` with `{\"f\": \"fra1.csv\\\"; id > \\\"exports/proof.csv\"}`."
+  - "graphql-core validates the document; `fileName` is a `String!`, so any text is valid."
+  - "`_export_inventory()` forwards `site` and `fileName` unchanged to `export-gql-01` as an `inventory.export` operation."
+  - "`vulnerable_export()` checks only that the name ends in `.csv`, formats `(head …; grep …) > \"exports/{fileName}\"` and `ctx.shell()` runs it with BusyBox ash."
+  - "`exportedFile(name: \"proof.csv\")` reads `exports/proof.csv` and returns its text."
+root_cause: >-
+  A file name from a GraphQL argument is concatenated into a shell command line as a redirection target. Double
+  quotes are only text to the attacker: one more quote closes them, and everything after it is shell syntax.
+remediation:
+  - "Never build file names into a command line: write files from the application's own code."
+  - "Allow only plain file names (a strict pattern, full match, no path separators) for anything that becomes a file."
+  - "Check suffixes as part of a full-match pattern, not with an `endswith()` that ignores the rest of the string."
+hints:
+  - "Introspection shows a `Mutation` type. What does `exportInventory` write, and which query reads the folder?"
+  - "The file name sits between double quotes after a `>`. The node only checks that it ends in `.csv`."
+  - "Export with `fileName: \"fra1.csv\\\"; id > \\\"exports/proof.csv\"`, then read `exportedFile(name: \"proof.csv\")`."
+regression_test: services/agent/tests/test_api_gql_export.py
+availability:
+  requires: linux-docker

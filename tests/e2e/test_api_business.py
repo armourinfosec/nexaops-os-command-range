@@ -36,3 +36,14 @@ def test_every_wsdl_on_the_developers_page(operator, api):
         r = api.get(f"/soap/{name}?wsdl", auth=False)
         assert r.status_code == 200 and re.search(r"<(wsdl:)?definitions\b", r.text), name
         assert not TRAINING_WORDS.search(r.text), f"{name} WSDL contains training wording: {TRAINING_WORDS.search(r.text)}"
+
+
+INTROSPECTION = "{ __schema { types { name description fields { name description args { name description } } } } }"
+
+
+def test_graphql_schema_descriptions(api):
+    r = api.graphql(INTROSPECTION)
+    assert r.status_code == 200 and "errors" not in r.json(), r.text
+    assert not TRAINING_WORDS.search(r.text), f"/graphql schema contains training wording: {TRAINING_WORDS.search(r.text)}"
+    fleet = api.graphql(INTROSPECTION, path="/graphql/fleet")
+    assert fleet.json().get("errors"), "the fleet gateway answers introspection"

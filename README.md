@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src=".github/banner.png" alt="NexaOps OS Command Injection Training Range — 30 hands-on OS command injection labs in a realistic IT operations platform, each backed by its own isolated worker container" width="100%">
+  <img src=".github/banner.png" alt="NexaOps OS Command Injection Training Range — 38 hands-on OS command injection labs in a realistic IT operations platform, each backed by its own isolated worker container" width="100%">
 </p>
 
 # NexaOps — OS Command Injection Training Range
@@ -62,7 +62,7 @@ hostnames and addresses that are not on this machine. The Academy's links follow
 
 ## Labs
 
-30 labs: 13 through NexaOps' pages, 9 through its REST API and 8 through its SOAP services (see
+38 labs: 13 through NexaOps' pages and 25 through its APIs — 9 REST, 8 SOAP and 8 GraphQL (see
 [API labs](#api-labs)).
 
 ### Command injection labs
@@ -114,6 +114,22 @@ Category **SOAP API**: the legacy monitoring-agent services, each described by i
 | 29 | Legacy agent service: SOAP 1.2 on a Windows agent | Environment | Advanced | `/soap/WindowsAgent` · `GetServiceStatus` (Windows container host only) |
 | 30 | Legacy agent service: faults that leak the error stream | Blind | Advanced | `/soap/CheckScripts` · `ValidateCheck` |
 
+### GraphQL API labs
+
+Category **GraphQL API**: the ops console's GraphQL backend (`/graphql`) and the fleet-agent gateway
+(`/graphql/fleet`).
+
+| # | Lab | Technique | Level | Field |
+|---|---|---|---|---|
+| 31 | Ops console GraphQL: a lookup found by introspection | Basic | Beginner | `Query.dnsLookup` |
+| 32 | Ops console GraphQL: an export mutation and its file | Output redirection | Beginner | `Mutation.exportInventory`, `Query.exportedFile` |
+| 33 | Ops console GraphQL: a custom scalar trusted in variables | File-based | Intermediate | `Query.archiveInfo(name: ArchiveName!)` |
+| 34 | Ops console GraphQL: many port checks in one request | Blind | Intermediate | `Query.portOpen` (aliases), `Mutation.unlockMaintenance` |
+| 35 | Ops console GraphQL: a nested input object run later | Second-order | Intermediate | `Mutation.scheduleMaintenance`, `Mutation.runMaintenanceQueue` |
+| 36 | Ops console GraphQL: arguments on a nested field | Argument injection | Advanced | `Host.logFiles(namePattern)` |
+| 37 | Fleet GraphQL: a hidden field named by suggestions | Environment | Advanced | `/graphql/fleet` · `agentDiagnostics` |
+| 38 | Ops console GraphQL: a runbook note in a batched request | Second-order | Advanced | batched `addRunbookNote`, then `renderRunbook` |
+
 Each lab has:
 - a manifest (`labs/<id>/lab-manifest.yaml`) with its objective, prerequisites, completion condition, reset
   procedure and CWE;
@@ -139,12 +155,14 @@ needs an API key: sign in, then copy it from **Developers** or **My account → 
 |---|---|---|
 | REST (Automation API v2) | `http://localhost:8480/api/v2` | OpenAPI 3: `http://localhost:8480/api/openapi.json` |
 | SOAP (monitoring-agent services) | `http://localhost:8480/soap/<Service>` | WSDL: `http://localhost:8480/soap/<Service>?wsdl` (all listed on **Developers**) |
+| GraphQL (ops console) | `http://localhost:8480/graphql` | introspection on the endpoint itself; the fleet gateway `/graphql/fleet` has introspection off |
 
 ```bash
 export NEXAOPS_API_KEY=nxo_live_...     # from Developers
 curl -s -H "Authorization: Bearer $NEXAOPS_API_KEY" http://localhost:8480/api/v2/me
 ```
 
+GraphQL takes the same header, with `POST {"query": …, "variables": …}` (or a JSON array of up to 10 operations).
 SOAP calls authenticate in the envelope instead: a WS-Security `UsernameToken` with your NexaOps user name and
 the API key as its password.
 
@@ -158,7 +176,7 @@ Browser ─127.0.0.1:8480─► gateway (nginx) ─► web (NexaOps, Flask) ─�
 Browser ─127.0.0.1:8490─► gateway (nginx) ─► academy (Flask) ───────┤  labnet  ├─► agent-media, agent-convert, agent-backup, agent-logproc,
                                              scheduler ─────────────┘ internal ├─► agent-jobs, agent-maint, agent-logsearch (Debian: dash/bash)
                                              fleet (simulated servers)         ├─► agent-edge (Alpine: BusyBox ash)
-                                                                               └─► agent-api*, agent-soap* (one per API lab)
+                                                                               └─► agent-api*, agent-soap*, agent-gql* (one per API lab)
 ```
 
 - **One gateway publishes both ports.** nginx serves NexaOps on 8480 and the Academy on 8490, on
@@ -219,10 +237,10 @@ Content-Security-Policy, and the script and its stylesheet are same-origin files
 
 This starts a throwaway copy of the range and runs every suite where it can run:
 - the launcher tests (18, on the host);
-- the agents' regression tests: 232 in the Debian worker image and 35 in the Alpine (BusyBox) image, each
+- the agents' regression tests: 309 in the Debian worker image and 43 in the Alpine (BusyBox) image, each
   image running its own labs;
-- the NexaOps tests (122) and the Academy tests (39; the shared templates are mounted read-only);
-- 88 end-to-end tests (plus a check that the solve-notification switch survives an Academy restart) and
+- the NexaOps tests (154) and the Academy tests (39; the shared templates are mounted read-only);
+- 98 end-to-end tests (plus a check that the solve-notification switch survives an Academy restart) and
   5 browser tests in a real headless Chromium (the NexaOps pill on the first launch only; a later tab still
   gets the toast and banner; picking On or Off in the pill sets the switch and the pill goes, also after a
   reload, and after On a solve still shows the toast and banner).
@@ -232,7 +250,7 @@ This starts a throwaway copy of the range and runs every suite where it can run:
 
 It ends with one line across all suites, `TOTAL: <n> passed, <n> failed, <n> skipped`, and exits 0 only when
 nothing failed and nothing was skipped (a crashed suite counts as a failure). On Linux it currently ends with
-`TOTAL: 541 passed, 0 failed, 0 skipped`.
+`TOTAL: 668 passed, 0 failed, 0 skipped`.
 
 Tests that belong to another platform are **selected out, not skipped**. Lab 13's
 `services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami` and lab 29's

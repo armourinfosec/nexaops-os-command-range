@@ -3,7 +3,7 @@
 > Generated from `labs/*/lab-manifest.yaml` by `services/academy/tools/generate_lab_catalog.py`.
 > Do not edit by hand. Full walkthroughs live in `labs/<lab-id>/walkthrough.md` and in the Academy.
 
-The range contains **30 labs**. Each runs in its own worker container. Accounts: operator
+The range contains **38 labs**. Each runs in its own worker container. Accounts: operator
 `marcus.chen`, administrator `dana.whitfield`, password from `LAB_ACCOUNT_PASSWORD` (default `NexaOps!2026`).
 
 | # | Lab | Category | Level | Route · parameter | Shell · OS | CWE | Completion |
@@ -38,19 +38,27 @@ The range contains **30 labs**. Each runs in its own worker container. Accounts:
 | 28 | [Legacy agent service: an array of extract options](#soap-bundle-options-array) | SOAP API · Argument injection | Intermediate | `/soap/AgentBundles (RestoreBundle)` · options (ArrayOfString, one item per option) | none — execve() argument vector; tar --to-command runs its command via /bin/sh (dash) · linux | CWE-78, CWE-88 | Designated command executed (audit wrapper) |
 | 29 | [Legacy agent service: SOAP 1.2 on a Windows agent](#soap-windows-service-soap12) | SOAP API · Environment-specific behaviour | Advanced | `/soap/WindowsAgent (GetServiceStatus, SOAP 1.2)` · serviceName (SOAP body) | cmd.exe /c (Windows command interpreter) · windows | CWE-78, CWE-77, CWE-184, CWE-526 | Lab-specific value returned |
 | 30 | [Legacy agent service: faults that leak the error stream](#soap-check-script-fault-oracle) | SOAP API · Blind command injection | Advanced | `/soap/CheckScripts (ValidateCheck)` · arguments (SOAP body) | /bin/sh → dash 0.5.12 · linux | CWE-78, CWE-209 | Lab-specific value returned |
+| 31 | [Ops console GraphQL: a lookup found by introspection](#graphql-dns-introspection) | GraphQL API · Basic command injection | Beginner | `/graphql (Query.dnsLookup)` · name (dnsLookup argument) | /bin/sh → dash 0.5.12 · linux | CWE-78 | Designated command executed (audit wrapper) |
+| 32 | [Ops console GraphQL: an export mutation and its file](#graphql-inventory-export-mutation) | GraphQL API · Output redirection | Beginner | `/graphql (Mutation.exportInventory, Query.exportedFile)` · fileName (exportInventory argument) | /bin/sh → BusyBox 1.37 ash · linux | CWE-78, CWE-73 | Exfiltrated file served |
+| 33 | [Ops console GraphQL: a custom scalar trusted in variables](#graphql-archive-scalar-variables) | GraphQL API · File-based injection | Intermediate | `/graphql (Query.archiveInfo)` · name (archiveInfo argument, ArchiveName scalar, sent as a variable) | /bin/sh → dash 0.5.12 · linux | CWE-78, CWE-20 | Designated command executed (audit wrapper) |
+| 34 | [Ops console GraphQL: many port checks in one request](#graphql-port-check-aliases) | GraphQL API · Blind command injection | Intermediate | `/graphql (Query.portOpen, Mutation.unlockMaintenance)` · host (portOpen argument) | /bin/sh → dash 0.5.12 · linux | CWE-78, CWE-799 | Lab-specific value returned |
+| 35 | [Ops console GraphQL: a nested input object run later](#graphql-maintenance-input-object) | GraphQL API · Second-order injection | Intermediate | `/graphql (Mutation.scheduleMaintenance stores, Mutation.runMaintenanceQueue executes)` · input.notify.message (scheduleMaintenance input object) | /bin/bash (GNU bash 5.2) via bash -c · linux | CWE-78, CWE-20 | Designated command executed (audit wrapper) |
+| 36 | [Ops console GraphQL: arguments on a nested field](#graphql-host-logfiles-nested-args) | GraphQL API · Argument injection | Advanced | `/graphql (Query.host → Host.logFiles)` · namePattern (argument of the nested Host.logFiles field) | none — execve() with str.split() arguments (GNU findutils 4.10); find -exec execs the program directly · linux | CWE-78, CWE-88 | Designated command executed (audit wrapper) |
+| 37 | [Fleet GraphQL: a hidden field named by suggestions](#graphql-fleet-suggestions-procfs) | GraphQL API · Environment-specific behaviour | Advanced | `/graphql/fleet (Query.agentDiagnostics)` · probe (argument of agentDiagnostics) | /bin/sh → dash 0.5.12 · linux | CWE-78, CWE-526, CWE-209 | Lab-specific value returned |
+| 38 | [Ops console GraphQL: a runbook note in a batched request](#graphql-runbook-batch-second-order) | GraphQL API · Second-order injection | Advanced | `/graphql (Mutation.addRunbookNote stores, Mutation.renderRunbook executes)` · note (argument of addRunbookNote) | /bin/sh → dash 0.5.12 · linux | CWE-78, CWE-179 | Designated command executed (audit wrapper) |
 
 ## Coverage
 
-- **Basic command injection** (Visible output, separators, chaining and substitution) — labs 1, 2; through an API: labs 14, 17, 23
-- **Blind command injection** (Execution without output: timing, boolean and asynchronous signals) — labs 3, 9; through an API: labs 22, 26, 30
-- **Output redirection** (Redirecting command output into files the application serves) — labs 4; through an API: labs 15, 24
-- **File-based injection** (File names and processing options reaching a shell) — labs 5; through an API: labs 16, 19, 25
-- **Argument injection** (No shell involved: attacker-controlled options and argument boundaries) — labs 6, 7; through an API: labs 18, 28
-- **Second-order injection** (Input stored safely today, executed by a later operation) — labs 8; through an API: labs 21, 27
-- **Environment-specific behaviour** (Bash, POSIX sh, Linux and Windows interpreters) — labs 10, 11, 12, 13; through an API: labs 20, 29
+- **Basic command injection** (Visible output, separators, chaining and substitution) — labs 1, 2; through an API: labs 14, 17, 23, 31
+- **Blind command injection** (Execution without output: timing, boolean and asynchronous signals) — labs 3, 9; through an API: labs 22, 26, 30, 34
+- **Output redirection** (Redirecting command output into files the application serves) — labs 4; through an API: labs 15, 24, 32
+- **File-based injection** (File names and processing options reaching a shell) — labs 5; through an API: labs 16, 19, 25, 33
+- **Argument injection** (No shell involved: attacker-controlled options and argument boundaries) — labs 6, 7; through an API: labs 18, 28, 36
+- **Second-order injection** (Input stored safely today, executed by a later operation) — labs 8; through an API: labs 21, 27, 35, 38
+- **Environment-specific behaviour** (Bash, POSIX sh, Linux and Windows interpreters) — labs 10, 11, 12, 13; through an API: labs 20, 29, 37
 - **REST API** (The NexaOps Automation API: paths, bodies, versions, cursors, batches) — labs 14, 15, 16, 17, 18, 19, 20, 21, 22
 - **SOAP API** (The legacy monitoring-agent integration: WSDL, SOAPAction, WS-Security, faults) — labs 23, 24, 25, 26, 27, 28, 29, 30
-- **GraphQL API** (The ops console GraphQL: introspection, variables, aliases, batches) — labs —
+- **GraphQL API** (The ops console GraphQL: introspection, variables, aliases, batches) — labs 31, 32, 33, 34, 35, 36, 37, 38
 
 <a id="basic-diagnostics-separators"></a>
 ## 1. Network diagnostics: command separators
@@ -1799,3 +1807,483 @@ Walkthrough: [`labs/soap-windows-service-soap12/walkthrough.md`](../labs/soap-wi
 - NexaOps datasets restored: none
 
 Walkthrough: [`labs/soap-check-script-fault-oracle/walkthrough.md`](../labs/soap-check-script-fault-oracle/walkthrough.md)
+
+<a id="graphql-dns-introspection"></a>
+## 31. Ops console GraphQL: a lookup found by introspection
+
+`graphql-dns-introspection` · GraphQL API · Basic command injection · **Beginner** · CWE-78
+
+The NexaOps ops console talks to a GraphQL backend at `/graphql`. Its schema is open to introspection, and it holds a field that no console page ever calls: `dnsLookup(name, type)`, kept for the runbook tooling. The resolver node pastes `name` into an nslookup command line for /bin/sh and returns every output line as an answer.
+
+**Objective:** Find the unused `dnsLookup` field by introspection and make the resolver `dns-gql-01` execute `whoami` through it.
+
+| | |
+|---|---|
+| Feature | Ops console GraphQL — dnsLookup (`POST /graphql (Query.dnsLookup)`) |
+| API | GraphQL · entry point `/graphql` |
+| Vulnerable parameter | name (dnsLookup argument) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-gqldns` (dns-gql-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab |
+| Shell / invocation | /bin/sh → dash 0.5.12 / shell |
+| Completion | The audit wrapper on `dns-gql-01` records `whoami` running inside a `gql.dns` operation while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/gql_dns_lookup.py::secure_lookup` |
+| Regression test | `services/agent/tests/test_api_gql_dns.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Send GraphQL queries with curl: a JSON body with `query` (and `variables`), and an API key.
+- Run an introspection query and find the fields and arguments a client never uses.
+- Put a command separator in a field argument and read the extra command's output in the response.
+- Explain why validating the name and running nslookup with an argument vector removes the bug.
+
+**Prerequisites**
+
+- Lab 1 (command separators) and lab 14 (your API key).
+- curl, or a GraphQL client that can send a Bearer header (Altair, Insomnia, Postman, Burp Suite).
+
+**Source to sink**
+
+1. The client POSTs `{"query": "{ dnsLookup(name: \"db-01.nexaops.internal;whoami\") { answers } }"}` to `/graphql` with its API key.
+2. graphql-core parses and validates the document against the console schema; `name` is a `String!`, so any text is valid.
+3. `_dns_lookup()` forwards `name` and `type` unchanged to `dns-gql-01` as a `gql.dns` operation.
+4. `vulnerable_lookup()` formats `nslookup -type={type} {name}` and `ctx.shell()` runs it with `/bin/sh -c`.
+
+**Root cause.** A GraphQL argument is treated as trusted text and concatenated into a shell command line. A field that no page uses is still part of the public schema: introspection shows it to anyone with a key, and its resolver runs.
+
+**Remediation**
+
+- Validate every argument on the server: here, a host name or IP address, full match, and a record-type list.
+- Run nslookup with an argument list (no shell), or use the platform resolver library instead of a program.
+- Remove fields nobody uses from the schema, and keep introspection to the tooling that needs it.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed it; the audit log is cleared.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/graphql-dns-introspection/walkthrough.md`](../labs/graphql-dns-introspection/walkthrough.md)
+
+<a id="graphql-inventory-export-mutation"></a>
+## 32. Ops console GraphQL: an export mutation and its file
+
+`graphql-inventory-export-mutation` · GraphQL API · Output redirection · **Beginner** · CWE-78, CWE-73
+
+The ops console GraphQL backend has a mutation, `exportInventory(site, fileName)`, that writes a site's server inventory as CSV for the CMDB sync, and a query, `exportedFile(name)`, that returns any file of the export folder. The export node runs BusyBox ash and pastes `fileName` between double quotes after a `>` redirection. The mutation itself never shows command output, but the query reads back whatever lands in that folder.
+
+**Objective:** Make the export node `export-gql-01` write the output of `id` into a file in its export folder with the `exportInventory` mutation, and read that file back with the `exportedFile` query.
+
+| | |
+|---|---|
+| Feature | Ops console GraphQL — inventory exports (`POST /graphql (Mutation.exportInventory, Query.exportedFile)`) |
+| API | GraphQL · entry point `/graphql` |
+| Vulnerable parameter | fileName (exportInventory argument) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-gqlexport` (export-gql-01) |
+| Environment | Linux container — Alpine Linux (python:3.12-alpine), BusyBox userland, no bash |
+| Shell / invocation | /bin/sh → BusyBox 1.37 ash / shell |
+| Completion | `exportedFile` returns a file of the export folder that holds `id` output, and the audit wrapper on `export-gql-01` recorded `id` running inside an `inventory.export` operation while the worker used its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/gql_inventory_export.py::secure_export` |
+| Regression test | `services/agent/tests/test_api_gql_export.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Tell GraphQL queries from mutations, and send a mutation with variables in a POST body.
+- Chain two operations: one that changes state on the server, one that reads the result back.
+- Close a double-quoted file name, start a second command and redirect its output into a served folder.
+- Explain why an allowlisted file name written by the application (not a shell) removes the bug.
+
+**Prerequisites**
+
+- Lab 4 (output redirection) and lab 31 (GraphQL requests with your API key).
+- curl or any GraphQL client.
+
+**Source to sink**
+
+1. The client POSTs `mutation($f: String!) { exportInventory(site: "FRA1", fileName: $f) { fileName } }` with `{"f": "fra1.csv\"; id > \"exports/proof.csv"}`.
+2. graphql-core validates the document; `fileName` is a `String!`, so any text is valid.
+3. `_export_inventory()` forwards `site` and `fileName` unchanged to `export-gql-01` as an `inventory.export` operation.
+4. `vulnerable_export()` checks only that the name ends in `.csv`, formats `(head …; grep …) > "exports/{fileName}"` and `ctx.shell()` runs it with BusyBox ash.
+5. `exportedFile(name: "proof.csv")` reads `exports/proof.csv` and returns its text.
+
+**Root cause.** A file name from a GraphQL argument is concatenated into a shell command line as a redirection target. Double quotes are only text to the attacker: one more quote closes them, and everything after it is shell syntax.
+
+**Remediation**
+
+- Never build file names into a command line: write files from the application's own code.
+- Allow only plain file names (a strict pattern, full match, no path separators) for anything that becomes a file.
+- Check suffixes as part of a full-match pattern, not with an `endswith()` that ignores the rest of the string.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed it (inventory data and two seeded exports); the audit log is cleared.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/graphql-inventory-export-mutation/walkthrough.md`](../labs/graphql-inventory-export-mutation/walkthrough.md)
+
+<a id="graphql-archive-scalar-variables"></a>
+## 33. Ops console GraphQL: a custom scalar trusted in variables
+
+`graphql-archive-scalar-variables` · GraphQL API · File-based injection · **Intermediate** · CWE-78, CWE-20
+
+The ops console GraphQL backend shows compressed daily log archives with `archiveInfo(name: ArchiveName!)`. `ArchiveName` is a custom scalar that only lets plain `*.gz` file names through, so the archive node trusts the name and pastes it between double quotes into `gzip -l` for /bin/sh. But the scalar checks a name only when it is written into the query document: a name sent as a JSON variable goes through a different code path that only checks it is a string.
+
+**Objective:** Make the archive node `archive-gql-01` execute `id` through `archiveInfo`, getting past the `ArchiveName` scalar.
+
+| | |
+|---|---|
+| Feature | Ops console GraphQL — log archives (`POST /graphql (Query.archiveInfo)`) |
+| API | GraphQL · entry point `/graphql` |
+| Vulnerable parameter | name (archiveInfo argument, ArchiveName scalar, sent as a variable) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-gqlarchive` (archive-gql-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab |
+| Shell / invocation | /bin/sh → dash 0.5.12 / shell |
+| Completion | The audit wrapper on `archive-gql-01` records `id` running inside an `archives.info` operation while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/gql_archive_scalar.py::secure_info` |
+| Regression test | `services/agent/tests/test_api_gql_archive.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Read a custom scalar in the schema and find where it is used.
+- Explain the two ways a scalar gets its value: a literal in the document (parse_literal) and a JSON variable (parse_value).
+- Send the same value both ways and see which one is checked.
+- Break out of a double-quoted file name in a gzip command line and run a second command.
+- Explain why the node must validate the name itself, against the archives it really has.
+
+**Prerequisites**
+
+- Lab 5 (file names reaching a shell) and lab 31 (GraphQL requests with your API key).
+- curl or any GraphQL client that sends variables.
+
+**Source to sink**
+
+1. The client POSTs `query($n: ArchiveName!) { archiveInfo(name: $n) { listing } }` with `{"n": "x$(id).gz"}`.
+2. graphql-core validates the document: there is no literal to check, only a variable of the right type.
+3. Variable coercion calls `ArchiveName.parse_value()`, which only checks that the JSON value is a string.
+4. `_archive_info()` forwards `name` unchanged to `archive-gql-01` as an `archives.info` operation.
+5. `vulnerable_info()` formats `gzip -l "archives/{name}"` and `ctx.shell()` runs it with `/bin/sh -c`; `$(id)` runs inside the double quotes.
+
+**Root cause.** The security check lives in only one of the scalar's two parsers, and the node behind it trusts that check instead of validating the value where it is used, in a shell command line.
+
+**Remediation**
+
+- Validate in both `parse_literal` and `parse_value` (and `serialize`) of a custom scalar — one function used by all three.
+- Validate again where the value is used: here, the name must be one of the archives on disk.
+- Read archive metadata with a library, or run gzip with an argument list, never through a shell.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed it (21 daily log archives); the audit log is cleared.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/graphql-archive-scalar-variables/walkthrough.md`](../labs/graphql-archive-scalar-variables/walkthrough.md)
+
+<a id="graphql-port-check-aliases"></a>
+## 34. Ops console GraphQL: many port checks in one request
+
+`graphql-port-check-aliases` · GraphQL API · Blind command injection · **Intermediate** · CWE-78, CWE-799
+
+The ops console GraphQL answers `portOpen(host, port)` with true or false: the worker pastes the host into an `nc -z` command line for /bin/sh and reports only whether the command succeeded. That one bit is enough to read a file the API never shows — the six-digit maintenance PIN — one yes/no question at a time. Port checks are rate limited to 10 requests a minute per API key, but the limit counts HTTP requests, not checks: GraphQL aliases put dozens of `portOpen` questions into a single request.
+
+**Objective:** Recover the maintenance PIN of `portcheck-gql-01` from `portOpen` answers and open a maintenance session with `unlockMaintenance(pin)`.
+
+| | |
+|---|---|
+| Feature | Ops console GraphQL — port checks and the maintenance switch (`POST /graphql (Query.portOpen, Mutation.unlockMaintenance)`) |
+| API | GraphQL · entry point `/graphql` |
+| Vulnerable parameter | host (portOpen argument) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-gqlports` (portcheck-gql-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim) with OpenBSD netcat, dedicated worker for this lab |
+| Shell / invocation | /bin/sh → dash 0.5.12 / shell |
+| Completion | `unlockMaintenance` is called with the correct maintenance PIN of `portcheck-gql-01` — a value rotated on every reset and never returned by NexaOps — while the worker uses its vulnerable implementation. Five wrong PINs lock the switch until the next reset, in both modes, so guessing does not work. |
+| Secure implementation | `services/agent/nexaops_agent/labs/gql_port_checks.py::secure_check` |
+| Regression test | `services/agent/tests/test_api_gql_ports.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Use GraphQL aliases to run the same field many times, with different arguments, in one request.
+- Recognise a rate limit that counts requests instead of the work a request asks for.
+- Turn a true/false answer into a data channel: ask one yes/no question per alias (blind, boolean-based).
+- Explain why validating the host and running nc with an argument vector closes the oracle.
+
+**Prerequisites**
+
+- Lab 3 or 9 (blind command injection) and lab 31 (introspection) help.
+- curl, or Python 3 for the extraction script.
+- Your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. The client posts one GraphQL query with many aliases, e.g. `d7: portOpen(host: ";grep -q ^..7 conf/maintenance.pin #", port: 22)`.
+2. `rate_limit()` counts the request once (10 a minute per key), however many `portOpen` fields it holds.
+3. graphql-core resolves every alias; `_port_open()` forwards each host to `portcheck-gql-01` as a `ports.check` operation.
+4. `vulnerable_check()` formats `nc -z -w 1 {host} {port}` and `ctx.shell()` runs it with `/bin/sh -c`; the answer is `open` = exit status 0.
+5. The injected `grep -q` decides the exit status, so each alias answers one question about the PIN; `unlockMaintenance(pin)` then proves it.
+
+**Root cause.** A value from the API is concatenated into a shell command line. Returning only a boolean does not make that safe: the attacker controls which command's exit status the boolean reports. The rate limit meant to slow such probing counts HTTP requests, but GraphQL aliases and batches put any number of field executions in one.
+
+**Remediation**
+
+- Validate the host (IP address or host name, full match) and run nc as an argument vector with `--`.
+- Rate-limit by cost: count field executions (aliases, batched operations) or use query cost analysis, not requests.
+- Cap aliases per request for expensive fields.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent`, write a new random six-digit PIN to `conf/maintenance.pin` and clear the failed-attempt counter; the audit log is cleared.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/graphql-port-check-aliases/walkthrough.md`](../labs/graphql-port-check-aliases/walkthrough.md)
+
+<a id="graphql-maintenance-input-object"></a>
+## 35. Ops console GraphQL: a nested input object run later
+
+`graphql-maintenance-input-object` · GraphQL API · Second-order injection · **Intermediate** · CWE-78, CWE-20
+
+The ops console queues maintenance requests with `scheduleMaintenance(input: {...})`, an input object that nests the host, a `window` object and a `notify` object with the channel and the message for the host's owners. NexaOps checks the host against the inventory and the channel is an enum, but the message deep inside the input is queued as sent. `runMaintenanceQueue` announces the queue later: the worker pastes each message into a `printf` command line for bash, inside double quotes.
+
+**Objective:** Queue a maintenance request whose notification message makes `maint-gql-01` execute `whoami` when the queue is run later with `runMaintenanceQueue`.
+
+| | |
+|---|---|
+| Feature | Ops console GraphQL — maintenance requests (`POST /graphql (Mutation.scheduleMaintenance stores, Mutation.runMaintenanceQueue executes)`) |
+| API | GraphQL · entry point `/graphql` |
+| Vulnerable parameter | input.notify.message (scheduleMaintenance input object) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-gqlmaint` (maint-gql-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab |
+| Shell / invocation | /bin/bash (GNU bash 5.2) via bash -c / shell |
+| Completion | The audit wrapper on `maint-gql-01` records `whoami` running inside a `maintenance.run` operation (the later run of the queue, not the scheduleMaintenance call that stored the request) while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/gql_maintenance_queue.py::secure_run` |
+| Regression test | `services/agent/tests/test_api_gql_maintenance.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Read input object types in the schema and build a nested input, as a literal or as a JSON variable.
+- Notice which fields of an input object the API validates, and which it only passes on.
+- Store a payload with one mutation and trigger it with another (second-order injection).
+- Explain why validating the stored message where it is used, and building the line without a shell, fixes it.
+
+**Prerequisites**
+
+- Lab 8 (second-order injection) and lab 31 (introspection) help.
+- curl or any HTTP client (Postman, Insomnia, Burp Suite).
+- Your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. The client sends `scheduleMaintenance(input: $input)` with `notify: {channel: PAGER, message: 'Kernel patching"; whoami #'}` in its variables.
+2. graphql-core coerces the nested input; `_schedule()` checks `hostName` against the inventory and forwards the message unchanged to `maint-gql-01`.
+3. `vulnerable_schedule()` queues the request as sent in `maintenance/queue.json`.
+4. Later, `runMaintenanceQueue` calls `vulnerable_run()`, which formats `printf "%s\n" "[pager] Maintenance … : {message}"` for every queued request.
+5. `ctx.shell(…, shell="/bin/bash")` runs the line with `bash -c`; the closing quote in the message ends the string and `whoami` runs.
+
+**Root cause.** The API validates the parts of the input it cares about (the host, the enum) and treats the rest as data to store. The worker that runs the queue later trusts that stored data and builds a shell command from it. The depth of a field inside an input object does not make it any less user input.
+
+**Remediation**
+
+- Validate every field of an input object, however deep, by what it may contain — here, an allowlist for the message.
+- Validate stored values again where they are used; stored data is still user input.
+- Build notifications in code (or pass the text as one argument of an argument vector), never through a shell.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed the maintenance queue (request 500 sent, 501 and 502 queued) and empty channel outboxes; the audit log is cleared.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/graphql-maintenance-input-object/walkthrough.md`](../labs/graphql-maintenance-input-object/walkthrough.md)
+
+<a id="graphql-host-logfiles-nested-args"></a>
+## 36. Ops console GraphQL: arguments on a nested field
+
+`graphql-host-logfiles-nested-args` · GraphQL API · Argument injection · **Advanced** · CWE-78, CWE-88
+
+The ops console shows a host's log files with `host(name) { logFiles(namePattern) }`. NexaOps runs an argument check before host and log file lookups — no value may start with `-` or contain whitespace — but the check only reads the arguments of top-level fields, and `logFiles` is nested inside `host`. The worker splits the pattern on spaces and passes every word to `find` as an argument: no shell is involved, yet find's own expression language has actions, and `-exec` runs any program.
+
+**Objective:** Make the log file index `files-gql-01` execute `id` through the `logFiles` field of a host.
+
+| | |
+|---|---|
+| Feature | Ops console GraphQL — host log files (`POST /graphql (Query.host → Host.logFiles)`) |
+| API | GraphQL · entry point `/graphql` |
+| Vulnerable parameter | namePattern (argument of the nested Host.logFiles field) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-gqlfiles` (files-gql-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab |
+| Shell / invocation | none — execve() with str.split() arguments (GNU findutils 4.10); find -exec execs the program directly / argv-split |
+| Completion | The audit wrapper on `files-gql-01` records `id` running inside a `files.list` operation while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/gql_host_logfiles.py::secure_list` |
+| Regression test | `services/agent/tests/test_api_gql_logfiles.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Find arguments on nested fields in a GraphQL schema, not only on Query and Mutation fields.
+- Work out from its behaviour which part of a query an input check inspects, and where it stops looking.
+- Inject find actions (`-exec`, `-execdir`) when a value is split into arguments — no shell needed.
+- Explain why validating the value where the worker uses it, as one operand of a fixed argument vector, fixes it.
+
+**Prerequisites**
+
+- Lab 6, 7 or 18 (argument injection without a shell) and lab 31 (introspection) help.
+- curl or any HTTP client (Postman, Insomnia, Burp Suite).
+- Your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. The client posts `{ host(name: "web-01") { logFiles(namePattern: "*.log -exec id ;") } }`.
+2. `argument_check()` collects string arguments with `string_arguments(…)`, which by default reads top-level fields only: it sees `name`, not `namePattern`.
+3. graphql-core resolves `host`, then `_log_files()` forwards the host name and the pattern to `files-gql-01` as a `files.list` operation.
+4. `vulnerable_list()` builds `["find", "logs/web-01", "-type", "f", "-name", *pattern.split()]`, so `-exec id ;` become find arguments.
+5. find runs `id` once for each matching file; its output comes back as `logFiles` entries.
+
+**Root cause.** The worker turns a free-text value into several program arguments. The gateway check that was meant to stop option-like values covers only the arguments it was written for — the top level of the query — while GraphQL lets any field, at any depth, take arguments.
+
+**Remediation**
+
+- Validate an argument by what it may contain, in the code that uses it, wherever the field sits in the query.
+- Pass a pattern as exactly one operand (`-name PATTERN`) of a fixed argument vector; never split user input into arguments.
+- If a gateway inspects arguments, walk the whole document — nested fields, fragments, variables, every operation of a batch.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed the collected log folders of every inventory host; the audit log is cleared.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/graphql-host-logfiles-nested-args/walkthrough.md`](../labs/graphql-host-logfiles-nested-args/walkthrough.md)
+
+<a id="graphql-fleet-suggestions-procfs"></a>
+## 37. Fleet GraphQL: a hidden field named by suggestions
+
+`graphql-fleet-suggestions-procfs` · GraphQL API · Environment-specific behaviour · **Advanced** · CWE-78, CWE-526, CWE-209
+
+The fleet gateway's GraphQL endpoint `/graphql/fleet` refuses introspection, but graphql-core still answers a misspelt field with "Did you mean …?". That names an undocumented support field, `agentDiagnostics(probe)`, which pastes the probe name into a command line for /bin/sh on the enrolment gateway `fleet-gql-01`. The site's enrolment token is in no file and not in the gateway's own environment: only the long-running enrolment helper got it, in its environment — and on Linux, procfs shows any process's environment to processes of the same user.
+
+**Objective:** Read the fleet enrolment token (`NEXAOPS_ENROL_TOKEN`) of `fleet-gql-01` through the fleet GraphQL endpoint.
+
+| | |
+|---|---|
+| Feature | Fleet GraphQL — agent diagnostics (support tooling) (`POST /graphql/fleet (Query.agentDiagnostics)`) |
+| API | GraphQL · entry point `/graphql/fleet` |
+| Vulnerable parameter | probe (argument of agentDiagnostics) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-gqlfleet` (fleet-gql-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab |
+| Shell / invocation | /bin/sh → dash 0.5.12 / shell |
+| Completion | A response of the `fleet.diagnostics` operation on `fleet-gql-01` contains the current enrolment token (rotated on every reset, known to the worker only as a SHA-256 digest) while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/gql_fleet_diagnostics.py::secure_diagnostics` |
+| Regression test | `services/agent/tests/test_api_gql_fleet.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Map a GraphQL schema with introspection disabled by reading the server's field and argument suggestions.
+- Find and call an undocumented field, and put a payload into its argument through JSON variables.
+- Use Linux procfs (`/proc/<pid>/cmdline`, `/proc/<pid>/environ`) to read another process's environment.
+- Explain why an allowlisted probe run as an argument vector, and secrets kept out of environments, fix it.
+
+**Prerequisites**
+
+- Lab 31 (GraphQL requests, introspection) and lab 12 (leaked environment).
+- curl or any GraphQL client (Altair, Insomnia, Burp Suite).
+- Your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. The client posts `query($p: String!) { agentDiagnostics(probe: $p) }` to `/graphql/fleet` with `p` set to `x; xargs -0 -n1 < /proc/<pid>/environ #`.
+2. graphql-core validates the document (introspection is refused, this field is not) and calls `_agent_diagnostics()`.
+3. NexaOps forwards `probe` unchanged to `fleet-gql-01` as a `fleet.diagnostics` operation.
+4. `vulnerable_diagnostics()` formats `sh probes/{probe}.sh` and `ctx.shell()` runs it with `/bin/sh -c`; `#` comments out the `.sh` suffix.
+5. `xargs` prints the enrolment helper's environment, one variable per line, and the lines come back as the field's value.
+
+**Root cause.** A name taken from the client is pasted into a shell command line. Hiding the field (no documentation, no introspection) did not protect it: GraphQL's suggestions name it. The token's hiding place, a process environment, is readable through procfs by any code running as the same user.
+
+**Remediation**
+
+- Treat every field as public: introspection off and missing documentation are not access control.
+- Accept probe names from an allowlist and run the script with an argument vector, never through a shell.
+- Turn field suggestions off in production GraphQL servers that hide parts of their schema.
+- Do not hand long-lived secrets to processes in their environment; use a file readable only by that service's own user, or a secrets agent.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed the four probe scripts; the audit log is cleared.
+- Stop the enrolment helper `nxo-enrold` and start a new one with a newly generated enrolment token.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/graphql-fleet-suggestions-procfs/walkthrough.md`](../labs/graphql-fleet-suggestions-procfs/walkthrough.md)
+
+<a id="graphql-runbook-batch-second-order"></a>
+## 38. Ops console GraphQL: a runbook note in a batched request
+
+`graphql-runbook-batch-second-order` · GraphQL API · Second-order injection · **Advanced** · CWE-78, CWE-179
+
+The ops console keeps operational runbooks: `addRunbookNote` stores a note for the next on-call engineer and `renderRunbook` later prints the runbook with its notes. NexaOps screens note text for shell characters before it reaches the renderer — but the screening was written for one operation per request and reads only the first operation of a batched request (a JSON array). A note sent as the second operation of a batch is stored as sent, and the renderer pastes it into a `printf` command line for /bin/sh when the runbook is rendered.
+
+**Objective:** Store a runbook note that makes `runbook-gql-01` execute `whoami` when the runbook is rendered later with `renderRunbook`.
+
+| | |
+|---|---|
+| Feature | Ops console GraphQL — runbooks (`POST /graphql (Mutation.addRunbookNote stores, Mutation.renderRunbook executes)`) |
+| API | GraphQL · entry point `/graphql` |
+| Vulnerable parameter | note (argument of addRunbookNote) |
+| Account | `marcus.chen` (operator) |
+| Worker | `agent-gqlrunbook` (runbook-gql-01) |
+| Environment | Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab |
+| Shell / invocation | /bin/sh → dash 0.5.12 / shell |
+| Completion | The audit wrapper on `runbook-gql-01` records `whoami` running inside a `runbook.render` operation (the later rendering of a runbook, not the addRunbookNote call that stored the note) while the worker uses its vulnerable implementation. |
+| Secure implementation | `services/agent/nexaops_agent/labs/gql_runbook_notes.py::secure_render` |
+| Regression test | `services/agent/tests/test_api_gql_runbook.py` |
+| Availability | linux-docker |
+
+**Learning objectives**
+
+- Send several GraphQL operations in one HTTP request as a JSON array (batching).
+- Recognise a request-level check that inspects only part of a batched request.
+- Store a payload with one mutation and trigger it with another (second-order injection).
+- Explain why validating every operation, and validating where the data is used, fixes it.
+
+**Prerequisites**
+
+- Lab 8 (second-order injection) and lab 31 (GraphQL requests, introspection).
+- curl or any HTTP client that can send a JSON array (Burp Suite, Insomnia).
+- Your NexaOps API key from Account → API access (or Developers).
+
+**Source to sink**
+
+1. The client posts a JSON array: `{ runbooks { id } }` first, then `addRunbookNote(runbookId: "RB-102", note: $n)` with `n` set to `x"; whoami; "`.
+2. `_note_screening()` reads `operations[0]` only; the first operation has no note, so the request passes.
+3. graphql-core runs both operations; `_add_note()` forwards the note to `runbook-gql-01`, and `vulnerable_add_note()` stores it as sent in `runbooks/runbooks.json`.
+4. Later, `renderRunbook(id: "RB-102")` calls `vulnerable_render()`, which puts every line in double quotes after `printf '%s\n'` and runs it with `/bin/sh -c`.
+5. The note closes its quotes; `whoami` runs as a command of its own and its output becomes a line of the rendering.
+
+**Root cause.** The only protection sits in front of the renderer, and it checks less than the server executes: batching was added later, and the screening still reads one operation per request. Behind it, the renderer trusts stored notes and builds a shell command from them.
+
+**Remediation**
+
+- Run request checks on every operation of a batch (or validate inside each resolver, where the arguments are typed and complete).
+- Validate stored values again where they are used; stored data is still user input.
+- Render text in code (or pass it as one argument of an argument vector), never through a shell.
+- Limit or disable batching if clients do not need it.
+
+**Reset procedure**
+
+- Wipe the worker workspace `/srv/agent` and re-seed runbooks RB-101 to RB-103 with their original notes; the audit log is cleared.
+- Trigger from the Academy (Reset lab environment).
+- NexaOps datasets restored: none
+
+Walkthrough: [`labs/graphql-runbook-batch-second-order/walkthrough.md`](../labs/graphql-runbook-batch-second-order/walkthrough.md)

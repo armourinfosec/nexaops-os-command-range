@@ -1,0 +1,88 @@
+id: graphql-maintenance-input-object
+number: 35
+title: "Ops console GraphQL: a nested input object run later"
+category: graphql-api
+api: graphql
+technique: second-order
+techniques: [graphql-mutations, input-objects, variables, second-order, stored-input, visible-output]
+difficulty: intermediate
+summary: >-
+  The ops console queues maintenance requests with `scheduleMaintenance(input: {...})`, an input object that
+  nests the host, a `window` object and a `notify` object with the channel and the message for the host's
+  owners. NexaOps checks the host against the inventory and the channel is an enum, but the message deep inside
+  the input is queued as sent. `runMaintenanceQueue` announces the queue later: the worker pastes each message
+  into a `printf` command line for bash, inside double quotes.
+objective: >-
+  Queue a maintenance request whose notification message makes `maint-gql-01` execute `whoami` when the queue
+  is run later with `runMaintenanceQueue`.
+application:
+  feature: Ops console GraphQL — maintenance requests
+  entry_point: /graphql
+  route: "/graphql (Mutation.scheduleMaintenance stores, Mutation.runMaintenanceQueue executes)"
+  method: POST
+  vulnerable_parameter: input.notify.message (scheduleMaintenance input object)
+  other_parameters: ["input.hostName", "input.window.start", "input.window.minutes", "input.notify.channel (enum)",
+                     "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-gqlmaint
+  agent_hostname: maint-gql-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/bash (GNU bash 5.2) via bash -c"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-20]
+learning_objectives:
+  - "Read input object types in the schema and build a nested input, as a literal or as a JSON variable."
+  - "Notice which fields of an input object the API validates, and which it only passes on."
+  - "Store a payload with one mutation and trigger it with another (second-order injection)."
+  - "Explain why validating the stored message where it is used, and building the line without a shell, fixes it."
+prerequisites:
+  - "Lab 8 (second-order injection) and lab 31 (introspection) help."
+  - "curl or any HTTP client (Postman, Insomnia, Burp Suite)."
+  - "Your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `maint-gql-01` records `whoami` running inside a `maintenance.run` operation (the later
+    run of the queue, not the scheduleMaintenance call that stored the request) while the worker uses its
+    vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed the maintenance queue (request 500 sent, 501 and 502 queued) and empty channel outboxes; the audit log is cleared."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/gql_maintenance_queue.py::secure_run
+  summary: >-
+    The worker accepts a message only from an allowlist of plain characters (letters, digits, spaces and
+    `. , : / ( ) # @ + _ -`), both when a request is queued and again when the queue runs — a stored request
+    that fails the check is held, not announced — and writes the announcement in Python, so no shell ever
+    parses the message.
+code:
+  module: gql_maintenance_queue
+  vulnerable: vulnerable_run
+  secure: secure_run
+source_to_sink:
+  - "The client sends `scheduleMaintenance(input: $input)` with `notify: {channel: PAGER, message: 'Kernel patching\"; whoami #'}` in its variables."
+  - "graphql-core coerces the nested input; `_schedule()` checks `hostName` against the inventory and forwards the message unchanged to `maint-gql-01`."
+  - "`vulnerable_schedule()` queues the request as sent in `maintenance/queue.json`."
+  - "Later, `runMaintenanceQueue` calls `vulnerable_run()`, which formats `printf \"%s\\n\" \"[pager] Maintenance … : {message}\"` for every queued request."
+  - "`ctx.shell(…, shell=\"/bin/bash\")` runs the line with `bash -c`; the closing quote in the message ends the string and `whoami` runs."
+root_cause: >-
+  The API validates the parts of the input it cares about (the host, the enum) and treats the rest as data to
+  store. The worker that runs the queue later trusts that stored data and builds a shell command from it. The
+  depth of a field inside an input object does not make it any less user input.
+remediation:
+  - "Validate every field of an input object, however deep, by what it may contain — here, an allowlist for the message."
+  - "Validate stored values again where they are used; stored data is still user input."
+  - "Build notifications in code (or pass the text as one argument of an argument vector), never through a shell."
+hints:
+  - "Look at `MaintenanceRequestInput` in the schema. Which of its fields does NexaOps refuse when you get them wrong?"
+  - "Nothing happens when a request is queued. Run `runMaintenanceQueue` and read `notification` in the deliveries."
+  - "The message ends up inside double quotes on a bash command line: close the quote, run a command, open a new one."
+regression_test: services/agent/tests/test_api_gql_maintenance.py
+availability:
+  requires: linux-docker

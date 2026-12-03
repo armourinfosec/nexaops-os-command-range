@@ -1,0 +1,86 @@
+id: graphql-port-check-aliases
+number: 34
+title: "Ops console GraphQL: many port checks in one request"
+category: graphql-api
+api: graphql
+technique: blind
+techniques: [graphql-aliases, rate-limit-bypass, boolean-oracle, blind-injection, data-extraction]
+difficulty: intermediate
+summary: >-
+  The ops console GraphQL answers `portOpen(host, port)` with true or false: the worker pastes the host into an
+  `nc -z` command line for /bin/sh and reports only whether the command succeeded. That one bit is enough to
+  read a file the API never shows — the six-digit maintenance PIN — one yes/no question at a time. Port checks
+  are rate limited to 10 requests a minute per API key, but the limit counts HTTP requests, not checks: GraphQL
+  aliases put dozens of `portOpen` questions into a single request.
+objective: >-
+  Recover the maintenance PIN of `portcheck-gql-01` from `portOpen` answers and open a maintenance session with
+  `unlockMaintenance(pin)`.
+application:
+  feature: Ops console GraphQL — port checks and the maintenance switch
+  entry_point: /graphql
+  route: "/graphql (Query.portOpen, Mutation.unlockMaintenance)"
+  method: POST
+  vulnerable_parameter: host (portOpen argument)
+  other_parameters: ["port (Int!)", "pin (unlockMaintenance)", "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-gqlports
+  agent_hostname: portcheck-gql-01
+  environment: "Linux container — Debian 13 (python:3.12-slim) with OpenBSD netcat, dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-799]
+learning_objectives:
+  - "Use GraphQL aliases to run the same field many times, with different arguments, in one request."
+  - "Recognise a rate limit that counts requests instead of the work a request asks for."
+  - "Turn a true/false answer into a data channel: ask one yes/no question per alias (blind, boolean-based)."
+  - "Explain why validating the host and running nc with an argument vector closes the oracle."
+prerequisites:
+  - "Lab 3 or 9 (blind command injection) and lab 31 (introspection) help."
+  - "curl, or Python 3 for the extraction script."
+  - "Your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: returned-value
+  condition: >-
+    `unlockMaintenance` is called with the correct maintenance PIN of `portcheck-gql-01` — a value rotated on
+    every reset and never returned by NexaOps — while the worker uses its vulnerable implementation. Five wrong
+    PINs lock the switch until the next reset, in both modes, so guessing does not work.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent`, write a new random six-digit PIN to `conf/maintenance.pin` and clear the failed-attempt counter; the audit log is cleared."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/gql_port_checks.py::secure_check
+  summary: >-
+    Accepts the host only if it is an IP address or an RFC 1123 host name and runs
+    `["nc", "-z", "-w", "1", "--", host, port]` as an argument vector, so the answer is about the port and
+    nothing else. The rate limit stays, but there is no question left to ask.
+code:
+  module: gql_port_checks
+  vulnerable: vulnerable_check
+  secure: secure_check
+source_to_sink:
+  - "The client posts one GraphQL query with many aliases, e.g. `d7: portOpen(host: \";grep -q ^..7 conf/maintenance.pin #\", port: 22)`."
+  - "`rate_limit()` counts the request once (10 a minute per key), however many `portOpen` fields it holds."
+  - "graphql-core resolves every alias; `_port_open()` forwards each host to `portcheck-gql-01` as a `ports.check` operation."
+  - "`vulnerable_check()` formats `nc -z -w 1 {host} {port}` and `ctx.shell()` runs it with `/bin/sh -c`; the answer is `open` = exit status 0."
+  - "The injected `grep -q` decides the exit status, so each alias answers one question about the PIN; `unlockMaintenance(pin)` then proves it."
+root_cause: >-
+  A value from the API is concatenated into a shell command line. Returning only a boolean does not make that
+  safe: the attacker controls which command's exit status the boolean reports. The rate limit meant to slow
+  such probing counts HTTP requests, but GraphQL aliases and batches put any number of field executions in one.
+remediation:
+  - "Validate the host (IP address or host name, full match) and run nc as an argument vector with `--`."
+  - "Rate-limit by cost: count field executions (aliases, batched operations) or use query cost analysis, not requests."
+  - "Cap aliases per request for expensive fields."
+hints:
+  - "`portOpen` only says true or false. What decides that answer: the port, or the exit status of the command line?"
+  - "Try `host: \";true #\"` and `host: \";false #\"`. Then ask a question about `conf/maintenance.pin` with `grep -q`."
+  - "The rate limit counts requests. Put `d0: portOpen(...) d1: portOpen(...) …` — one alias per digit — in one query."
+regression_test: services/agent/tests/test_api_gql_ports.py
+availability:
+  requires: linux-docker

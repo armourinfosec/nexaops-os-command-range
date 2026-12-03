@@ -1,0 +1,83 @@
+id: graphql-archive-scalar-variables
+number: 33
+title: "Ops console GraphQL: a custom scalar trusted in variables"
+category: graphql-api
+api: graphql
+technique: file-based
+techniques: [graphql-custom-scalar, graphql-variables, file-name, double-quote-breakout, command-substitution]
+difficulty: intermediate
+summary: >-
+  The ops console GraphQL backend shows compressed daily log archives with `archiveInfo(name: ArchiveName!)`.
+  `ArchiveName` is a custom scalar that only lets plain `*.gz` file names through, so the archive node trusts the
+  name and pastes it between double quotes into `gzip -l` for /bin/sh. But the scalar checks a name only when it
+  is written into the query document: a name sent as a JSON variable goes through a different code path that
+  only checks it is a string.
+objective: >-
+  Make the archive node `archive-gql-01` execute `id` through `archiveInfo`, getting past the `ArchiveName`
+  scalar.
+application:
+  feature: Ops console GraphQL — log archives
+  entry_point: /graphql
+  route: /graphql (Query.archiveInfo)
+  method: POST
+  vulnerable_parameter: name (archiveInfo argument, ArchiveName scalar, sent as a variable)
+  other_parameters: [logArchives, "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-gqlarchive
+  agent_hostname: archive-gql-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-20]
+learning_objectives:
+  - "Read a custom scalar in the schema and find where it is used."
+  - "Explain the two ways a scalar gets its value: a literal in the document (parse_literal) and a JSON variable (parse_value)."
+  - "Send the same value both ways and see which one is checked."
+  - "Break out of a double-quoted file name in a gzip command line and run a second command."
+  - "Explain why the node must validate the name itself, against the archives it really has."
+prerequisites:
+  - "Lab 5 (file names reaching a shell) and lab 31 (GraphQL requests with your API key)."
+  - "curl or any GraphQL client that sends variables."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `archive-gql-01` records `id` running inside an `archives.info` operation while the
+    worker uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed it (21 daily log archives); the audit log is cleared."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/gql_archive_scalar.py::secure_info
+  summary: >-
+    The node accepts only the name of an archive that exists in its archive folder and reads the sizes from the
+    gzip trailer in Python, so no program and no shell is involved.
+code:
+  module: gql_archive_scalar
+  vulnerable: vulnerable_info
+  secure: secure_info
+source_to_sink:
+  - "The client POSTs `query($n: ArchiveName!) { archiveInfo(name: $n) { listing } }` with `{\"n\": \"x$(id).gz\"}`."
+  - "graphql-core validates the document: there is no literal to check, only a variable of the right type."
+  - "Variable coercion calls `ArchiveName.parse_value()`, which only checks that the JSON value is a string."
+  - "`_archive_info()` forwards `name` unchanged to `archive-gql-01` as an `archives.info` operation."
+  - "`vulnerable_info()` formats `gzip -l \"archives/{name}\"` and `ctx.shell()` runs it with `/bin/sh -c`; `$(id)` runs inside the double quotes."
+root_cause: >-
+  The security check lives in only one of the scalar's two parsers, and the node behind it trusts that check
+  instead of validating the value where it is used, in a shell command line.
+remediation:
+  - "Validate in both `parse_literal` and `parse_value` (and `serialize`) of a custom scalar — one function used by all three."
+  - "Validate again where the value is used: here, the name must be one of the archives on disk."
+  - "Read archive metadata with a library, or run gzip with an argument list, never through a shell."
+hints:
+  - "Look at the `ArchiveName` scalar and at what `archiveInfo` says about a name like `x\\\"y.gz`."
+  - "GraphQL arguments can be written into the query or sent as `variables`. Are both checked the same way?"
+  - "Send `query($n: ArchiveName!) { archiveInfo(name: $n) { listing } }` with `{\"n\": \"x$(id).gz\"}`."
+regression_test: services/agent/tests/test_api_gql_archive.py
+availability:
+  requires: linux-docker

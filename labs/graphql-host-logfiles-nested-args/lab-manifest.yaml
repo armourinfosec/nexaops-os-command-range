@@ -1,0 +1,84 @@
+id: graphql-host-logfiles-nested-args
+number: 36
+title: "Ops console GraphQL: arguments on a nested field"
+category: graphql-api
+api: graphql
+technique: argument-injection
+techniques: [graphql-nested-fields, field-arguments, input-check-bypass, find-exec, argument-vector]
+difficulty: advanced
+summary: >-
+  The ops console shows a host's log files with `host(name) { logFiles(namePattern) }`. NexaOps runs an
+  argument check before host and log file lookups — no value may start with `-` or contain whitespace — but the
+  check only reads the arguments of top-level fields, and `logFiles` is nested inside `host`. The worker splits
+  the pattern on spaces and passes every word to `find` as an argument: no shell is involved, yet find's own
+  expression language has actions, and `-exec` runs any program.
+objective: >-
+  Make the log file index `files-gql-01` execute `id` through the `logFiles` field of a host.
+application:
+  feature: Ops console GraphQL — host log files
+  entry_point: /graphql
+  route: "/graphql (Query.host → Host.logFiles)"
+  method: POST
+  vulnerable_parameter: namePattern (argument of the nested Host.logFiles field)
+  other_parameters: ["name (host argument, checked)", "Authorization: Bearer <API key>"]
+  account: operator
+execution:
+  agent: agent-gqlfiles
+  agent_hostname: files-gql-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "none — execve() with str.split() arguments (GNU findutils 4.10); find -exec execs the program directly"
+  invocation: argv-split
+cwe:
+  primary: CWE-78
+  related: [CWE-88]
+learning_objectives:
+  - "Find arguments on nested fields in a GraphQL schema, not only on Query and Mutation fields."
+  - "Work out from its behaviour which part of a query an input check inspects, and where it stops looking."
+  - "Inject find actions (`-exec`, `-execdir`) when a value is split into arguments — no shell needed."
+  - "Explain why validating the value where the worker uses it, as one operand of a fixed argument vector, fixes it."
+prerequisites:
+  - "Lab 6, 7 or 18 (argument injection without a shell) and lab 31 (introspection) help."
+  - "curl or any HTTP client (Postman, Insomnia, Burp Suite)."
+  - "Your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `files-gql-01` records `id` running inside a `files.list` operation while the worker
+    uses its vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed the collected log folders of every inventory host; the audit log is cleared."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/gql_host_logfiles.py::secure_list
+  summary: >-
+    Accepts the pattern only as one file name pattern of letters, digits and `. _ * ? [ ] -` that does not start
+    with `-`, and runs `["find", "logs/<host>", "-type", "f", "-name", pattern]` — the pattern is always the
+    operand of `-name`, never an expression of its own.
+code:
+  module: gql_host_logfiles
+  vulnerable: vulnerable_list
+  secure: secure_list
+source_to_sink:
+  - "The client posts `{ host(name: \"web-01\") { logFiles(namePattern: \"*.log -exec id ;\") } }`."
+  - "`argument_check()` collects string arguments with `string_arguments(…)`, which by default reads top-level fields only: it sees `name`, not `namePattern`."
+  - "graphql-core resolves `host`, then `_log_files()` forwards the host name and the pattern to `files-gql-01` as a `files.list` operation."
+  - "`vulnerable_list()` builds `[\"find\", \"logs/web-01\", \"-type\", \"f\", \"-name\", *pattern.split()]`, so `-exec id ;` become find arguments."
+  - "find runs `id` once for each matching file; its output comes back as `logFiles` entries."
+root_cause: >-
+  The worker turns a free-text value into several program arguments. The gateway check that was meant to stop
+  option-like values covers only the arguments it was written for — the top level of the query — while GraphQL
+  lets any field, at any depth, take arguments.
+remediation:
+  - "Validate an argument by what it may contain, in the code that uses it, wherever the field sits in the query."
+  - "Pass a pattern as exactly one operand (`-name PATTERN`) of a fixed argument vector; never split user input into arguments."
+  - "If a gateway inspects arguments, walk the whole document — nested fields, fragments, variables, every operation of a batch."
+hints:
+  - "`host(name: \"-x\")` is refused by an argument check. Does the same check look at the arguments of the fields inside `host`?"
+  - "`logFiles(namePattern: \"*.log\")` lists files the way `find -name` does. What if the pattern has spaces?"
+  - "find can run programs: `-exec PROGRAM ;`. Try `namePattern: \"*.log -exec id ;\"`."
+regression_test: services/agent/tests/test_api_gql_logfiles.py
+availability:
+  requires: linux-docker

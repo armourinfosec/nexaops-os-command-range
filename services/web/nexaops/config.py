@@ -42,6 +42,14 @@ AGENTS = {
     "soapbundle": "Monitoring agent service (bundles)",
     "soapwin": "Windows monitoring agent service",
     "soapscripts": "Monitoring agent service (check scripts)",
+    "gqldns": "Ops console resolver",
+    "gqlexport": "Ops console inventory export",
+    "gqlarchive": "Ops console archive service",
+    "gqlports": "Ops console port checker",
+    "gqlmaint": "Ops console maintenance queue",
+    "gqlfiles": "Ops console log file index",
+    "gqlfleet": "Fleet enrolment gateway",
+    "gqlrunbook": "Ops console runbook renderer",
 }
 
 _DEFAULT_OFF = {"win", "soapwin"}   # Windows container hosts only

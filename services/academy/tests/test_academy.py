@@ -139,8 +139,8 @@ def _csrf(client, path="/"):
 # ---------------------------------------------------------------------------
 def test_manifests_validate_and_are_complete():
     catalog = Catalog(_labs_dir())
-    assert len(catalog.labs) == 30
-    assert [lab.number for lab in catalog.labs] == list(range(1, 31))
+    assert len(catalog.labs) == 38
+    assert [lab.number for lab in catalog.labs] == list(range(1, 39))
     for lab in catalog.labs:
         for key in REQUIRED_KEYS:
             assert key in lab.data, (lab.id, key)
@@ -199,13 +199,13 @@ def test_catalog_renders_all_labs(env):
     app, _, _ = env
     client = app.test_client()
     html = client.get("/").get_data(as_text=True)
-    assert html.count(LAB_CARD) == 30
+    assert html.count(LAB_CARD) == 38
     assert "Intentionally vulnerable training environment" in html
     assert "Unavailable" in html  # Windows lab on a Linux host
     filtered = client.get("/?category=argument-injection").get_data(as_text=True)
     assert filtered.count(LAB_CARD) == 2
     advanced = client.get("/?difficulty=beginner").get_data(as_text=True)
-    assert advanced.count(LAB_CARD) == 8                 # labs 1, 2, REST API labs 14-16, SOAP API labs 23-25
+    assert advanced.count(LAB_CARD) == 10                # labs 1, 2, REST 14-16, SOAP 23-25, GraphQL 31-32
 
 
 def test_catalog_uses_shared_academy_layout(env):
@@ -221,7 +221,7 @@ def test_catalog_uses_shared_academy_layout(env):
     assert brand.index(BRAND_LOGO) < brand.index("brand-sep") < brand.index("OpsRange Academy<small>")
     assert "brand-mark" not in html and "favicon.svg" not in html
     assert '<nav class="top-links"' in html and 'class="active">Labs</a>' in html
-    assert '<div class="env">' in html and "NexaOps: online" in html and "Lab workers: 28/28 online" in html
+    assert '<div class="env">' in html and "NexaOps: online" in html and "Lab workers: 36/36 online" in html
     assert "Open NexaOps ↗" in html and '<main class="container">' in html and '<footer class="footer container">' in html
     # hero, filters and one flat grid in lab order (no per-category headings)
     assert '<section class="hero">' in html and 'class="ring"' in html and html.count('class="bar-line"') == 10 + 3   # 7 categories + 3 API categories, 3 difficulties
@@ -229,7 +229,7 @@ def test_catalog_uses_shared_academy_layout(env):
     assert 'id="f-difficulty"' in html and 'id="f-status"' in html and 'placeholder="Search labs, routes, CWE…"' in html
     assert '<div class="grid labs" id="lab-grid">' in html and "category-head" not in html
     numbers = re.findall(r'<span class="lab-num">LAB (\d\d)</span>', html)
-    assert numbers == [f"{n:02d}" for n in range(1, 31)]
+    assert numbers == [f"{n:02d}" for n in range(1, 39)]
     assert 'class="badge b-not_started">Not started' in html and 'class="badge b-unavailable">Unavailable' in html
     assert 'class="badge b-cwe">CWE-78' in html and 'class="badge b-beginner">Beginner' in html
 
@@ -367,7 +367,7 @@ def test_environment_and_docs_pages(env):
     assert "./nexaops down" in html and "agent-diag" in html
     assert client.get("/docs").status_code == 200
     assert client.get("/docs/../../etc/passwd").status_code == 404
-    assert client.get("/healthz").get_json()["labs"] == 30
+    assert client.get("/healthz").get_json()["labs"] == 38
 
 
 def test_code_extraction_and_missing_module(tmp_path):
@@ -672,7 +672,7 @@ def test_server_side_check_announces_a_solve_with_no_page_open(env):
     agent = FakeAgent()
     agents["agent-diag"] = agent
     feed = app.extensions["solve_feed"]
-    assert solve_module.check_once(app) == 28           # every deployed lab (the two Windows agents are not deployed)
+    assert solve_module.check_once(app) == 36           # every deployed lab (the two Windows agents are not deployed)
     assert feed.recent()[0] == []
     agent.solved = True
     solve_module.check_once(app)                          # no request to any academy page

@@ -1,0 +1,89 @@
+id: graphql-runbook-batch-second-order
+number: 38
+title: "Ops console GraphQL: a runbook note in a batched request"
+category: graphql-api
+api: graphql
+technique: second-order
+techniques: [graphql-batching, input-screening-bypass, second-order, stored-input, visible-output]
+difficulty: advanced
+summary: >-
+  The ops console keeps operational runbooks: `addRunbookNote` stores a note for the next on-call engineer and
+  `renderRunbook` later prints the runbook with its notes. NexaOps screens note text for shell characters
+  before it reaches the renderer — but the screening was written for one operation per request and reads only
+  the first operation of a batched request (a JSON array). A note sent as the second operation of a batch is
+  stored as sent, and the renderer pastes it into a `printf` command line for /bin/sh when the runbook is
+  rendered.
+objective: >-
+  Store a runbook note that makes `runbook-gql-01` execute `whoami` when the runbook is rendered later with
+  `renderRunbook`.
+application:
+  feature: Ops console GraphQL — runbooks
+  entry_point: /graphql
+  route: /graphql (Mutation.addRunbookNote stores, Mutation.renderRunbook executes)
+  method: POST
+  vulnerable_parameter: note (argument of addRunbookNote)
+  other_parameters: ["runbookId", "id (renderRunbook)", "Authorization: Bearer <API key>",
+                     "JSON array body (batched operations)"]
+  account: operator
+execution:
+  agent: agent-gqlrunbook
+  agent_hostname: runbook-gql-01
+  environment: "Linux container — Debian 13 (python:3.12-slim), dedicated worker for this lab"
+  operating_system: linux
+  shell: "/bin/sh → dash 0.5.12"
+  invocation: shell
+cwe:
+  primary: CWE-78
+  related: [CWE-179]
+learning_objectives:
+  - "Send several GraphQL operations in one HTTP request as a JSON array (batching)."
+  - "Recognise a request-level check that inspects only part of a batched request."
+  - "Store a payload with one mutation and trigger it with another (second-order injection)."
+  - "Explain why validating every operation, and validating where the data is used, fixes it."
+prerequisites:
+  - "Lab 8 (second-order injection) and lab 31 (GraphQL requests, introspection)."
+  - "curl or any HTTP client that can send a JSON array (Burp Suite, Insomnia)."
+  - "Your NexaOps API key from Account → API access (or Developers)."
+completion:
+  type: audit-command
+  condition: >-
+    The audit wrapper on `runbook-gql-01` records `whoami` running inside a `runbook.render` operation (the
+    later rendering of a runbook, not the addRunbookNote call that stored the note) while the worker uses its
+    vulnerable implementation.
+reset:
+  procedure:
+    - "Wipe the worker workspace `/srv/agent` and re-seed runbooks RB-101 to RB-103 with their original notes; the audit log is cleared."
+    - "Trigger from the Academy (Reset lab environment)."
+  web_datasets: []
+secure_implementation:
+  reference: services/agent/nexaops_agent/labs/gql_runbook_notes.py::secure_render
+  summary: >-
+    The renderer accepts a note only from an allowlist of plain characters (letters, digits, spaces and
+    `. , : / ( ) # @ + _ % = -`) when it is stored, and renders runbooks in Python, so a stored note never
+    reaches a shell — whichever operation of a request carried it.
+code:
+  module: gql_runbook_notes
+  vulnerable: vulnerable_render
+  secure: secure_render
+source_to_sink:
+  - "The client posts a JSON array: `{ runbooks { id } }` first, then `addRunbookNote(runbookId: \"RB-102\", note: $n)` with `n` set to `x\"; whoami; \"`."
+  - "`_note_screening()` reads `operations[0]` only; the first operation has no note, so the request passes."
+  - "graphql-core runs both operations; `_add_note()` forwards the note to `runbook-gql-01`, and `vulnerable_add_note()` stores it as sent in `runbooks/runbooks.json`."
+  - "Later, `renderRunbook(id: \"RB-102\")` calls `vulnerable_render()`, which puts every line in double quotes after `printf '%s\\n'` and runs it with `/bin/sh -c`."
+  - "The note closes its quotes; `whoami` runs as a command of its own and its output becomes a line of the rendering."
+root_cause: >-
+  The only protection sits in front of the renderer, and it checks less than the server executes: batching
+  was added later, and the screening still reads one operation per request. Behind it, the renderer trusts
+  stored notes and builds a shell command from them.
+remediation:
+  - "Run request checks on every operation of a batch (or validate inside each resolver, where the arguments are typed and complete)."
+  - "Validate stored values again where they are used; stored data is still user input."
+  - "Render text in code (or pass it as one argument of an argument vector), never through a shell."
+  - "Limit or disable batching if clients do not need it."
+hints:
+  - "A note with `;` is refused before anything is stored. What does the error say, and what exactly does the server look at?"
+  - "The endpoint accepts a JSON array of operations. Put a harmless query first and the note second."
+  - "Nothing happens when the note is stored. Render that runbook with `renderRunbook` and read `lines`."
+regression_test: services/agent/tests/test_api_gql_runbook.py
+availability:
+  requires: linux-docker

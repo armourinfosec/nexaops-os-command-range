@@ -61,6 +61,14 @@ x-agent-urls: &agent-urls
   AGENT_SOAPBUNDLE_URL: http://agent-soapbundle:8700
   AGENT_SOAPWIN_URL: ${AGENT_SOAPWIN_URL:-}
   AGENT_SOAPSCRIPTS_URL: http://agent-soapscripts:8700
+  AGENT_GQLDNS_URL: http://agent-gqldns:8700
+  AGENT_GQLEXPORT_URL: http://agent-gqlexport:8700
+  AGENT_GQLARCHIVE_URL: http://agent-gqlarchive:8700
+  AGENT_GQLPORTS_URL: http://agent-gqlports:8700
+  AGENT_GQLMAINT_URL: http://agent-gqlmaint:8700
+  AGENT_GQLFILES_URL: http://agent-gqlfiles:8700
+  AGENT_GQLFLEET_URL: http://agent-gqlfleet:8700
+  AGENT_GQLRUNBOOK_URL: http://agent-gqlrunbook:8700
 
 # One isolated execution environment per lab.
 x-agent: &agent
@@ -375,6 +383,49 @@ services:
     hostname: scripts-agent-01
     environment: { <<: *tokens, LAB_MODULE: soap_check_scripts, AGENT_NAME: scripts-agent-01 }
 
+  agent-gqldns:      # lab 31 graphql-dns-introspection        (ops console GraphQL, dash)
+    <<: *agent
+    hostname: dns-gql-01
+    environment: { <<: *tokens, LAB_MODULE: gql_dns_lookup, AGENT_NAME: dns-gql-01 }
+
+  agent-gqlexport:   # lab 32 graphql-inventory-export-mutation (BusyBox ash)
+    <<: *agent
+    build: { context: ., dockerfile: services/agent/Dockerfile.alpine, network: "${BUILD_NETWORK:-host}" }
+    image: nexaops-osci-lab/agent-alpine:1.0
+    pull_policy: missing
+    hostname: export-gql-01
+    environment: { <<: *tokens, LAB_MODULE: gql_inventory_export, AGENT_NAME: export-gql-01 }
+
+  agent-gqlarchive:  # lab 33 graphql-archive-scalar-variables (dash)
+    <<: *agent
+    hostname: archive-gql-01
+    environment: { <<: *tokens, LAB_MODULE: gql_archive_scalar, AGENT_NAME: archive-gql-01 }
+
+  agent-gqlports:    # lab 34 graphql-port-check-aliases       (dash)
+    <<: *agent
+    hostname: portcheck-gql-01
+    environment: { <<: *tokens, LAB_MODULE: gql_port_checks, AGENT_NAME: portcheck-gql-01 }
+
+  agent-gqlmaint:    # lab 35 graphql-maintenance-input-object (bash -c)
+    <<: *agent
+    hostname: maint-gql-01
+    environment: { <<: *tokens, LAB_MODULE: gql_maintenance_queue, AGENT_NAME: maint-gql-01 }
+
+  agent-gqlfiles:    # lab 36 graphql-host-logfiles-nested-args (argv: find)
+    <<: *agent
+    hostname: files-gql-01
+    environment: { <<: *tokens, LAB_MODULE: gql_host_logfiles, AGENT_NAME: files-gql-01 }
+
+  agent-gqlfleet:    # lab 37 graphql-fleet-suggestions-procfs  (dash, Linux procfs)
+    <<: *agent
+    hostname: fleet-gql-01
+    environment: { <<: *tokens, LAB_MODULE: gql_fleet_diagnostics, AGENT_NAME: fleet-gql-01 }
+
+  agent-gqlrunbook:  # lab 38 graphql-runbook-batch-second-order (dash)
+    <<: *agent
+    hostname: runbook-gql-01
+    environment: { <<: *tokens, LAB_MODULE: gql_runbook_notes, AGENT_NAME: runbook-gql-01 }
+
   # ------------------------------------------------------------------ tests (profile "test")
   agent-tests:
     <<: *agent
@@ -384,10 +435,12 @@ services:
     pids_limit: 128
     mem_limit: 384m
     memswap_limit: 384m
-    # Every test except the BusyBox edge probe's, which runs in the Alpine image below.
-    command: ["python", "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", "/opt/nexaops/tests",
+    # Every test except the BusyBox labs' (edge probe and the API labs on BusyBox), which run in the Alpine image below.
+    # A passed test's tmp_path is removed when it ends (failed ones are kept): /tmp is a 16 MB tmpfs.
+    command: ["python", "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", "-o", "tmp_path_retention_policy=failed",
+              "/opt/nexaops/tests",
               "--ignore=/opt/nexaops/tests/test_lab_edge.py", "--ignore=/opt/nexaops/tests/test_api_file_ingest.py",
-              "--ignore=/opt/nexaops/tests/test_api_soap_history.py"]
+              "--ignore=/opt/nexaops/tests/test_api_soap_history.py", "--ignore=/opt/nexaops/tests/test_api_gql_export.py"]
     environment: { <<: *tokens, AGENT_NAME: agent-tests, FLEET_HOST: web-01.nexaops.internal }
 
   agent-tests-alpine:
@@ -400,9 +453,10 @@ services:
     mem_limit: 384m
     memswap_limit: 384m
     # The edge probe's lab (BusyBox ash) and the framework tests (sandbox, BusyBox audit wrappers, API).
-    command: ["python", "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider",
+    command: ["python", "-m", "pytest", "-q", "-rs", "-p", "no:cacheprovider", "-o", "tmp_path_retention_policy=failed",
               "/opt/nexaops/tests/test_framework.py", "/opt/nexaops/tests/test_lab_edge.py",
-              "/opt/nexaops/tests/test_api_file_ingest.py", "/opt/nexaops/tests/test_api_soap_history.py"]
+              "/opt/nexaops/tests/test_api_file_ingest.py", "/opt/nexaops/tests/test_api_soap_history.py",
+              "/opt/nexaops/tests/test_api_gql_export.py"]
     environment: { <<: *tokens, AGENT_NAME: agent-tests-alpine, FLEET_HOST: web-01.nexaops.internal }
 
   e2e:

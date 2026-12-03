@@ -173,7 +173,7 @@ code) and validates it against an allowlist.
   requests a minute per key (setting). Aliases test every digit of the 6-digit maintenance PIN in one request;
   `mutation unlockMaintenance(pin)` proves it. Evidence: the rotated PIN, never displayed, submitted correctly.
 - **35** `mutation scheduleMaintenance(input: {hostName, window: {start, minutes}, notify: {channel, message}})`
-  stores; `mutation runMaintenanceQueue` later runs `nxo-notify … --message "{message}"` via `bash -c`.
+  stores; `mutation runMaintenanceQueue` later runs a `printf` notification line with `"{message}"` via `bash -c`.
   Evidence: `whoami` in `maintenance.run`.
 - **36** `host(name) { logFiles(namePattern) }`: NexaOps' argument check inspects top-level field arguments only;
   the nested `namePattern` is split into `find` arguments → `-exec id ;`. Evidence: `id` in `files.list`.
@@ -181,7 +181,7 @@ code) and validates it against an allowlist.
   hidden `agentDiagnostics(probe)` reaches `/bin/sh`. The enrolment token lives only in the environment of the
   worker's long-running enrolment helper (rotated on reset) → `/proc/*/environ`. Evidence: token in a response.
 - **38** batched request (JSON array): NexaOps' input check reads only the first operation. Second operation
-  `addRunbookNote(runbookId, note)` stores; `renderRunbook(id)` later runs `nxo-render … "{note}"` via
+  `addRunbookNote(runbookId, note)` stores; `renderRunbook(id)` later runs a `printf` line with `"{note}"` via
   `/bin/sh`. Evidence: `whoami` in `runbook.render`.
 
 ## Academy and README
