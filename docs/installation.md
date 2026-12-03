@@ -145,9 +145,9 @@ Content-Security-Policy, and the script and its stylesheet are same-origin files
    cgroup limits, *Internet: blocked* and *Host / default route: blocked*.
 2. `./nexaops test` starts a throwaway copy of the range and runs, inside containers:
    * the agents' regression tests (per lab: legitimate use works, the exploit completes the lab in
-     vulnerable mode, the same exploit is blocked in secure mode): 494 in the Debian worker image and 95 in the
+     vulnerable mode, the same exploit is blocked in secure mode): 501 in the Debian worker image and 95 in the
      Alpine (BusyBox) image, each image running its own labs;
-   * the launcher tests (20, on the host), the NexaOps application tests (314) and the Academy tests (43, with the
+   * the launcher tests (20, on the host), the NexaOps application tests (314) and the Academy tests (44, with the
      shared templates of the labs checkout mounted read-only);
    * 5 browser tests in a real headless Chromium through the gateway: the NexaOps pill shows on every page of the
      first tab only, a later tab shows none, and a solve still shows the toast and banner there; a mouse click
@@ -160,7 +160,7 @@ Content-Security-Policy, and the script and its stylesheet are same-origin files
 
    It ends with `TOTAL: <n> passed, <n> failed, <n> skipped`, names every skipped test, and exits 0 only when
    nothing failed and nothing was skipped (a crashed suite counts as a failure). On Linux it currently ends
-   with `TOTAL: 1095 passed, 0 failed, 0 skipped`.
+   with `TOTAL: 1103 passed, 0 failed, 0 skipped`.
 
 ### Platform tests: the Windows probe test
 
@@ -175,6 +175,9 @@ it and prints one line naming it, with the reason and how to run it:
 Not run on this platform: services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami [...]: needs a Windows container ...
 ```
 
+The rest of that file, lab 13's regression test, runs on Linux: the module contract, the vulnerable build's
+filter (it refuses only `;` and `|`) and the secure build refusing every cmd.exe separator before anything runs.
+
 Any other skip, deselection, failure or crashed suite still makes the run not green and exits non-zero.
 
 To run it, use a **Windows Server 2022** host (or Windows 10/11 Pro with Docker Desktop) with Docker
@@ -187,7 +190,7 @@ docker run --rm --isolation=hyperv nexaops-osci-lab/agent-windows:1.0 `
   python -m pytest -q -rs -p no:cacheprovider C:\nexaops\tests\test_lab_windows.py
 ```
 
-Expected: `2 passed` (the module contract and the `&` separator test). The image is built from
+Expected: `9 passed` (the eight tests that also run on Linux, and the `&` separator test). The image is built from
 `services/agent/Dockerfile.windows` and contains the agent, its tests and pytest. The test runs as the
 non-administrator `ContainerUser` inside a Hyper-V isolated container. This has not been run on a Windows host
 in this build: the development host is Linux.

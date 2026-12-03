@@ -103,7 +103,7 @@ NexaOps lets operators ping or trace any host from the core datacenter probe and
 | Shell / invocation | /bin/sh → dash 0.5.12 / shell |
 | Completion | The audit wrapper on `diag-probe-01` records `whoami` running inside a `diagnostics.run` operation while the worker uses its vulnerable implementation. |
 | Secure implementation | `services/agent/nexaops_agent/labs/diagnostics_core.py::secure_run` |
-| Regression test | `services/agent/tests/test_diagnostics_core.py` |
+| Regression test | `services/agent/tests/test_lab_diagnostics.py` |
 | Availability | linux-docker |
 
 **Learning objectives**
@@ -162,7 +162,7 @@ The DNS lookup tool wraps `nslookup`. After an earlier incident the developers s
 | Shell / invocation | /bin/sh → dash 0.5.12 / shell |
 | Completion | A `dns.lookup` response returned to NexaOps contains the current resolver key (a random `nxo-…` token rotated on every reset). |
 | Secure implementation | `services/agent/nexaops_agent/labs/dns_lookup.py::secure_lookup` |
-| Regression test | `services/agent/tests/test_dns_lookup.py` |
+| Regression test | `services/agent/tests/test_lab_dns.py` |
 | Availability | linux-docker |
 
 **Learning objectives**
@@ -219,7 +219,7 @@ The availability board can run an ad-hoc TCP check against any address and port.
 | Shell / invocation | /bin/sh → dash 0.5.12 / shell |
 | Completion | The audit wrapper records `sleep` with a duration of at least 4 seconds during an `availability.check`, and that check's response took at least 4 seconds (the delay was observable). |
 | Secure implementation | `services/agent/nexaops_agent/labs/host_monitoring.py::secure_check` |
-| Regression test | `services/agent/tests/test_host_monitoring.py` |
+| Regression test | `services/agent/tests/test_lab_monitoring.py` |
 | Availability | linux-docker |
 
 **Learning objectives**
@@ -276,7 +276,7 @@ Operational reports are produced by a command-line report engine whose output is
 | Shell / invocation | /bin/sh → dash 0.5.12 / shell |
 | Completion | `reports.download` serves (to NexaOps, for a user download) a file from the report archive whose content contains output of `id` (matches `uid=<number>(`). |
 | Secure implementation | `services/agent/nexaops_agent/labs/report_archive.py::secure_generate` |
-| Regression test | `services/agent/tests/test_report_archive.py` |
+| Regression test | `services/agent/tests/test_lab_report.py` |
 | Availability | linux-docker |
 
 **Learning objectives**
@@ -335,7 +335,7 @@ Images in the document library can be resized, converted to grayscale or turned 
 | Shell / invocation | /bin/sh → dash 0.5.12 / shell |
 | Completion | The file `/srv/agent/media/nexaops-proof` exists on `media-worker-01` and was created after the last reset, while the worker runs its vulnerable implementation. |
 | Secure implementation | `services/agent/nexaops_agent/labs/media_processing.py::secure_process` |
-| Regression test | `services/agent/tests/test_media_processing.py` |
+| Regression test | `services/agent/tests/test_lab_media.py` |
 | Availability | linux-docker |
 
 **Learning objectives**
@@ -392,7 +392,7 @@ The conversion service packages documents as ZIP archives. Its developers "avoid
 | Shell / invocation | none — execve() with str.split() arguments; zip -TT itself uses system() → /bin/sh (dash) / argv-split |
 | Completion | The audit wrapper on `convert-worker-01` records `id` during a `convert.run` operation while the worker uses its vulnerable implementation. |
 | Secure implementation | `services/agent/nexaops_agent/labs/file_conversion.py::secure_convert` |
-| Regression test | `services/agent/tests/test_file_conversion.py` |
+| Regression test | `services/agent/tests/test_lab_convert.py` |
 | Availability | linux-docker |
 
 **Learning objectives**
@@ -448,7 +448,7 @@ Backup sets archive a library folder with GNU tar. The backup agent lists the st
 | Shell / invocation | none — execve() argument vector; tar --checkpoint-action=exec runs its command via /bin/sh / argv |
 | Completion | The audit wrapper on `backup-agent-01` records `hostname` during a `backup.run` operation while the worker uses its vulnerable implementation. |
 | Secure implementation | `services/agent/nexaops_agent/labs/backup_archive.py::secure_backup` |
-| Regression test | `services/agent/tests/test_backup_archive.py` |
+| Regression test | `services/agent/tests/test_lab_backup.py` |
 | Availability | linux-docker |
 
 **Learning objectives**
@@ -506,7 +506,7 @@ Operators define digest rules: a name, a log source and a regular expression. Sa
 | Shell / invocation | /bin/sh → dash 0.5.12 / shell |
 | Completion | The audit wrapper on `logproc-worker-01` records `whoami` during a `digest.run` operation whose trigger is the scheduler (not an interactive request), while the worker uses its vulnerable implementation. |
 | Secure implementation | `services/agent/nexaops_agent/labs/log_digest.py::secure_digest` |
-| Regression test | `services/agent/tests/test_log_digest.py` |
+| Regression test | `services/agent/tests/test_lab_digest.py` |
 | Availability | linux-docker |
 
 **Learning objectives**
@@ -562,7 +562,7 @@ Administrators schedule port audits against lists of servers. Target lines are v
 | Shell / invocation | /bin/sh → dash 0.5.12 / shell |
 | Completion | The audit wrapper on `job-runner-01` records `id` during an `audit.run` triggered by the scheduler, and that run's final status is `succeeded` (every probe exited 0 or 1, no timeout). |
 | Secure implementation | `services/agent/nexaops_agent/labs/port_audit.py::secure_audit` |
-| Regression test | `services/agent/tests/test_port_audit.py` |
+| Regression test | `services/agent/tests/test_lab_port_audit.py` |
 | Availability | linux-docker |
 
 **Learning objectives**
@@ -618,7 +618,7 @@ Log rotation in Admin → Maintenance runs through a helper script invoked with 
 | Shell / invocation | /bin/bash (GNU bash 5.2) via bash -c / shell |
 | Completion | The audit wrapper on `maint-agent-01` records `uname` with `-a` among its arguments during a `maintenance.run` operation in vulnerable mode. A plain `uname` does not count: the argument proves the whitespace restriction was bypassed. |
 | Secure implementation | `services/agent/nexaops_agent/labs/maintenance_bash.py::secure_maintenance` |
-| Regression test | `services/agent/tests/test_maintenance_bash.py` |
+| Regression test | `services/agent/tests/test_lab_maintenance.py` |
 | Availability | linux-docker |
 
 **Learning objectives**
@@ -674,7 +674,7 @@ Diagnostics can also run from the branch-office edge gateway, a minimal Alpine L
 | Shell / invocation | /bin/sh → BusyBox 1.37 ash / shell |
 | Completion | The audit wrapper on `edge-gw-probe-01` records `id` with `-u` among its arguments during `diagnostics.run` in vulnerable mode. |
 | Secure implementation | `services/agent/nexaops_agent/labs/edge_probe.py::secure_run` |
-| Regression test | `services/agent/tests/test_edge_probe.py` |
+| Regression test | `services/agent/tests/test_lab_edge.py` |
 | Availability | linux-docker |
 
 **Learning objectives**
@@ -787,7 +787,7 @@ NexaOps can run diagnostics from a Windows site probe. The probe's code was port
 | Shell / invocation | cmd.exe /c (Windows command interpreter) / cmd.exe |
 | Completion | A `diagnostics.run` response contains the probe's own `whoami` value (computed by the probe at start-up), proving cmd.exe ran an injected command and its output was returned. |
 | Secure implementation | `services/agent/nexaops_agent/labs/windows_probe.py::secure_run` |
-| Regression test | `services/agent/tests/test_windows_probe.py` |
+| Regression test | `services/agent/tests/test_lab_windows.py` |
 | Availability | windows-containers |
 
 **Learning objectives**

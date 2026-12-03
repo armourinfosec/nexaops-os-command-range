@@ -157,6 +157,28 @@ def test_manifests_validate_and_are_complete():
     assert any("CWE-77" in lab.cwe["related"] for lab in catalog.labs)
 
 
+def _repo_dir() -> Path:
+    """The repository checkout whose test files the manifests name: REPO_DIR in the test container (./nexaops test
+    mounts the test folders there read-only), else the checkout around this file."""
+    root = Path(os.environ.get("REPO_DIR") or HERE.parent.parent.parent)
+    assert (root / "services" / "agent" / "tests").is_dir() and (root / "tests" / "e2e").is_dir(), (
+        f"the repository's test folders are not available under {root}")
+    return root
+
+
+def test_every_regression_test_exists_and_exercises_its_lab():
+    root = _repo_dir()
+    for lab in Catalog(_labs_dir()).labs:
+        path, _, name = lab.data["regression_test"].partition("::")
+        test_file = root / path
+        assert test_file.is_file(), f"lab {lab.number} ({lab.id}): {path} does not exist"
+        text = test_file.read_text(encoding="utf-8")
+        assert lab.id in text or re.search(rf"\b[Ll]ab {lab.number}\b", text), (
+            f"lab {lab.number} ({lab.id}): {path} names neither the lab's id nor its number")
+        if name:
+            assert re.search(rf"^\s*def {re.escape(name)}\(", text, re.M), f"lab {lab.number}: no test {name} in {path}"
+
+
 def test_manifest_validation_rejects_missing_keys():
     with pytest.raises(ManifestError):
         validate_manifest({"id": "x"})

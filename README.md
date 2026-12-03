@@ -289,9 +289,9 @@ Content-Security-Policy, and the script and its stylesheet are same-origin files
 
 This starts a throwaway copy of the range and runs every suite where it can run:
 - the launcher tests (20, on the host);
-- the agents' regression tests: 494 in the Debian worker image and 95 in the Alpine (BusyBox) image, each
+- the agents' regression tests: 501 in the Debian worker image and 95 in the Alpine (BusyBox) image, each
   image running its own labs;
-- the NexaOps tests (314) and the Academy tests (43; the shared templates are mounted read-only);
+- the NexaOps tests (314) and the Academy tests (44; the shared templates are mounted read-only);
 - 122 end-to-end tests (plus a check that the solve-notification switch survives an Academy restart) and
   5 browser tests in a real headless Chromium (the NexaOps pill on the first launch only; a later tab still
   gets the toast and banner; picking On or Off in the pill sets the switch and the pill goes, also after a
@@ -302,7 +302,7 @@ This starts a throwaway copy of the range and runs every suite where it can run:
 
 It ends with one line across all suites, `TOTAL: <n> passed, <n> failed, <n> skipped`, and exits 0 only when
 nothing failed and nothing was skipped (a crashed suite counts as a failure). On Linux it currently ends with
-`TOTAL: 1095 passed, 0 failed, 0 skipped`.
+`TOTAL: 1103 passed, 0 failed, 0 skipped`.
 
 Tests that belong to another platform are **selected out, not skipped**. Lab 13's
 `services/agent/tests/test_lab_windows.py::test_ampersand_runs_whoami` is marked `windows`. It needs a Windows
@@ -317,8 +317,10 @@ docker run --rm --isolation=hyperv nexaops-osci-lab/agent-windows:1.0 `
   python -m pytest -q -rs -p no:cacheprovider C:\nexaops\tests\test_lab_windows.py
 ```
 
-It should report `2 passed`: the module contract, and `127.0.0.1 & whoami` running through `cmd.exe` and
-solving the lab. It has not been run on a Windows host in this build; see [deploy/windows](deploy/windows/README.md).
+It should report `9 passed`: the module contract, the vulnerable build's filter, the secure build refusing six
+cmd.exe separator payloads, and `127.0.0.1 & whoami` running through `cmd.exe` and solving the lab. On Linux the
+first eight run in the Debian worker image and the last is the one deselected. It has not been run on a Windows
+host in this build; see [deploy/windows](deploy/windows/README.md).
 
 `python3 main.py --self-test out.json` runs a shorter end-to-end check, and
 `python3 main.py --screenshot out.png` saves a picture of the Academy's Labs page.

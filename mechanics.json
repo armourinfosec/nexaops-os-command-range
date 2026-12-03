@@ -698,9 +698,9 @@
   {
    "name": "agent regression tests passing",
    "group": "tests",
-   "value": 589,
+   "value": 596,
    "unit": "tests",
-   "source": "services/agent/tests (494 Debian + 95 Alpine runs; the Windows-only test is deselected on Linux, not skipped)"
+   "source": "services/agent/tests (501 Debian + 95 Alpine runs; the Windows-only test is deselected on Linux, not skipped)"
   },
   {
    "name": "NexaOps application tests passing",
@@ -712,7 +712,7 @@
   {
    "name": "Academy tests passing",
    "group": "tests",
-   "value": 43,
+   "value": 44,
    "unit": "tests",
    "source": "services/academy/tests"
   },

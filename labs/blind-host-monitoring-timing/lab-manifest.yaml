@@ -70,6 +70,6 @@ hints:
   - "The response tells you only Reachable/Unreachable and a response time. Both depend on what the server executed."
   - "Measure a normal check first. Then append a separator and a command that takes a known time."
   - "Use `127.0.0.1; sleep 5 #` as the address (any port). The `#` comments out the port that is appended after your input; the response time jumps by about five seconds."
-regression_test: services/agent/tests/test_host_monitoring.py
+regression_test: services/agent/tests/test_lab_monitoring.py
 availability:
   requires: linux-docker

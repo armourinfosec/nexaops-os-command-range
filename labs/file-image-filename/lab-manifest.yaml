@@ -70,6 +70,6 @@ hints:
   - "Which part of an upload can you control besides the content?"
   - "The name is placed between double quotes on a shell command line. Command substitution still works there, and you do not need `/`."
   - "Upload a PNG named `$(touch nexaops-proof).png` (set the name with a proxy or `curl -F 'file=@a.png;filename=$(touch nexaops-proof).png'`), then process it."
-regression_test: services/agent/tests/test_media_processing.py
+regression_test: services/agent/tests/test_lab_media.py
 availability:
   requires: linux-docker

@@ -70,6 +70,6 @@ hints:
   - "List what the filter blocks. Which POSIX command separator is missing from that list?"
   - "A newline (`%0a` in a URL-encoded body) separates commands. For the space in `id -u`, use a parameter that expands to whitespace."
   - "Send `target=127.0.0.1%0aid${IFS}-u` with probe set to the edge gateway (proxy or `curl --data-urlencode`). `{id,-u}` will not work here — there is no Bash."
-regression_test: services/agent/tests/test_edge_probe.py
+regression_test: services/agent/tests/test_lab_edge.py
 availability:
   requires: linux-docker

@@ -71,6 +71,6 @@ hints:
   - "Spaces are refused, but the command still runs in a full Bash. Which Bash expansion produces several words from one?"
   - "`;` is accepted. In Bash, `{echo,hello}` runs `echo hello`. Under dash it is just a strange command name."
   - "Service: `nginx;{uname,-a}` with the Rotate logs task."
-regression_test: services/agent/tests/test_maintenance_bash.py
+regression_test: services/agent/tests/test_lab_maintenance.py
 availability:
   requires: linux-docker

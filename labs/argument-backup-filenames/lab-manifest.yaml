@@ -71,6 +71,6 @@ hints:
   - "Look at how the backup builds its file list. Who decides those names?"
   - "GNU tar treats any argument starting with `--` as an option. Two of its options together run a command at a checkpoint."
   - "Upload three files into Operations: `--checkpoint=1`, `--checkpoint-action=exec=sh run.sh` and `run.sh` containing `hostname`. Then run the Operations backup."
-regression_test: services/agent/tests/test_backup_archive.py
+regression_test: services/agent/tests/test_lab_backup.py
 availability:
   requires: linux-docker

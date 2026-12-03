@@ -44,7 +44,7 @@ docker run --rm --isolation=hyperv nexaops-osci-lab/agent-windows:1.0 `
   python -m pytest -q -rs -p no:cacheprovider C:\nexaops\tests\test_lab_windows.py
 ```
 
-Expected: `2 passed`. See `docs/installation.md` (Platform tests) for details.
+Expected: `9 passed`. See `docs/installation.md` (Platform tests) for details.
 
 ## Isolation limits (read before use)
 

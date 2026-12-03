@@ -74,6 +74,6 @@ hints:
   - "The title ends up inside single quotes on a command line. What does a `'` in your title do?"
   - "The working directory of the command is the report archive. A relative `> name.txt` lands where the archive can serve it."
   - "Title: `Q4'; id > exfil.txt; echo '` — then download `exfil.txt` from the report archive (`/reports/files/exfil.txt`)."
-regression_test: services/agent/tests/test_report_archive.py
+regression_test: services/agent/tests/test_lab_report.py
 availability:
   requires: linux-docker

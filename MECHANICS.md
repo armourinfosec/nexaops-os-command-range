@@ -125,9 +125,9 @@ the file it comes from. None are estimated.
 
 | Suite | Count | Source |
 |---|---|---|
-| Agent regression (vulnerable works, exploit solves, secure blocks) | 494 Debian + 95 Alpine (the Windows-only test is deselected on Linux and runs on a Windows container host) | `services/agent/tests` |
+| Agent regression (vulnerable works, exploit solves, secure blocks) | 501 Debian + 95 Alpine (the Windows-only test is deselected on Linux and runs on a Windows container host) | `services/agent/tests` |
 | NexaOps application | 314 | `services/web/tests` |
-| Academy (incl. shared layout, themes, brand, CSP-safe markup, published address, solve notification) | 43 | `services/academy/tests` |
+| Academy (incl. shared layout, themes, brand, CSP-safe markup, published address, solve notification) | 44 | `services/academy/tests` |
 | End-to-end (every Linux lab through NexaOps, isolation, roles, academy-only branding, solve notification through the gateway) | 122 + 2 (switch survives an Academy restart) | `tests/e2e` |
 | Launcher (address switch, refused addresses, .env untouched; suite totals, platform selection) | 20 | `tests/launcher` |
 | Browser (headless Chromium: NexaOps pill on the first launch only, solve in a later tab, picking On or Off removes the pill) | 5 | `tests/browser` |

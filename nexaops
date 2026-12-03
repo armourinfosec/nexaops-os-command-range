@@ -249,9 +249,13 @@ case "$cmd" in
     if [ -d ../../templates/academy-layout ] && [ -d ../../templates/brand ]; then
       shared_templates=(-v "$(cd ../../templates && pwd):/srv/shared-templates:ro" -e SHARED_TEMPLATES_DIR=/srv/shared-templates)
     fi
+    # It also checks that every manifest's regression_test names a real test of that lab: the test folders are
+    # mounted read-only too.
+    repo_tests=(-v "$PWD/services/agent/tests:/srv/repo/services/agent/tests:ro" -v "$PWD/tests/e2e:/srv/repo/tests/e2e:ro"
+                -e REPO_DIR=/srv/repo)
     run_suite "Academy tests" \
       docker run --rm --read-only --tmpfs /tmp --network none --cap-drop ALL --security-opt no-new-privileges \
-      "${shared_templates[@]}" nexaops-osci-lab/academy:1.0 \
+      "${shared_templates[@]}" "${repo_tests[@]}" nexaops-osci-lab/academy:1.0 \
       sh -c 'cd /srv/academy && python -m pytest -q -rs -p no:cacheprovider tests'
     run_suite "End-to-end lab tests" iso --profile test run --rm e2e "$@"
     run_suite "Browser tests (solve-notification pill)" iso --profile test run --rm browser-tests

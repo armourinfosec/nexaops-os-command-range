@@ -73,6 +73,6 @@ hints:
   - "The Target field is passed to a command-line network tool. What happens to text after the host name?"
   - "POSIX shells end a command at `;`, `&&`, `||`, `|` or a newline. Add one after a valid address."
   - "Try `127.0.0.1; whoami` as the target with the ping tool and look at the last line of the output."
-regression_test: services/agent/tests/test_diagnostics_core.py
+regression_test: services/agent/tests/test_lab_diagnostics.py
 availability:
   requires: linux-docker

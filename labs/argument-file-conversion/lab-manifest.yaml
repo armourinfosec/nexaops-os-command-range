@@ -70,6 +70,6 @@ hints:
   - "Try a classic shell payload in Save as. Why does nothing happen?"
   - "The command line is split on spaces. Each word you add becomes its own argument to `zip`. Read `man zip` for options that run programs."
   - "Save as: `bundle.zip -T -TT=id;#` (zip runs the -TT command with system(), so `;#` neutralises the appended archive name)."
-regression_test: services/agent/tests/test_file_conversion.py
+regression_test: services/agent/tests/test_lab_convert.py
 availability:
   requires: linux-docker

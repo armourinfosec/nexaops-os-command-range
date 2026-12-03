@@ -72,6 +72,6 @@ hints:
   - "This probe runs Windows. Which character separates commands in cmd.exe?"
   - "`;` is blocked, but cmd.exe does not use it anyway. Try `&`, `&&` or `||`."
   - "Target: `127.0.0.1 & whoami` (URL-encode `&` as `%26` if you craft the request by hand)."
-regression_test: services/agent/tests/test_windows_probe.py
+regression_test: services/agent/tests/test_lab_windows.py
 availability:
   requires: windows-containers

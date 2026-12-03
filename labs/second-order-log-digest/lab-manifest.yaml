@@ -70,6 +70,6 @@ hints:
   - "Saving a rule never runs anything. Find what consumes saved rules later."
   - "The pattern sits inside single quotes on a `grep` command line. Your payload must also compile as a regular expression."
   - "Pattern: `x' /dev/null; whoami; echo '` — save, then click Run digest now and wait for the run to finish."
-regression_test: services/agent/tests/test_log_digest.py
+regression_test: services/agent/tests/test_lab_digest.py
 availability:
   requires: linux-docker

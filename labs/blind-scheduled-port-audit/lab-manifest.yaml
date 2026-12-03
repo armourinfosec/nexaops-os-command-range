@@ -71,6 +71,6 @@ hints:
   - "The form accepts a target as long as it starts like a host name. What happens to the rest of the line?"
   - "Nothing is shown except status, reachable count and duration. Use them: a `sleep` changes the duration, a failing command changes the status."
   - "Target line: `app-01.nexaops.internal;id;#` with ports `22`, then Run now. `#` comments out the port and redirection so every probe still exits 0/1."
-regression_test: services/agent/tests/test_port_audit.py
+regression_test: services/agent/tests/test_lab_port_audit.py
 availability:
   requires: linux-docker
